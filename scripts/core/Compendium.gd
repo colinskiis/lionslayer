@@ -1,0 +1,316 @@
+extends Node
+
+# Persistent profile & discovery tracker for Lion Slayer (5 Profiles, Compendium & Hero Unlocks).
+# Profiles metadata saved to user://profiles.json; each profile's progress saved to user://profile_<idx>.json.
+
+signal updated
+signal profile_changed(profile_idx: int)
+
+const LEGACY_SAVE_PATH := "user://compendium.json"
+const PROFILES_META_PATH := "user://profiles.json"
+const PROFILE_COUNT := 5
+const SHARK_UNLOCK_HEROES := ["tiger", "chimp", "eagle"]
+const WOLF_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark"]
+
+const PROFILE_ICON_OPTIONS := [
+	{"key": "hero:tiger", "label": "Tiger"},
+	{"key": "hero:chimp", "label": "Chimp"},
+	{"key": "hero:eagle", "label": "Eagle"},
+	{"key": "hero:shark", "label": "Shark"},
+	{"key": "relics:savage_fang", "label": "Fang"},
+	{"key": "relics:jungle_charm", "label": "Charm"},
+	{"key": "relics:storm_plume", "label": "Plume"},
+	{"key": "relics:serrated_tooth", "label": "Tooth"},
+	{"key": "relics:golden_mane", "label": "Crown"},
+	{"key": "relics:sunstone_amulet", "label": "Sun"},
+	{"key": "relics:war_drum", "label": "Drum"},
+	{"key": "relics:obsidian_crown", "label": "Gem"},
+]
+
+const DEFAULT_ICONS := ["hero:tiger", "hero:chimp", "hero:eagle", "relics:savage_fang", "relics:golden_mane"]
+
+var active_profile_idx: int = 0
+var profiles: Array = []
+
+var seen_cards: Dictionary = {}
+var seen_enemies: Dictionary = {}
+var seen_relics: Dictionary = {}
+var seen_potions: Dictionary = {}
+var act1_boss_beaten_heroes: Dictionary = {}
+var act2_boss_beaten_heroes: Dictionary = {}
+
+func _ready() -> void:
+	_load_profiles_meta()
+	_migrate_legacy_if_needed()
+	load_data()
+
+func _default_profile(idx: int) -> Dictionary:
+	return {
+		"id": idx,
+		"name": "Hunter %d" % (idx + 1),
+		"icon": DEFAULT_ICONS[idx % DEFAULT_ICONS.size()],
+	}
+
+func _profile_save_path(idx: int) -> String:
+	return "user://profile_%d.json" % clampi(idx, 0, PROFILE_COUNT - 1)
+
+func _migrate_legacy_if_needed() -> void:
+	var p0 := _profile_save_path(0)
+	if not FileAccess.file_exists(p0) and FileAccess.file_exists(LEGACY_SAVE_PATH):
+		var src := FileAccess.open(LEGACY_SAVE_PATH, FileAccess.READ)
+		if src:
+			var txt := src.get_as_text()
+			src.close()
+			var dst := FileAccess.open(p0, FileAccess.WRITE)
+			if dst:
+				dst.store_string(txt)
+				dst.close()
+
+func _load_profiles_meta() -> void:
+	profiles.clear()
+	for i in range(PROFILE_COUNT):
+		profiles.append(_default_profile(i))
+	if not FileAccess.file_exists(PROFILES_META_PATH):
+		return
+	var f := FileAccess.open(PROFILES_META_PATH, FileAccess.READ)
+	if not f:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	active_profile_idx = clampi(int(parsed.get("active_profile", 0)), 0, PROFILE_COUNT - 1)
+	var saved_list: Array = parsed.get("profiles", [])
+	for i in range(mini(saved_list.size(), PROFILE_COUNT)):
+		if typeof(saved_list[i]) == TYPE_DICTIONARY:
+			var d: Dictionary = saved_list[i]
+			var pname := str(d.get("name", "Hunter %d" % (i + 1))).strip_edges()
+			if pname == "":
+				pname = "Hunter %d" % (i + 1)
+			var picon := str(d.get("icon", DEFAULT_ICONS[i % DEFAULT_ICONS.size()]))
+			profiles[i] = {"id": i, "name": pname, "icon": picon}
+
+func save_profiles_meta() -> void:
+	var payload := {
+		"active_profile": active_profile_idx,
+		"profiles": profiles,
+	}
+	var f := FileAccess.open(PROFILES_META_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(payload, "\t"))
+		f.close()
+
+func get_profile(idx: int) -> Dictionary:
+	var i := clampi(idx, 0, PROFILE_COUNT - 1)
+	if i < profiles.size():
+		return profiles[i]
+	return _default_profile(i)
+
+func get_active_profile() -> Dictionary:
+	return get_profile(active_profile_idx)
+
+func select_profile(idx: int) -> void:
+	active_profile_idx = clampi(idx, 0, PROFILE_COUNT - 1)
+	save_profiles_meta()
+	load_data()
+	profile_changed.emit(active_profile_idx)
+	updated.emit()
+
+func update_profile(idx: int, new_name: String, new_icon: String) -> void:
+	var i := clampi(idx, 0, PROFILE_COUNT - 1)
+	var clean_name := new_name.strip_edges()
+	if clean_name == "":
+		clean_name = "Hunter %d" % (i + 1)
+	if clean_name.length() > 20:
+		clean_name = clean_name.substr(0, 20)
+	profiles[i] = {
+		"id": i,
+		"name": clean_name,
+		"icon": new_icon if new_icon != "" else DEFAULT_ICONS[i % DEFAULT_ICONS.size()],
+	}
+	save_profiles_meta()
+	updated.emit()
+
+func get_profile_icon_texture(icon_key: String) -> Texture2D:
+	var parts := icon_key.split(":")
+	if parts.size() == 2:
+		if parts[0] == "hero" and GameData.HEROES.has(parts[1]):
+			return UITheme.load_tex(GameData.HEROES[parts[1]]["sprite"])
+		return UITheme.icon(parts[0], parts[1])
+	return UITheme.load_tex(GameData.HEROES["tiger"]["sprite"])
+
+func get_profile_summary(idx: int) -> Dictionary:
+	var i := clampi(idx, 0, PROFILE_COUNT - 1)
+	if i == active_profile_idx:
+		return {
+			"cards": seen_cards.size(),
+			"bosses": get_shark_unlock_count(),
+			"shark_unlocked": is_shark_unlocked(),
+			"wolf_unlocked": is_wolf_unlocked(),
+			"has_data": seen_cards.size() > 0 or act1_boss_beaten_heroes.size() > 0 or act2_boss_beaten_heroes.size() > 0,
+		}
+	var path := _profile_save_path(i)
+	if not FileAccess.file_exists(path):
+		return {"cards": 0, "bosses": 0, "shark_unlocked": false, "has_data": false}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return {"cards": 0, "bosses": 0, "shark_unlocked": false, "has_data": false}
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"cards": 0, "bosses": 0, "shark_unlocked": false, "has_data": false}
+	var c_arr: Array = parsed.get("cards", [])
+	var b_arr: Array = parsed.get("act1_boss_beaten", [])
+	var b2_arr: Array = parsed.get("act2_boss_beaten", [])
+	var b_count := 0
+	for hid in SHARK_UNLOCK_HEROES:
+		if b_arr.has(hid):
+			b_count += 1
+	var b2_count := 0
+	for hid in WOLF_UNLOCK_HEROES:
+		if b2_arr.has(hid):
+			b2_count += 1
+	return {
+		"cards": c_arr.size(),
+		"bosses": b_count,
+		"shark_unlocked": b_count >= SHARK_UNLOCK_HEROES.size(),
+		"wolf_unlocked": b2_count >= WOLF_UNLOCK_HEROES.size(),
+		"has_data": c_arr.size() > 0 or b_arr.size() > 0 or b2_arr.size() > 0,
+	}
+
+func mark_card(card_id: String) -> void:
+	if card_id == "" or not GameData.CARDS.has(card_id):
+		return
+	if not seen_cards.has(card_id):
+		seen_cards[card_id] = true
+		save_data()
+		updated.emit()
+
+func mark_enemy(enemy_id: String) -> void:
+	if enemy_id == "" or not GameData.ENEMIES.has(enemy_id):
+		return
+	if not seen_enemies.has(enemy_id):
+		seen_enemies[enemy_id] = true
+		save_data()
+		updated.emit()
+
+func mark_relic(relic_id: String) -> void:
+	if relic_id == "" or not GameData.RELICS.has(relic_id):
+		return
+	if not seen_relics.has(relic_id):
+		seen_relics[relic_id] = true
+		save_data()
+		updated.emit()
+
+func mark_potion(potion_id: String) -> void:
+	if potion_id == "" or not GameData.POTIONS.has(potion_id):
+		return
+	if not seen_potions.has(potion_id):
+		seen_potions[potion_id] = true
+		save_data()
+		updated.emit()
+
+func is_card_seen(card_id: String) -> bool:
+	return seen_cards.has(card_id)
+
+func is_enemy_seen(enemy_id: String) -> bool:
+	return seen_enemies.has(enemy_id)
+
+func is_relic_seen(relic_id: String) -> bool:
+	return seen_relics.has(relic_id)
+
+func is_potion_seen(potion_id: String) -> bool:
+	return seen_potions.has(potion_id)
+
+func has_beaten_act1_boss(hero_id: String) -> bool:
+	return act1_boss_beaten_heroes.has(hero_id)
+
+func get_shark_unlock_count() -> int:
+	var n := 0
+	for hid in SHARK_UNLOCK_HEROES:
+		if act1_boss_beaten_heroes.has(hid):
+			n += 1
+	return n
+
+func is_shark_unlocked() -> bool:
+	return get_shark_unlock_count() >= SHARK_UNLOCK_HEROES.size()
+
+func has_beaten_act2_boss(hero_id: String) -> bool:
+	return act2_boss_beaten_heroes.has(hero_id)
+
+func get_wolf_unlock_count() -> int:
+	var n := 0
+	for hid in WOLF_UNLOCK_HEROES:
+		if act2_boss_beaten_heroes.has(hid):
+			n += 1
+	return n
+
+func is_wolf_unlocked() -> bool:
+	return get_wolf_unlock_count() >= WOLF_UNLOCK_HEROES.size()
+
+func is_hero_unlocked(hero_id: String) -> bool:
+	if hero_id == "shark":
+		return is_shark_unlocked()
+	if hero_id == "wolf":
+		return is_wolf_unlocked()
+	return true
+
+func record_act1_boss_clear(hero_id: String) -> bool:
+	var was_unlocked := is_shark_unlocked()
+	if hero_id != "" and not act1_boss_beaten_heroes.has(hero_id):
+		act1_boss_beaten_heroes[hero_id] = true
+		save_data()
+		updated.emit()
+	return (not was_unlocked) and is_shark_unlocked()
+
+func record_act2_boss_clear(hero_id: String) -> bool:
+	var was_unlocked := is_wolf_unlocked()
+	if hero_id != "" and not act2_boss_beaten_heroes.has(hero_id):
+		act2_boss_beaten_heroes[hero_id] = true
+		save_data()
+		updated.emit()
+	return (not was_unlocked) and is_wolf_unlocked()
+
+func save_data() -> void:
+	var payload := {
+		"cards": seen_cards.keys(),
+		"enemies": seen_enemies.keys(),
+		"relics": seen_relics.keys(),
+		"potions": seen_potions.keys(),
+		"act1_boss_beaten": act1_boss_beaten_heroes.keys(),
+		"act2_boss_beaten": act2_boss_beaten_heroes.keys(),
+	}
+	var f := FileAccess.open(_profile_save_path(active_profile_idx), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(payload, "\t"))
+		f.close()
+
+func load_data() -> void:
+	seen_cards.clear()
+	seen_enemies.clear()
+	seen_relics.clear()
+	seen_potions.clear()
+	act1_boss_beaten_heroes.clear()
+	act2_boss_beaten_heroes.clear()
+	var path := _profile_save_path(active_profile_idx)
+	if not FileAccess.file_exists(path):
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	for id in parsed.get("cards", []):
+		seen_cards[str(id)] = true
+	for id in parsed.get("enemies", []):
+		seen_enemies[str(id)] = true
+	for id in parsed.get("relics", []):
+		seen_relics[str(id)] = true
+	for id in parsed.get("potions", []):
+		seen_potions[str(id)] = true
+	for id in parsed.get("act1_boss_beaten", []):
+		act1_boss_beaten_heroes[str(id)] = true
+	for id in parsed.get("act2_boss_beaten", []):
+		act2_boss_beaten_heroes[str(id)] = true

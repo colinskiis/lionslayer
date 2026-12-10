@@ -1,0 +1,125 @@
+class_name KeywordTooltip
+extends PanelContainer
+
+# Floating dark-fantasy hover inspector that explains card keywords & mechanics next to the hovered card.
+
+const KEYWORD_DEFS := {
+	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more damage from Attacks."},
+	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less damage with Attacks."},
+	"Frail": {"color": Color(0.62, 0.74, 0.88), "desc": "Target gains 25% less Block from cards."},
+	"Strength": {"color": Color(0.98, 0.54, 0.20), "desc": "Increases Attack damage dealt by X."},
+	"Dexterity": {"color": Color(0.28, 0.88, 0.66), "desc": "Increases Block gained from cards by X."},
+	"Bleed": {"color": Color(0.90, 0.18, 0.26), "desc": "Takes X damage (piercing Block) at end of turn, then decreases by 1."},
+	"Poison": {"color": Color(0.36, 0.94, 0.36), "desc": "Takes X damage (piercing Block) at start of turn, then decreases by 1."},
+	"Thorns": {"color": Color(0.45, 0.82, 0.38), "desc": "Deals X damage back whenever hit by an Attack."},
+	"Metallicize": {"color": Color(0.70, 0.78, 0.90), "desc": "Gains X Block at the end of each turn."},
+	"Ritual": {"color": Color(0.96, 0.80, 0.24), "desc": "Gains X Strength at the start of each turn."},
+	"Artifact": {"color": Color(0.90, 0.86, 0.48), "desc": "Negates the next X debuffs applied."},
+	"Regen": {"color": Color(0.96, 0.48, 0.64), "desc": "Heals X HP at the start of turn, then decreases by 1."},
+	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Removed from play for the rest of this combat."},
+	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
+	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
+	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
+	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Each Climb card played adds +25% chance (max 75%) to dodge incoming enemy attacks. Lasts 2 turns."},
+	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Aerial momentum: each stack adds +2 Attack damage and powers up Swoop cards. Decreases by 1 each turn."},
+	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
+	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Dive beneath the waves: take 50% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Loyal spectral wolves: at the end of your turn, each stack of Pack deals 3 damage to a random enemy."},
+}
+
+var _vbox: VBoxContainer
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = 110
+	visible = false
+	custom_minimum_size = Vector2(236, 0)
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.09, 0.07, 0.08, 0.96), UITheme.COL_GOLD, 10, 2))
+	_vbox = VBoxContainer.new()
+	_vbox.add_theme_constant_override("separation", 6)
+	_vbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_vbox)
+
+func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2) -> void:
+	var desc := GameData.get_card_description(card)
+	var found: Array[String] = []
+	for kw in KEYWORD_DEFS.keys():
+		if desc.contains(kw):
+			found.append(kw)
+
+	for c in _vbox.get_children():
+		_vbox.remove_child(c)
+		c.queue_free()
+
+	# Always show crisp card summary header so EVERY card (including Quick Slash!) has useful hover info
+	var summary := VBoxContainer.new()
+	summary.add_theme_constant_override("separation", 2)
+	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var ctype := str(card.get("type", "skill")).capitalize()
+	var tgt := str(card.get("target", "self"))
+	var tgt_lbl := "Single Enemy" if tgt == "enemy" else ("All Enemies" if tgt == "all_enemies" else "Self")
+	var hdr := Label.new()
+	hdr.text = "%s  •  %s (%s)" % [GameData.get_card_display_name(card), ctype, tgt_lbl]
+	hdr.add_theme_font_size_override("font_size", 13)
+	hdr.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	summary.add_child(hdr)
+
+	var sbody := Label.new()
+	sbody.text = desc
+	sbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sbody.custom_minimum_size = Vector2(220, 0)
+	sbody.add_theme_font_size_override("font_size", 11)
+	sbody.add_theme_color_override("font_color", UITheme.COL_TEXT)
+	sbody.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	summary.add_child(sbody)
+	_vbox.add_child(summary)
+
+	if not found.is_empty():
+		var sep := HSeparator.new()
+		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_vbox.add_child(sep)
+
+	for kw in found:
+		var info: Dictionary = KEYWORD_DEFS[kw]
+		var entry := VBoxContainer.new()
+		entry.add_theme_constant_override("separation", 1)
+		entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var title := Label.new()
+		title.text = kw
+		title.add_theme_font_size_override("font_size", 13)
+		title.add_theme_color_override("font_color", info["color"])
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		entry.add_child(title)
+
+		var body := Label.new()
+		body.text = info["desc"]
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.custom_minimum_size = Vector2(220, 0)
+		body.add_theme_font_size_override("font_size", 11)
+		body.add_theme_color_override("font_color", UITheme.COL_TEXT)
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		entry.add_child(body)
+
+		_vbox.add_child(entry)
+
+	visible = true
+	custom_minimum_size = Vector2(236, 0)
+	size = Vector2(236, 0)
+	reset_size()
+	# Wait one layout pass? Calculate immediately from minimum size & clamp to viewport
+	var min_s := get_combined_minimum_size()
+	size = Vector2(maxf(236.0, min_s.x), min_s.y)
+	# Position cleanly to the right of the card (or left if near right edge)
+	var px := anchor_rect.position.x + anchor_rect.size.x + 12.0
+	if px + size.x > viewport_size.x - 16.0:
+		px = anchor_rect.position.x - size.x - 12.0
+	var py := clampf(anchor_rect.position.y, 66.0, viewport_size.y - size.y - 16.0)
+	position = Vector2(px, py)
+
+func hide_tooltip() -> void:
+	visible = false

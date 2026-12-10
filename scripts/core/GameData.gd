@@ -1,0 +1,1442 @@
+extends Node
+
+# Central database for Lion Slayer: Heroes, Cards, Enemies, Encounters, Relics, Potions, Events, and Acts.
+
+const ART_BG := "res://assets/art/backgrounds/"
+const ART_HERO := "res://assets/art/heroes/"
+const ART_ENEMY := "res://assets/art/enemies/"
+const ART_CARD := "res://assets/art/cards/"
+
+var HEROES: Dictionary = {}
+var CARDS: Dictionary = {}
+var ENEMIES: Dictionary = {}
+var ENCOUNTERS: Dictionary = {}
+var RELICS: Dictionary = {}
+var POTIONS: Dictionary = {}
+var EVENTS: Array = []
+var ACTS: Array = []
+
+func _ready() -> void:
+	_init_acts()
+	_init_heroes()
+	_init_cards()
+	_init_enemies()
+	_init_encounters()
+	_init_relics()
+	_init_potions()
+	_init_events()
+
+func _init_acts() -> void:
+	ACTS = [
+		{
+			"index": 0,
+			"name": "Act I: Sunlit Savanna",
+			"subtitle": "Acacia Plains of the Outer Pride",
+			"bg": ART_BG + "act1_savanna.png",
+			"accent": Color(0.92, 0.65, 0.25),
+			"boss_encounter": "act1_boss",
+		},
+		{
+			"index": 1,
+			"name": "Act II: Twilight Canyon",
+			"subtitle": "Red Gorge of the Shadow Cats",
+			"bg": ART_BG + "act2_canyon.png",
+			"accent": Color(0.78, 0.32, 0.48),
+			"boss_encounter": "act2_boss",
+		},
+		{
+			"index": 2,
+			"name": "Act III: Pride Citadel",
+			"subtitle": "Bloodmoon Throne of the Lion Emperor",
+			"bg": ART_BG + "act3_citadel.png",
+			"accent": Color(0.88, 0.24, 0.22),
+			"boss_encounter": "act3_boss",
+		},
+	]
+
+func _init_heroes() -> void:
+	HEROES = {
+		"tiger": {
+			"id": "tiger",
+			"name": "Bengal Ravager",
+			"species": "Tiger",
+			"title": "Ferocious Striker",
+			"max_hp": 80,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "savage_fang",
+			"sprite": ART_HERO + "hero_tiger.png",
+			"accent": Color(0.95, 0.52, 0.16),
+			"description": "An exiled striped warrior fueled by fury. Overwhelm the pride with Strength, Bleed, and devastating heavy strikes.",
+			"starter_deck": [
+				"tiger_strike", "tiger_strike", "tiger_strike", "tiger_strike", "tiger_strike",
+				"tiger_defend", "tiger_defend", "tiger_defend", "tiger_defend",
+				"rending_claw"
+			]
+		},
+		"chimp": {
+			"id": "chimp",
+			"name": "Canopy Trickster",
+			"species": "Chimpanzee",
+			"title": "Cunning Rogue",
+			"max_hp": 70,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "jungle_charm",
+			"sprite": ART_HERO + "hero_chimp.png",
+			"accent": Color(0.28, 0.80, 0.46),
+			"description": "A razor-witted primate rogue. Outmaneuver towering lions with rapid Shivs, deadly Poison, Thorns, and relentless card draw.",
+			"starter_deck": [
+				"chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike",
+				"chimp_defend", "chimp_defend", "chimp_defend", "chimp_defend",
+				"venom_dart", "agile_feint"
+			]
+		},
+		"eagle": {
+			"id": "eagle",
+			"name": "Sky Talon",
+			"species": "Eagle",
+			"title": "Aerial Tactician",
+			"max_hp": 74,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "storm_plume",
+			"sprite": ART_HERO + "hero_eagle.png",
+			"accent": Color(0.30, 0.74, 0.98),
+			"description": "A fierce crowned Martial Eagle of the high thermals. Build Soar momentum, unleash sweeping Gales, and crush the pride with devastating aerial Dive Bombs.",
+			"starter_deck": [
+				"eagle_strike", "eagle_strike", "eagle_strike", "eagle_strike", "eagle_strike",
+				"eagle_defend", "eagle_defend", "eagle_defend", "eagle_defend",
+				"sky_dive"
+			]
+		},
+		"shark": {
+			"id": "shark",
+			"name": "Tidebreaker",
+			"species": "Shark",
+			"title": "Abyssal Predator",
+			"max_hp": 84,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "serrated_tooth",
+			"sprite": ART_HERO + "hero_shark.png",
+			"accent": Color(0.22, 0.76, 0.90),
+			"description": "A scarred Great White warrior from the deep reef. Submerge beneath enemy blows, carve relentless Bleed, and erupt from the depths with crushing jaws.",
+			"starter_deck": [
+				"shark_strike", "shark_strike", "shark_strike", "shark_strike",
+				"shark_defend", "shark_defend", "shark_defend", "shark_defend",
+				"deep_dive", "serrated_bite"
+			]
+		},
+		"wolf": {
+			"id": "wolf",
+			"name": "Frostfang",
+			"species": "Wolf",
+			"title": "Moonlit Alpha",
+			"max_hp": 78,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "lunar_fang",
+			"sprite": ART_HERO + "hero_wolf.png",
+			"accent": Color(0.68, 0.56, 0.98),
+			"description": "A silver-furred Dire Wolf alpha of the bloodmoon night. Summon loyal Pack allies that strike every turn, howl to amplify your pack, and tear through the pride.",
+			"starter_deck": [
+				"wolf_strike", "wolf_strike", "wolf_strike", "wolf_strike",
+				"wolf_defend", "wolf_defend", "wolf_defend", "wolf_defend",
+				"call_the_pack", "moonlit_lunge"
+			]
+		}
+	}
+
+func _init_cards() -> void:
+	var list := [
+		# ==================== TIGER CARDS ====================
+		{
+			"id": "tiger_strike", "name": "Claw Strike", "hero": "tiger", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "tiger_defend", "name": "Iron Guard", "hero": "tiger", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 5,
+			"upgrade": {"block": 8}
+		},
+		{
+			"id": "rending_claw", "name": "Rending Claw", "hero": "tiger", "type": "attack", "rarity": "starter",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 8, "hits": 1, "debuffs": {"vulnerable": 2},
+			"upgrade": {"damage": 10, "debuffs": {"vulnerable": 3}}
+		},
+		{
+			"id": "ferocious_swipe", "name": "Ferocious Swipe", "hero": "tiger", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 7, "hits": 1,
+			"upgrade": {"damage": 10}
+		},
+		{
+			"id": "bleed_slash", "name": "Gouge", "hero": "tiger", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 6, "hits": 1, "debuffs": {"bleed": 3},
+			"upgrade": {"damage": 8, "debuffs": {"bleed": 5}}
+		},
+		{
+			"id": "primal_roar", "name": "Primal Roar", "hero": "tiger", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"block": 5, "debuffs": {"weak": 1},
+			"upgrade": {"block": 8, "debuffs": {"weak": 2}}
+		},
+		{
+			"id": "pounce", "name": "Savage Pounce", "hero": "tiger", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 9, "hits": 1, "draw": 1,
+			"upgrade": {"damage": 13, "draw": 1}
+		},
+		{
+			"id": "thick_hide", "name": "Bristled Hide", "hero": "tiger", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 8, "buffs": {"thorns": 2},
+			"upgrade": {"block": 11, "buffs": {"thorns": 3}}
+		},
+		{
+			"id": "blood_scent", "name": "Scent of Blood", "hero": "tiger", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"debuffs": {"vulnerable": 2, "bleed": 4},
+			"upgrade": {"debuffs": {"vulnerable": 3, "bleed": 6}}
+		},
+		{
+			"id": "savage_bite", "name": "Crushing Jaws", "hero": "tiger", "type": "attack", "rarity": "common",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 14, "hits": 1,
+			"upgrade": {"damage": 19}
+		},
+		{
+			"id": "predator_stance", "name": "Predator Stance", "hero": "tiger", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
+			"block": 6, "buffs": {"strength": 1},
+			"upgrade": {"block": 9, "buffs": {"strength": 2}}
+		},
+		{
+			"id": "crimson_frenzy", "name": "Crimson Frenzy", "hero": "tiger", "type": "attack", "rarity": "uncommon",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 5, "hits": 3,
+			"upgrade": {"damage": 7, "hits": 3}
+		},
+		{
+			"id": "hemorrhage", "name": "Hemorrhage", "hero": "tiger", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 5, "hits": 1, "special": "bleed_burst",
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "battle_trance", "name": "Hunter's Trance", "hero": "tiger", "type": "skill", "rarity": "uncommon",
+			"cost": 0, "target": "self", "art": ART_CARD + "card_berserk.png",
+			"draw": 3, "exhaust": true,
+			"upgrade": {"draw": 4}
+		},
+		{
+			"id": "iron_pelt", "name": "Iron Pelt", "hero": "tiger", "type": "skill", "rarity": "uncommon",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "card_defend.png",
+			"block": 13, "debuffs": {"weak": 1},
+			"upgrade": {"block": 17, "debuffs": {"weak": 2}}
+		},
+		{
+			"id": "apex_fury", "name": "Apex Fury", "hero": "tiger", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
+			"buffs": {"strength": 2},
+			"upgrade": {"buffs": {"strength": 3}}
+		},
+		{
+			"id": "blood_frenzy", "name": "Bloodplate", "hero": "tiger", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"metallicize": 4},
+			"upgrade": {"buffs": {"metallicize": 6}}
+		},
+		{
+			"id": "reckless_charge", "name": "Reckless Lunge", "hero": "tiger", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 15, "hits": 1, "self_debuffs": {"vulnerable": 1},
+			"upgrade": {"damage": 20}
+		},
+		{
+			"id": "maul", "name": "Execution Maul", "hero": "tiger", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 9, "hits": 1, "special": "double_if_vulnerable",
+			"upgrade": {"damage": 12}
+		},
+		{
+			"id": "apex_predator", "name": "Apex Predator", "hero": "tiger", "type": "power", "rarity": "rare",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"ritual": 2},
+			"upgrade": {"buffs": {"ritual": 3}}
+		},
+		{
+			"id": "king_slayer", "name": "Lion Slayer", "hero": "tiger", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 24, "hits": 1, "debuffs": {"bleed": 4},
+			"upgrade": {"damage": 32, "debuffs": {"bleed": 6}}
+		},
+		{
+			"id": "primal_wrath", "name": "Primal Wrath", "hero": "tiger", "type": "attack", "rarity": "rare",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 16, "hits": 1, "debuffs": {"bleed": 3}, "exhaust": true,
+			"upgrade": {"damage": 22, "debuffs": {"bleed": 5}}
+		},
+
+		# ==================== CHIMPANZEE CARDS ====================
+		{
+			"id": "chimp_strike", "name": "Quick Slash", "hero": "chimp", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "chimp_defend", "name": "Nimble Duck", "hero": "chimp", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 5,
+			"upgrade": {"block": 8}
+		},
+		{
+			"id": "venom_dart", "name": "Venom Dart", "hero": "chimp", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_venom.png",
+			"damage": 5, "hits": 1, "debuffs": {"poison": 3},
+			"upgrade": {"damage": 7, "debuffs": {"poison": 5}}
+		},
+		{
+			"id": "agile_feint", "name": "Agile Feint", "hero": "chimp", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dodge.png",
+			"block": 4, "debuffs": {"weak": 1},
+			"upgrade": {"block": 6, "debuffs": {"weak": 2}}
+		},
+		{
+			"id": "bone_shiv", "name": "Bone Shiv", "hero": "chimp", "type": "attack", "rarity": "special",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 4, "hits": 1, "exhaust": true,
+			"upgrade": {"damage": 6}
+		},
+		{
+			"id": "dagger_toss", "name": "Dagger Toss", "hero": "chimp", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 7, "hits": 1, "draw": 1,
+			"upgrade": {"damage": 10, "draw": 1}
+		},
+		{
+			"id": "toxic_spit", "name": "Deadly Venom", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_venom.png",
+			"debuffs": {"poison": 5},
+			"upgrade": {"debuffs": {"poison": 8}}
+		},
+		{
+			"id": "canopy_leap", "name": "Canopy Leap", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 6, "draw": 1, "climb": 2,
+			"upgrade": {"block": 9, "draw": 1, "climb": 2}
+		},
+		{
+			"id": "treetop_ambush", "name": "Treetop Ambush", "hero": "chimp", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 6, "hits": 1, "climb": 2,
+			"upgrade": {"damage": 9, "hits": 1, "climb": 2}
+		},
+		{
+			"id": "high_branch", "name": "High Branch", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
+			"climb": 2, "draw": 1, "add_cards": ["bone_shiv"],
+			"upgrade": {"climb": 2, "draw": 2, "add_cards": ["bone_shiv", "bone_shiv"]}
+		},
+		{
+			"id": "vine_swing", "name": "Vine Swing", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 0, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 3, "climb": 2,
+			"upgrade": {"block": 6, "climb": 2}
+		},
+		{
+			"id": "branch_kick", "name": "Branch Kick", "hero": "chimp", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dodge.png",
+			"damage": 5, "hits": 1, "debuffs": {"weak": 1}, "climb": 2,
+			"upgrade": {"damage": 8, "hits": 1, "debuffs": {"weak": 2}, "climb": 2}
+		},
+		{
+			"id": "canopy_rain", "name": "Canopy Rain", "hero": "chimp", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_venom.png",
+			"damage": 5, "hits": 1, "debuffs": {"poison": 2}, "climb": 2,
+			"upgrade": {"damage": 7, "hits": 1, "debuffs": {"poison": 4}, "climb": 2}
+		},
+		{
+			"id": "bramble_perch", "name": "Bramble Perch", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
+			"block": 5, "buffs": {"thorns": 3}, "climb": 2,
+			"upgrade": {"block": 8, "buffs": {"thorns": 5}, "climb": 2}
+		},
+		{
+			"id": "apex_canopy", "name": "Apex Canopy", "hero": "chimp", "type": "skill", "rarity": "rare",
+			"cost": 3, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"climb": 2, "gain_energy": 1, "draw": 2, "add_cards": ["bone_shiv", "bone_shiv"],
+			"upgrade": {"climb": 2, "gain_energy": 2, "draw": 2, "add_cards": ["bone_shiv", "bone_shiv"]}
+		},
+		{
+			"id": "twin_daggers", "name": "Twin Fang", "hero": "chimp", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 4, "hits": 2,
+			"upgrade": {"damage": 6, "hits": 2}
+		},
+		{
+			"id": "thorny_vines", "name": "Thorny Vines", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
+			"block": 6, "buffs": {"thorns": 3},
+			"upgrade": {"block": 9, "buffs": {"thorns": 5}}
+		},
+		{
+			"id": "ambush_flurry", "name": "Hidden Blades", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dagger_flurry.png",
+			"add_cards": ["bone_shiv", "bone_shiv"],
+			"upgrade": {"add_cards": ["bone_shiv", "bone_shiv", "bone_shiv"]}
+		},
+		{
+			"id": "clever_feint", "name": "Sand in Eyes", "hero": "chimp", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_scheme.png",
+			"debuffs": {"weak": 2}, "draw": 1,
+			"upgrade": {"debuffs": {"weak": 3}, "draw": 2}
+		},
+		{
+			"id": "venom_flask", "name": "Venom Flask", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_venom.png",
+			"debuffs": {"poison": 4},
+			"upgrade": {"debuffs": {"poison": 6}}
+		},
+		{
+			"id": "catalyst_brew", "name": "Catalyst Brew", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_venom.png",
+			"special": "multiply_poison", "special_val": 2, "exhaust": true,
+			"upgrade": {"special_val": 3}
+		},
+		{
+			"id": "acrobatics", "name": "Acrobatics", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"draw": 2, "block": 4, "climb": 2,
+			"upgrade": {"draw": 3, "block": 6, "climb": 2}
+		},
+		{
+			"id": "blur_step", "name": "Footwork", "hero": "chimp", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"buffs": {"dexterity": 2},
+			"upgrade": {"buffs": {"dexterity": 3}}
+		},
+		{
+			"id": "bramble_armor", "name": "Bramble Cloak", "hero": "chimp", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
+			"buffs": {"thorns": 5},
+			"upgrade": {"buffs": {"thorns": 8}}
+		},
+		{
+			"id": "noxious_canopy", "name": "Noxious Canopy", "hero": "chimp", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_venom.png",
+			"buffs": {"noxious": 2},
+			"upgrade": {"buffs": {"noxious": 3}}
+		},
+		{
+			"id": "blade_dance", "name": "Shiv Storm", "hero": "chimp", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dagger_flurry.png",
+			"add_cards": ["bone_shiv", "bone_shiv", "bone_shiv"],
+			"upgrade": {"add_cards": ["bone_shiv", "bone_shiv", "bone_shiv", "bone_shiv"]}
+		},
+		{
+			"id": "skirmish", "name": "Skirmish", "hero": "chimp", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 5, "hits": 2, "draw": 1,
+			"upgrade": {"damage": 7, "hits": 2, "draw": 1}
+		},
+		{
+			"id": "thousand_cuts", "name": "Thousand Cuts", "hero": "chimp", "type": "power", "rarity": "rare",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"thousand_cuts": 2},
+			"upgrade": {"buffs": {"thousand_cuts": 3}}
+		},
+		{
+			"id": "deadly_toxin", "name": "Blight Fang", "hero": "chimp", "type": "skill", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_venom.png",
+			"debuffs": {"poison": 10, "vulnerable": 2},
+			"upgrade": {"debuffs": {"poison": 14, "vulnerable": 3}}
+		},
+		{
+			"id": "canopy_mastery", "name": "Master Trickster", "hero": "chimp", "type": "skill", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"draw": 3, "gain_energy": 2, "exhaust": true,
+			"upgrade": {"cost": 0}
+		},
+
+		# ==================== EAGLE (BIRD) CARDS ====================
+		{
+			"id": "eagle_strike", "name": "Talon Strike", "hero": "eagle", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "eagle_defend", "name": "Wing Guard", "hero": "eagle", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 5,
+			"upgrade": {"block": 8}
+		},
+		{
+			"id": "sky_dive", "name": "Sky Dive", "hero": "eagle", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 7, "hits": 1, "buffs": {"soar": 2},
+			"upgrade": {"damage": 10, "buffs": {"soar": 3}}
+		},
+		{
+			"id": "wind_feather", "name": "Wind Feather", "hero": "eagle", "type": "attack", "rarity": "special",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 4, "hits": 1, "exhaust": true,
+			"upgrade": {"damage": 6}
+		},
+		{
+			"id": "gale_gust", "name": "Gale Gust", "hero": "eagle", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 6, "hits": 1, "debuffs": {"weak": 1},
+			"upgrade": {"damage": 9, "debuffs": {"weak": 2}}
+		},
+		{
+			"id": "updraft", "name": "Updraft", "hero": "eagle", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"buffs": {"soar": 3}, "draw": 1,
+			"upgrade": {"buffs": {"soar": 5}, "draw": 2}
+		},
+		{
+			"id": "feather_barrage", "name": "Feather Barrage", "hero": "eagle", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
+			"damage": 3, "hits": 3,
+			"upgrade": {"damage": 4, "hits": 3}
+		},
+		{
+			"id": "wind_wall", "name": "Wind Wall", "hero": "eagle", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 8, "buffs": {"soar": 1},
+			"upgrade": {"block": 11, "buffs": {"soar": 2}}
+		},
+		{
+			"id": "keen_sight", "name": "Keen Sight", "hero": "eagle", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_scheme.png",
+			"debuffs": {"vulnerable": 2}, "draw": 2,
+			"upgrade": {"debuffs": {"vulnerable": 3}, "draw": 3}
+		},
+		{
+			"id": "talon_rake", "name": "Talon Rake", "hero": "eagle", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 7, "hits": 1, "debuffs": {"bleed": 2},
+			"upgrade": {"damage": 10, "debuffs": {"bleed": 4}}
+		},
+		{
+			"id": "thermal_glide", "name": "Thermal Glide", "hero": "eagle", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 7, "draw": 1,
+			"upgrade": {"block": 10, "draw": 2}
+		},
+		{
+			"id": "dive_bomb", "name": "Dive Bomb", "hero": "eagle", "type": "attack", "rarity": "uncommon",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 12, "hits": 1, "special": "soar_burst",
+			"upgrade": {"damage": 17}
+		},
+		{
+			"id": "cyclone_sweep", "name": "Cyclone Sweep", "hero": "eagle", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 8, "hits": 1, "buffs": {"soar": 2},
+			"upgrade": {"damage": 11, "buffs": {"soar": 3}}
+		},
+		{
+			"id": "razor_plumes", "name": "Razor Plumes", "hero": "eagle", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dagger_flurry.png",
+			"add_cards": ["wind_feather", "wind_feather"],
+			"upgrade": {"add_cards": ["wind_feather", "wind_feather", "wind_feather"]}
+		},
+		{
+			"id": "aerie_focus", "name": "Aerie Focus", "hero": "eagle", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"aerie": 2},
+			"upgrade": {"buffs": {"aerie": 3}}
+		},
+		{
+			"id": "tempest_veil", "name": "Tempest Veil", "hero": "eagle", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 11, "buffs": {"artifact": 1}, "exhaust": true,
+			"upgrade": {"block": 15, "buffs": {"artifact": 2}}
+		},
+		{
+			"id": "stoop_strike", "name": "Stoop Strike", "hero": "eagle", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 8, "hits": 1, "special": "energy_if_soar",
+			"upgrade": {"damage": 12}
+		},
+		{
+			"id": "sky_sovereign", "name": "Sky Sovereign", "hero": "eagle", "type": "power", "rarity": "uncommon",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"metallicize": 4, "dexterity": 1},
+			"upgrade": {"buffs": {"metallicize": 6, "dexterity": 2}}
+		},
+		{
+			"id": "hurricane_fury", "name": "Hurricane Fury", "hero": "eagle", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 16, "hits": 1, "debuffs": {"vulnerable": 2},
+			"upgrade": {"damage": 22, "debuffs": {"vulnerable": 3}}
+		},
+		{
+			"id": "apex_stoop", "name": "Apex Stoop", "hero": "eagle", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 22, "hits": 1, "buffs": {"soar": 4},
+			"upgrade": {"damage": 30, "buffs": {"soar": 6}}
+		},
+		{
+			"id": "wind_god_blessing", "name": "Eye of the Storm", "hero": "eagle", "type": "skill", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"soar": 4}, "draw": 3, "gain_energy": 1, "exhaust": true,
+			"upgrade": {"cost": 0}
+		},
+
+		# ==================== SHARK CARDS ====================
+		{
+			"id": "shark_strike", "name": "Jaw Snap", "hero": "shark", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "shark_defend", "name": "Pelagic Guard", "hero": "shark", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 5,
+			"upgrade": {"block": 8}
+		},
+		{
+			"id": "deep_dive", "name": "Deep Dive", "hero": "shark", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 6, "buffs": {"submerge": 1},
+			"upgrade": {"block": 9, "buffs": {"submerge": 2}}
+		},
+		{
+			"id": "serrated_bite", "name": "Serrated Bite", "hero": "shark", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 6, "hits": 1, "debuffs": {"bleed": 3},
+			"upgrade": {"damage": 8, "debuffs": {"bleed": 5}}
+		},
+		{
+			"id": "riptide_slash", "name": "Riptide Slash", "hero": "shark", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 7, "hits": 1, "draw": 1,
+			"upgrade": {"damage": 10, "draw": 1}
+		},
+		{
+			"id": "undertow", "name": "Undertow", "hero": "shark", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_scheme.png",
+			"debuffs": {"weak": 2}, "buffs": {"submerge": 1},
+			"upgrade": {"debuffs": {"weak": 3}, "buffs": {"submerge": 1}}
+		},
+		{
+			"id": "blood_trail", "name": "Blood Trail", "hero": "shark", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 5, "hits": 1, "debuffs": {"bleed": 4},
+			"upgrade": {"damage": 8, "debuffs": {"bleed": 6}}
+		},
+		{
+			"id": "kelp_armor", "name": "Kelp Armor", "hero": "shark", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
+			"block": 7, "buffs": {"thorns": 2},
+			"upgrade": {"block": 10, "buffs": {"thorns": 3}}
+		},
+		{
+			"id": "reef_surge", "name": "Reef Surge", "hero": "shark", "type": "skill", "rarity": "common",
+			"cost": 0, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 4, "buffs": {"submerge": 1}, "exhaust": true,
+			"upgrade": {"block": 7, "buffs": {"submerge": 1}}
+		},
+		{
+			"id": "thrash", "name": "Thrash", "hero": "shark", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 6, "hits": 1, "debuffs": {"bleed": 2},
+			"upgrade": {"damage": 9, "debuffs": {"bleed": 3}}
+		},
+		{
+			"id": "breach_strike", "name": "Breach Strike", "hero": "shark", "type": "attack", "rarity": "uncommon",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 14, "hits": 1, "special": "double_if_submerged",
+			"upgrade": {"damage": 19}
+		},
+		{
+			"id": "abyssal_hide", "name": "Abyssal Hide", "hero": "shark", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"buffs": {"metallicize": 4},
+			"upgrade": {"buffs": {"metallicize": 6}}
+		},
+		{
+			"id": "feeding_frenzy", "name": "Feeding Frenzy", "hero": "shark", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 8, "hits": 1, "special": "bleed_burst",
+			"upgrade": {"damage": 11}
+		},
+		{
+			"id": "crimson_tide", "name": "Crimson Tide", "hero": "shark", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_bleed.png",
+			"debuffs": {"bleed": 5}, "draw": 1,
+			"upgrade": {"debuffs": {"bleed": 8}, "draw": 1}
+		},
+		{
+			"id": "silent_depths", "name": "Silent Depths", "hero": "shark", "type": "skill", "rarity": "uncommon",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 12, "buffs": {"submerge": 2},
+			"upgrade": {"block": 16, "buffs": {"submerge": 3}}
+		},
+		{
+			"id": "predator_surge", "name": "Predator Surge", "hero": "shark", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"draw": 2, "special": "energy_if_submerged",
+			"upgrade": {"draw": 3}
+		},
+		{
+			"id": "megalodon_jaws", "name": "Megalodon Jaws", "hero": "shark", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_berserk.png",
+			"damage": 24, "hits": 1, "debuffs": {"vulnerable": 4, "bleed": 4},
+			"upgrade": {"damage": 32, "debuffs": {"vulnerable": 5, "bleed": 6}}
+		},
+		{
+			"id": "maelstrom", "name": "Maelstrom", "hero": "shark", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"damage": 12, "hits": 2, "buffs": {"submerge": 1},
+			"upgrade": {"damage": 16, "hits": 2, "buffs": {"submerge": 2}}
+		},
+		{
+			"id": "leviathan_form", "name": "Leviathan Form", "hero": "shark", "type": "power", "rarity": "rare",
+			"cost": 3, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"strength": 3, "metallicize": 5, "submerge": 2},
+			"upgrade": {"buffs": {"strength": 4, "metallicize": 7, "submerge": 3}}
+		},
+
+		# ==================== WOLF CARDS ====================
+		{
+			"id": "wolf_strike", "name": "Fang Snap", "hero": "wolf", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
+		},
+		{
+			"id": "wolf_defend", "name": "Silver Pelt", "hero": "wolf", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 5,
+			"upgrade": {"block": 8}
+		},
+		{
+			"id": "call_the_pack", "name": "Call the Pack", "hero": "wolf", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_roar.png",
+			"block": 4, "buffs": {"pack": 2},
+			"upgrade": {"block": 6, "buffs": {"pack": 3}}
+		},
+		{
+			"id": "moonlit_lunge", "name": "Moonlit Lunge", "hero": "wolf", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 6, "hits": 1, "debuffs": {"vulnerable": 1},
+			"upgrade": {"damage": 9, "debuffs": {"vulnerable": 2}}
+		},
+		{
+			"id": "lone_howl", "name": "Lone Howl", "hero": "wolf", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_roar.png",
+			"buffs": {"pack": 2}, "draw": 1,
+			"upgrade": {"buffs": {"pack": 3}, "draw": 1}
+		},
+		{
+			"id": "frost_bite", "name": "Frost Bite", "hero": "wolf", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 6, "hits": 1, "debuffs": {"weak": 2},
+			"upgrade": {"damage": 9, "debuffs": {"weak": 3}}
+		},
+		{
+			"id": "pack_rush", "name": "Pack Rush", "hero": "wolf", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
+			"damage": 5, "hits": 1, "special": "pack_burst",
+			"upgrade": {"damage": 8}
+		},
+		{
+			"id": "stalk_prey", "name": "Stalk Prey", "hero": "wolf", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
+			"block": 7, "draw": 1,
+			"upgrade": {"block": 10, "draw": 1}
+		},
+		{
+			"id": "hamstring", "name": "Hamstring", "hero": "wolf", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"damage": 7, "hits": 1, "debuffs": {"bleed": 2},
+			"upgrade": {"damage": 10, "debuffs": {"bleed": 3}}
+		},
+		{
+			"id": "night_sprint", "name": "Night Sprint", "hero": "wolf", "type": "skill", "rarity": "common",
+			"cost": 0, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"buffs": {"pack": 1}, "draw": 1, "exhaust": true,
+			"upgrade": {"buffs": {"pack": 2}, "draw": 1}
+		},
+		{
+			"id": "feral_howl", "name": "Feral Howl", "hero": "wolf", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"debuffs": {"vulnerable": 2}, "buffs": {"pack": 2},
+			"upgrade": {"debuffs": {"vulnerable": 3}, "buffs": {"pack": 3}}
+		},
+		{
+			"id": "pack_frenzy", "name": "Pack Frenzy", "hero": "wolf", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 4, "hits": 2, "buffs": {"pack": 1},
+			"upgrade": {"damage": 6, "hits": 2, "buffs": {"pack": 2}}
+		},
+		{
+			"id": "alpha_command", "name": "Alpha Command", "hero": "wolf", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
+			"special": "trigger_pack", "special_val": 1,
+			"upgrade": {"special_val": 2}
+		},
+		{
+			"id": "winter_coat", "name": "Winter Coat", "hero": "wolf", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"buffs": {"metallicize": 3, "dexterity": 1},
+			"upgrade": {"buffs": {"metallicize": 5, "dexterity": 1}}
+		},
+		{
+			"id": "moon_scent", "name": "Moon Scent", "hero": "wolf", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"draw": 2, "special": "energy_if_pack",
+			"upgrade": {"draw": 3}
+		},
+		{
+			"id": "shadow_ambush", "name": "Shadow Ambush", "hero": "wolf", "type": "attack", "rarity": "uncommon",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "card_pounce.png",
+			"damage": 10, "hits": 1, "buffs": {"pack": 2},
+			"upgrade": {"damage": 14, "buffs": {"pack": 3}}
+		},
+		{
+			"id": "alpha_pounce", "name": "Alpha Pounce", "hero": "wolf", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "card_berserk.png",
+			"damage": 18, "hits": 1, "special": "alpha_pack_burst",
+			"upgrade": {"damage": 24}
+		},
+		{
+			"id": "bloodmoon_howl", "name": "Bloodmoon Howl", "hero": "wolf", "type": "power", "rarity": "rare",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"pack": 4, "strength": 2},
+			"upgrade": {"buffs": {"pack": 6, "strength": 3}}
+		},
+		{
+			"id": "pack_overrun", "name": "Pack Overrun", "hero": "wolf", "type": "skill", "rarity": "rare",
+			"cost": 2, "target": "self", "art": ART_CARD + "card_roar.png",
+			"special": "double_pack", "exhaust": true,
+			"upgrade": {"cost": 1}
+		},
+
+		# ==================== NEUTRAL / COLORLESS CARDS ====================
+		{
+			"id": "quick_slash", "name": "Flash Strike", "hero": "neutral", "type": "attack", "rarity": "uncommon",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 5, "hits": 1, "draw": 1,
+			"upgrade": {"damage": 8, "draw": 1}
+		},
+		{
+			"id": "fortify", "name": "Savanna Bastion", "hero": "neutral", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 12, "exhaust": true,
+			"upgrade": {"block": 16}
+		},
+		{
+			"id": "adrenaline_surge", "name": "Primal Surge", "hero": "neutral", "type": "skill", "rarity": "rare",
+			"cost": 0, "target": "self", "art": ART_CARD + "card_berserk.png",
+			"gain_energy": 1, "draw": 2, "exhaust": true,
+			"upgrade": {"gain_energy": 2, "draw": 2}
+		},
+		{
+			"id": "savanna_mend", "name": "Savanna Mend", "hero": "neutral", "type": "skill", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_scheme.png",
+			"heal": 7, "exhaust": true,
+			"upgrade": {"heal": 11}
+		},
+		{
+			"id": "intimidate", "name": "Feral Glare", "hero": "neutral", "type": "skill", "rarity": "uncommon",
+			"cost": 0, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
+			"debuffs": {"weak": 2, "vulnerable": 1}, "exhaust": true,
+			"upgrade": {"debuffs": {"weak": 3, "vulnerable": 2}}
+		},
+		{
+			"id": "hunters_mark", "name": "Hunter's Mark", "hero": "neutral", "type": "skill", "rarity": "uncommon",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "card_bleed.png",
+			"debuffs": {"vulnerable": 3}, "exhaust": true,
+			"upgrade": {"debuffs": {"vulnerable": 5}}
+		},
+		{
+			"id": "stone_skin", "name": "Obsidian Ward", "hero": "neutral", "type": "skill", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_defend.png",
+			"block": 7, "buffs": {"artifact": 1}, "exhaust": true,
+			"upgrade": {"block": 10, "buffs": {"artifact": 2}}
+		},
+		{
+			"id": "ancient_totem", "name": "Ancient Totem", "hero": "neutral", "type": "power", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
+			"buffs": {"metallicize": 3, "regen": 2},
+			"upgrade": {"buffs": {"metallicize": 5, "regen": 3}}
+		},
+
+		# ==================== STATUS CARDS ====================
+		{
+			"id": "wound", "name": "Wound", "hero": "status", "type": "status", "rarity": "special",
+			"cost": -1, "target": "self", "art": ART_CARD + "card_bleed.png",
+			"unplayable": true
+		},
+		{
+			"id": "dazed", "name": "Dazed", "hero": "status", "type": "status", "rarity": "special",
+			"cost": -1, "target": "self", "art": ART_CARD + "card_roar.png",
+			"unplayable": true, "ethereal": true
+		},
+		{
+			"id": "burn", "name": "Sunburn", "hero": "status", "type": "status", "rarity": "special",
+			"cost": -1, "target": "self", "art": ART_CARD + "card_berserk.png",
+			"unplayable": true, "end_turn_damage": 2
+		},
+		{
+			"id": "injury", "name": "Injury", "hero": "status", "type": "curse", "rarity": "special",
+			"cost": -1, "target": "self", "art": ART_CARD + "card_bleed.png",
+			"unplayable": true
+		},
+	]
+	for c in list:
+		c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
+		CARDS[c["id"]] = c
+
+func make_card_instance(card_id: String, upgraded: bool = false) -> Dictionary:
+	var base: Dictionary = CARDS.get(card_id, CARDS["tiger_strike"]).duplicate(true)
+	base["upgraded"] = false
+	if upgraded:
+		upgrade_card_instance(base)
+	return base
+
+func upgrade_card_instance(card: Dictionary) -> void:
+	if card.get("upgraded", false) or not card.has("upgrade"):
+		return
+	card["upgraded"] = true
+	var upg: Dictionary = card["upgrade"]
+	for k in upg.keys():
+		if typeof(upg[k]) == TYPE_DICTIONARY and card.has(k) and typeof(card[k]) == TYPE_DICTIONARY:
+			var merged: Dictionary = card[k].duplicate(true)
+			for dk in upg[k].keys():
+				merged[dk] = upg[k][dk]
+			card[k] = merged
+		else:
+			card[k] = upg[k]
+
+func get_card_display_name(card: Dictionary) -> String:
+	return card["name"] + ("+" if card.get("upgraded", false) else "")
+
+func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
+	var parts: Array[String] = []
+	if card.get("unplayable", false):
+		parts.append("[color=#b8a8a0]Unplayable.[/color]")
+	if card.has("damage"):
+		var base_dmg := int(card["damage"])
+		var dmg := preview_dmg if preview_dmg >= 0 else base_dmg
+		var dmg_str := str(dmg)
+		if preview_dmg >= 0 and dmg > base_dmg:
+			dmg_str = "[color=#4dff79][b]%d[/b][/color]" % dmg
+		elif preview_dmg >= 0 and dmg < base_dmg:
+			dmg_str = "[color=#ff524d][b]%d[/b][/color]" % dmg
+		var hits := int(card.get("hits", 1))
+		var target_str := "ALL enemies" if card.get("target") == "all_enemies" else ""
+		if hits > 1:
+			parts.append("Deal %s damage %d times%s." % [dmg_str, hits, (" to " + target_str) if target_str != "" else ""])
+		else:
+			parts.append("Deal %s damage%s." % [dmg_str, (" to " + target_str) if target_str != "" else ""])
+	if card.has("block"):
+		var base_blk := int(card["block"])
+		var blk := preview_blk if preview_blk >= 0 else base_blk
+		var blk_str := str(blk)
+		if preview_blk >= 0 and blk > base_blk:
+			blk_str = "[color=#4dff79][b]%d[/b][/color]" % blk
+		elif preview_blk >= 0 and blk < base_blk:
+			blk_str = "[color=#ff524d][b]%d[/b][/color]" % blk
+		parts.append("Gain %s Block." % blk_str)
+	if card.has("heal"):
+		parts.append("Heal %d HP." % int(card["heal"]))
+	if card.has("climb"):
+		parts.append("[color=#4dff9e]Climb[/color] (%d turns)." % int(card["climb"]))
+	if card.has("debuffs"):
+		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
+		for k in card["debuffs"].keys():
+			parts.append("Apply %d %s%s." % [int(card["debuffs"][k]), k.capitalize(), (" to " + tgt) if card.get("target") == "all_enemies" else ""])
+	if card.has("buffs"):
+		for k in card["buffs"].keys():
+			var val := int(card["buffs"][k])
+			match k:
+				"ritual":
+					parts.append("At start of turn, gain %d Strength." % val)
+				"noxious":
+					parts.append("At start of turn, apply %d Poison to ALL." % val)
+				"thousand_cuts":
+					parts.append("Whenever you play a card, deal %d dmg to ALL." % val)
+				"aerie":
+					parts.append("At start of turn, gain %d [color=#5cd6ff]Soar[/color]." % val)
+				"soar":
+					parts.append("Gain %d [color=#5cd6ff]Soar[/color]." % val)
+				"submerge":
+					parts.append("[color=#42e3ff]Submerge[/color] (%d %s)." % [val, "turn" if val == 1 else "turns"])
+				"pack":
+					parts.append("Gain %d [color=#c49bff]Pack[/color]." % val)
+				_:
+					parts.append("Gain %d %s." % [val, k.capitalize()])
+	if card.has("self_debuffs"):
+		for k in card["self_debuffs"].keys():
+			parts.append("Gain %d %s." % [int(card["self_debuffs"][k]), k.capitalize()])
+	if card.has("draw"):
+		parts.append("Draw %d %s." % [int(card["draw"]), "card" if int(card["draw"]) == 1 else "cards"])
+	if card.has("gain_energy"):
+		parts.append("Gain %d Energy." % int(card["gain_energy"]))
+	if card.has("add_cards"):
+		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
+		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
+	if card.has("special"):
+		match card["special"]:
+			"bleed_burst":
+				parts.append("Deal extra damage equal to 2x target's Bleed.")
+			"double_if_vulnerable":
+				parts.append("Deals double damage if target is Vulnerable.")
+			"multiply_poison":
+				var m := int(card.get("special_val", 2))
+				parts.append("%s target's Poison." % ("Triple" if m >= 3 else "Double"))
+			"soar_burst":
+				parts.append("Consumes all Soar for 2x bonus damage.")
+			"energy_if_soar":
+				parts.append("If you have Soar, gain 1 Energy.")
+			"double_if_submerged":
+				parts.append("Deals double damage if you are Submerged.")
+			"energy_if_submerged":
+				parts.append("If you are Submerged, gain 1 Energy.")
+			"pack_burst":
+				parts.append("Deal extra damage equal to 2x your Pack.")
+			"alpha_pack_burst":
+				parts.append("Deal extra damage equal to 3x your Pack.")
+			"trigger_pack":
+				var tv := int(card.get("special_val", 1))
+				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
+			"energy_if_pack":
+				parts.append("If you have Pack, gain 1 Energy.")
+			"double_pack":
+				parts.append("Double your Pack.")
+	if card.has("end_turn_damage"):
+		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
+	if card.get("ethereal", false):
+		parts.append("[color=#9bb2ff]Ethereal.[/color]")
+	if card.get("exhaust", false):
+		parts.append("[color=#d4b48c]Exhaust.[/color]")
+	return " ".join(parts)
+
+func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
+	var parts: Array[String] = []
+	if card.get("unplayable", false):
+		parts.append("Unplayable.")
+	if card.has("damage"):
+		var dmg := preview_dmg if preview_dmg >= 0 else int(card["damage"])
+		var hits := int(card.get("hits", 1))
+		var target_str := "ALL enemies" if card.get("target") == "all_enemies" else ""
+		if hits > 1:
+			parts.append("Deal %d damage %d times%s." % [dmg, hits, (" to " + target_str) if target_str != "" else ""])
+		else:
+			parts.append("Deal %d damage%s." % [dmg, (" to " + target_str) if target_str != "" else ""])
+	if card.has("block"):
+		var blk := preview_blk if preview_blk >= 0 else int(card["block"])
+		parts.append("Gain %d Block." % blk)
+	if card.has("heal"):
+		parts.append("Heal %d HP." % int(card["heal"]))
+	if card.has("climb"):
+		parts.append("Climb (%d turns)." % int(card["climb"]))
+	if card.has("debuffs"):
+		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
+		for k in card["debuffs"].keys():
+			parts.append("Apply %d %s%s." % [int(card["debuffs"][k]), k.capitalize(), (" to " + tgt) if card.get("target") == "all_enemies" else ""])
+	if card.has("buffs"):
+		for k in card["buffs"].keys():
+			var val := int(card["buffs"][k])
+			match k:
+				"ritual":
+					parts.append("At start of turn, gain %d Strength." % val)
+				"noxious":
+					parts.append("At start of turn, apply %d Poison to ALL." % val)
+				"thousand_cuts":
+					parts.append("Whenever you play a card, deal %d dmg to ALL." % val)
+				"aerie":
+					parts.append("At start of turn, gain %d [color=#5cd6ff]Soar[/color]." % val)
+				"soar":
+					parts.append("Gain %d [color=#5cd6ff]Soar[/color]." % val)
+				"submerge":
+					parts.append("[color=#42e3ff]Submerge[/color] (%d %s)." % [val, "turn" if val == 1 else "turns"])
+				"pack":
+					parts.append("Gain %d [color=#c49bff]Pack[/color]." % val)
+				_:
+					parts.append("Gain %d %s." % [val, k.capitalize()])
+	if card.has("self_debuffs"):
+		for k in card["self_debuffs"].keys():
+			parts.append("Gain %d %s." % [int(card["self_debuffs"][k]), k.capitalize()])
+	if card.has("draw"):
+		parts.append("Draw %d %s." % [int(card["draw"]), "card" if int(card["draw"]) == 1 else "cards"])
+	if card.has("gain_energy"):
+		parts.append("Gain %d Energy." % int(card["gain_energy"]))
+	if card.has("add_cards"):
+		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
+		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
+	if card.has("special"):
+		match card["special"]:
+			"bleed_burst":
+				parts.append("Deal extra damage equal to 2x target's Bleed.")
+			"double_if_vulnerable":
+				parts.append("Deals double damage if target is Vulnerable.")
+			"multiply_poison":
+				var m := int(card.get("special_val", 2))
+				parts.append("%s target's Poison." % ("Triple" if m >= 3 else "Double"))
+			"soar_burst":
+				parts.append("Consumes all Soar for 2x bonus damage.")
+			"energy_if_soar":
+				parts.append("If you have Soar, gain 1 Energy.")
+			"double_if_submerged":
+				parts.append("Deals double damage if you are Submerged.")
+			"energy_if_submerged":
+				parts.append("If you are Submerged, gain 1 Energy.")
+			"pack_burst":
+				parts.append("Deal extra damage equal to 2x your Pack.")
+			"alpha_pack_burst":
+				parts.append("Deal extra damage equal to 3x your Pack.")
+			"trigger_pack":
+				var tv := int(card.get("special_val", 1))
+				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
+			"energy_if_pack":
+				parts.append("If you have Pack, gain 1 Energy.")
+			"double_pack":
+				parts.append("Double your Pack.")
+	if card.has("end_turn_damage"):
+		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
+	if card.get("ethereal", false):
+		parts.append("Ethereal.")
+	if card.get("exhaust", false):
+		parts.append("Exhaust.")
+	return " ".join(parts)
+
+func get_reward_card_pool(hero_id: String, rarity_filter: String = "") -> Array:
+	var pool: Array = []
+	for cid in CARDS.keys():
+		var c: Dictionary = CARDS[cid]
+		if c["hero"] != hero_id and c["hero"] != "neutral":
+			continue
+		if c["rarity"] in ["starter", "special"]:
+			continue
+		if rarity_filter != "" and c["rarity"] != rarity_filter:
+			continue
+		pool.append(cid)
+	return pool
+
+func _init_enemies() -> void:
+	# ALL ENEMIES ARE LIONS AND OTHER BIG CATS — ZERO TIGERS!
+	ENEMIES = {
+		# Act 1
+		"lioness_scout": {
+			"id": "lioness_scout", "name": "Savanna Lioness", "hp_min": 38, "hp_max": 44,
+			"sprite": ART_ENEMY + "enemy_lioness.png", "scale": 1.0,
+			"moves": [
+				{"type": "attack", "damage": 8, "label": "Pounce"},
+				{"type": "attack_debuff", "damage": 6, "debuffs": {"vulnerable": 1}, "label": "Hamstring"},
+				{"type": "defend_buff", "block": 7, "buffs": {"strength": 2}, "label": "Pride Howl"},
+			]
+		},
+		"cheetah_sprinter": {
+			"id": "cheetah_sprinter", "name": "Cheetah Sprinter", "hp_min": 30, "hp_max": 36,
+			"sprite": ART_ENEMY + "enemy_cheetah.png", "scale": 0.95,
+			"moves": [
+				{"type": "attack", "damage": 4, "hits": 2, "label": "Blur Claws"},
+				{"type": "buff", "buffs": {"strength": 2}, "block": 5, "label": "Sprint"},
+				{"type": "attack", "damage": 5, "hits": 2, "label": "Razor Dash"},
+			]
+		},
+		"caracal_leaper": {
+			"id": "caracal_leaper", "name": "Caracal Leaper", "hp_min": 24, "hp_max": 29,
+			"sprite": ART_ENEMY + "enemy_caracal.png", "scale": 0.85,
+			"moves": [
+				{"type": "attack", "damage": 7, "label": "Tuft Strike"},
+				{"type": "attack_debuff", "damage": 5, "debuffs": {"weak": 1}, "label": "Blinding Leap"},
+				{"type": "defend", "block": 8, "label": "Crouch"},
+			]
+		},
+		"lion_cub_60": {
+			"id": "lion_cub_60", "name": "Fierce Lion Cub", "hp_min": 60, "hp_max": 60,
+			"sprite": ART_ENEMY + "enemy_lioness.png", "scale": 0.78,
+			"moves": [
+				{"type": "attack", "damage": 9, "label": "Cub Pounce"},
+				{"type": "attack_debuff", "damage": 6, "debuffs": {"vulnerable": 1}, "label": "Ankle Bite"},
+				{"type": "defend_buff", "block": 8, "buffs": {"strength": 2}, "label": "Defiant Growl"},
+			]
+		},
+		"lion_cub_30": {
+			"id": "lion_cub_30", "name": "Stray Lion Cub", "hp_min": 30, "hp_max": 30,
+			"sprite": ART_ENEMY + "enemy_lioness.png", "scale": 0.72,
+			"moves": [
+				{"type": "attack", "damage": 7, "label": "Scrappy Swipe"},
+				{"type": "defend", "block": 7, "label": "Hunker Down"},
+				{"type": "attack", "damage": 5, "hits": 2, "label": "Wild Scratch"},
+			]
+		},
+		"spotted_leopard": {
+			"id": "spotted_leopard", "name": "Spotted Leopard", "hp_min": 76, "hp_max": 84,
+			"sprite": ART_ENEMY + "enemy_leopard.png", "scale": 1.12, "is_elite": true,
+			"moves": [
+				{"type": "attack_debuff", "damage": 9, "debuffs": {"bleed": 3}, "label": "Ambush Rake"},
+				{"type": "defend_buff", "block": 10, "buffs": {"strength": 2}, "label": "Tree Stalk"},
+				{"type": "attack", "damage": 7, "hits": 2, "label": "Feral Flurry"},
+			]
+		},
+		"boss_sun_mane": {
+			"id": "boss_sun_mane", "name": "Sun-Mane Warden", "hp_min": 148, "hp_max": 156,
+			"sprite": ART_ENEMY + "boss_sun_mane.png", "scale": 1.32, "is_boss": true,
+			"moves": [
+				{"type": "debuff_buff", "debuffs": {"weak": 2, "frail": 2}, "buffs": {"strength": 2}, "label": "Solar Roar"},
+				{"type": "attack", "damage": 14, "label": "Blazing Claw"},
+				{"type": "defend_buff", "block": 16, "buffs": {"thorns": 2}, "label": "Golden Guard"},
+				{"type": "attack_status", "damage": 9, "hits": 2, "status_card": "burn", "label": "Scorching Maul"},
+			]
+		},
+
+		# Act 2
+		"black_panther": {
+			"id": "black_panther", "name": "Shadow Panther", "hp_min": 58, "hp_max": 66,
+			"sprite": ART_ENEMY + "enemy_panther.png", "scale": 1.05,
+			"moves": [
+				{"type": "attack_debuff", "damage": 10, "debuffs": {"weak": 2}, "label": "Night Slash"},
+				{"type": "attack", "damage": 6, "hits": 2, "label": "Phantom Claws"},
+				{"type": "defend_buff", "block": 11, "buffs": {"strength": 2}, "label": "Shadow Meld"},
+			]
+		},
+		"obsidian_jaguar": {
+			"id": "obsidian_jaguar", "name": "Jaguar Bonebreaker", "hp_min": 72, "hp_max": 80,
+			"sprite": ART_ENEMY + "enemy_jaguar.png", "scale": 1.12,
+			"moves": [
+				{"type": "attack", "damage": 15, "label": "Skull Crunch"},
+				{"type": "defend", "block": 15, "label": "Obsidian Hide"},
+				{"type": "attack_debuff", "damage": 11, "debuffs": {"vulnerable": 2}, "label": "Armor Shatter"},
+			]
+		},
+		"shadow_panther_assassin": {
+			"id": "shadow_panther_assassin", "name": "Panther Assassin", "hp_min": 108, "hp_max": 118,
+			"sprite": ART_ENEMY + "enemy_panther.png", "scale": 1.18, "is_elite": true,
+			"moves": [
+				{"type": "attack_debuff", "damage": 8, "hits": 2, "debuffs": {"bleed": 3}, "label": "Twilight Rend"},
+				{"type": "buff", "buffs": {"strength": 3, "thorns": 2}, "block": 12, "label": "Umbral Focus"},
+				{"type": "attack_status", "damage": 16, "status_card": "wound", "label": "Silent Execution"},
+			]
+		},
+		"boss_obsidian_jaguar": {
+			"id": "boss_obsidian_jaguar", "name": "Obsidian Jaguar Sovereign", "hp_min": 215, "hp_max": 225,
+			"sprite": ART_ENEMY + "enemy_jaguar.png", "scale": 1.35, "is_boss": true,
+			"moves": [
+				{"type": "defend_buff", "block": 20, "buffs": {"strength": 3, "metallicize": 4}, "label": "Gorge Armor"},
+				{"type": "attack_debuff", "damage": 18, "debuffs": {"vulnerable": 2}, "label": "Canyon Crusher"},
+				{"type": "attack", "damage": 10, "hits": 2, "label": "Twin Obsidian Fangs"},
+				{"type": "attack_status", "damage": 14, "status_card": "dazed", "label": "Earthshaker Roar"},
+			]
+		},
+
+		# Act 3
+		"royal_lion_guard": {
+			"id": "royal_lion_guard", "name": "Royal Lion Guard", "hp_min": 84, "hp_max": 94,
+			"sprite": ART_ENEMY + "enemy_lion_guard.png", "scale": 1.12,
+			"moves": [
+				{"type": "defend_buff", "block": 16, "buffs": {"strength": 2}, "label": "Phalanx"},
+				{"type": "attack", "damage": 18, "label": "Halberd Cleave"},
+				{"type": "attack_debuff", "damage": 12, "debuffs": {"frail": 2}, "label": "Shield Bash"},
+			]
+		},
+		"snow_leopard_mystic": {
+			"id": "snow_leopard_mystic", "name": "Snow Leopard Mystic", "hp_min": 76, "hp_max": 86,
+			"sprite": ART_ENEMY + "enemy_snow_leopard.png", "scale": 1.08,
+			"moves": [
+				{"type": "attack_debuff", "damage": 12, "debuffs": {"weak": 2, "frail": 2}, "label": "Frost Hex"},
+				{"type": "defend_buff", "block": 14, "buffs": {"ritual": 2}, "label": "Runic Chant"},
+				{"type": "attack_status", "damage": 10, "hits": 2, "status_card": "dazed", "label": "Blizzard Claws"},
+			]
+		},
+		"frost_leopard_elder": {
+			"id": "frost_leopard_elder", "name": "Frost Leopard Elder", "hp_min": 135, "hp_max": 145,
+			"sprite": ART_ENEMY + "enemy_snow_leopard.png", "scale": 1.2, "is_elite": true,
+			"moves": [
+				{"type": "debuff_buff", "debuffs": {"vulnerable": 2, "weak": 2}, "buffs": {"strength": 3}, "label": "Glacial Curse"},
+				{"type": "attack", "damage": 11, "hits": 2, "label": "Frozen Rend"},
+				{"type": "defend_buff", "block": 20, "buffs": {"thorns": 3}, "label": "Ice Shroud"},
+				{"type": "attack_status", "damage": 20, "status_card": "wound", "label": "Rime Spear"},
+			]
+		},
+		"boss_lion_emperor": {
+			"id": "boss_lion_emperor", "name": "The Lion Emperor", "hp_min": 290, "hp_max": 305,
+			"sprite": ART_ENEMY + "boss_lion_emperor.png", "scale": 1.42, "is_boss": true,
+			"moves": [
+				{"type": "debuff_buff", "debuffs": {"vulnerable": 2, "weak": 2}, "buffs": {"strength": 3, "ritual": 1}, "label": "Imperial Roar"},
+				{"type": "attack", "damage": 22, "label": "Crown Breaker"},
+				{"type": "defend_buff", "block": 24, "buffs": {"thorns": 3}, "label": "Bloodmoon Mantle"},
+				{"type": "attack", "damage": 10, "hits": 3, "label": "Sovereign Rampage"},
+				{"type": "attack_status", "damage": 18, "status_card": "burn", "label": "Emperor's Decree"},
+			]
+		},
+	}
+
+func _init_encounters() -> void:
+	ENCOUNTERS = {
+		"act1_normal": [
+			["lioness_scout"],
+			["cheetah_sprinter"],
+			["caracal_leaper", "caracal_leaper"],
+			["lioness_scout", "caracal_leaper"],
+		],
+		"act1_elite": [
+			["spotted_leopard"],
+			["lioness_scout", "lioness_scout"],
+		],
+		"act1_boss": ["boss_sun_mane"],
+
+		"act2_normal": [
+			["black_panther"],
+			["obsidian_jaguar"],
+			["cheetah_sprinter", "black_panther"],
+			["spotted_leopard", "caracal_leaper"],
+		],
+		"act2_elite": [
+			["shadow_panther_assassin"],
+			["obsidian_jaguar", "lioness_scout"],
+		],
+		"act2_boss": ["boss_obsidian_jaguar"],
+
+		"act3_normal": [
+			["royal_lion_guard"],
+			["snow_leopard_mystic"],
+			["royal_lion_guard", "cheetah_sprinter"],
+			["black_panther", "snow_leopard_mystic"],
+		],
+		"act3_elite": [
+			["frost_leopard_elder"],
+			["royal_lion_guard", "royal_lion_guard"],
+		],
+		"act3_boss": ["boss_lion_emperor"],
+	}
+
+func _init_relics() -> void:
+	var list := [
+		{"id": "savage_fang", "name": "Savage Fang", "rarity": "starter", "icon": "🦷", "color": Color(0.95, 0.45, 0.2), "desc": "At the end of combat, heal 6 HP."},
+		{"id": "jungle_charm", "name": "Jungle Charm", "rarity": "starter", "icon": "🍃", "color": Color(0.3, 0.85, 0.45), "desc": "At the start of each combat, draw 2 additional cards."},
+		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card you play in a turn deals 4 damage to ALL enemies."},
+		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 2 Bleed to ALL enemies. Whenever you apply Bleed, gain 2 Block."},
+		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
+		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
+		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
+		{"id": "amber_shard", "name": "Amber Shard", "rarity": "common", "icon": "🔶", "color": Color(0.95, 0.65, 0.2), "desc": "Start each combat with 1 Dexterity."},
+		{"id": "cracked_fang", "name": "Cracked Fang", "rarity": "common", "icon": "🦴", "color": Color(0.88, 0.82, 0.72), "desc": "All enemies start combat with 1 Vulnerable."},
+		{"id": "thorny_collar", "name": "Thorny Collar", "rarity": "common", "icon": "🌿", "color": Color(0.35, 0.78, 0.4), "desc": "Start each combat with 3 Thorns."},
+		{"id": "swift_anklet", "name": "Swift Anklet", "rarity": "common", "icon": "🪶", "color": Color(0.45, 0.78, 0.95), "desc": "Draw 1 additional card on turn 1."},
+		{"id": "hunters_compass", "name": "Hunter's Compass", "rarity": "common", "icon": "🧭", "color": Color(0.85, 0.72, 0.32), "desc": "Gain 15 bonus Gold after every combat."},
+		{"id": "crimson_vial", "name": "Crimson Vial", "rarity": "uncommon", "icon": "🩸", "color": Color(0.85, 0.2, 0.25), "desc": "Heal 3 HP at the end of every combat."},
+		{"id": "venom_gland", "name": "Venom Gland", "rarity": "uncommon", "icon": "☠", "color": Color(0.35, 0.9, 0.35), "desc": "All enemies start combat with 3 Poison."},
+		{"id": "lion_tooth", "name": "Lion's Fang", "rarity": "uncommon", "icon": "🔥", "color": Color(0.98, 0.5, 0.15), "desc": "Start each combat with 2 Strength."},
+		{"id": "iron_bracer", "name": "Iron Bracer", "rarity": "uncommon", "icon": "⛓", "color": Color(0.62, 0.68, 0.76), "desc": "Start each combat with 3 Metallicize."},
+		{"id": "ancestral_mask", "name": "Ancestral Mask", "rarity": "uncommon", "icon": "🎭", "color": Color(0.75, 0.48, 0.92), "desc": "Start each combat with 1 Artifact."},
+		{"id": "herbal_pouch", "name": "Herbal Pouch", "rarity": "rare", "icon": "🧺", "color": Color(0.4, 0.85, 0.55), "desc": "Upon pickup, gain +12 Max HP and heal 12 HP."},
+		{"id": "war_drum", "name": "Savanna War Drum", "rarity": "rare", "icon": "🥁", "color": Color(0.9, 0.35, 0.25), "desc": "At the start of every 3rd turn, gain 2 Strength."},
+		{"id": "bone_talisman", "name": "Bone Talisman", "rarity": "rare", "icon": "💀", "color": Color(0.85, 0.8, 0.68), "desc": "Every 3rd Attack played in a turn grants 6 Block."},
+		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Gain +10 HP when entering a Rest Site and +20% Gold from fights."},
+		# Boss Relics (High-power +1 Energy with tradeoffs, OR solid zero-downside upgrades)
+		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "boss", "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
+		{"id": "obsidian_crown", "name": "Obsidian Crown", "rarity": "boss", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
+		{"id": "cursed_fang", "name": "Busted Fang", "rarity": "boss", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain +1 Energy each turn. Future card rewards offer 1 fewer card."},
+		{"id": "shackled_mane", "name": "Shackled Mane", "rarity": "boss", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. You can no longer gain Gold."},
+		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "boss", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
+		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "boss", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain +18 Max HP, heal 18 HP, and start every combat with 1 Strength & 1 Dexterity."},
+	]
+	for r in list:
+		RELICS[r["id"]] = r
+
+func _init_potions() -> void:
+	var list := [
+		{"id": "fire_potion", "name": "Ember Brew", "icon": "🔥", "color": Color(0.95, 0.35, 0.18), "target": "enemy", "desc": "Deal 20 damage to target enemy."},
+		{"id": "block_potion", "name": "Iron Sap", "icon": "🛡", "color": Color(0.35, 0.68, 0.95), "target": "self", "desc": "Gain 12 Block."},
+		{"id": "strength_potion", "name": "Fury Tonic", "icon": "💪", "color": Color(0.95, 0.28, 0.28), "target": "self", "desc": "Gain 2 Strength."},
+		{"id": "dexterity_potion", "name": "Wind Elixir", "icon": "💨", "color": Color(0.32, 0.88, 0.65), "target": "self", "desc": "Gain 2 Dexterity."},
+		{"id": "poison_potion", "name": "Viper Draught", "icon": "☠", "color": Color(0.38, 0.92, 0.32), "target": "enemy", "desc": "Apply 6 Poison to target enemy."},
+		{"id": "bleed_potion", "name": "Crimson Extract", "icon": "🩸", "color": Color(0.85, 0.15, 0.22), "target": "enemy", "desc": "Apply 6 Bleed to target enemy."},
+		{"id": "energy_potion", "name": "Sun Nectar", "icon": "⚡", "color": Color(0.98, 0.82, 0.2), "target": "self", "desc": "Gain 2 Energy."},
+		{"id": "swift_potion", "name": "Canopy Mist", "icon": "🍃", "color": Color(0.45, 0.85, 0.95), "target": "self", "desc": "Draw 3 cards."},
+		{"id": "healing_brew", "name": "Baobab Balm", "icon": "❤", "color": Color(0.95, 0.42, 0.52), "target": "self", "desc": "Heal 15 HP."},
+		{"id": "fear_potion", "name": "Roar Vial", "icon": "👁", "color": Color(0.75, 0.42, 0.92), "target": "enemy", "desc": "Apply 3 Vulnerable and 3 Weak to target enemy."},
+	]
+	for p in list:
+		POTIONS[p["id"]] = p
+
+func _init_events() -> void:
+	EVENTS = [
+		{
+			"id": "baobab_shrine",
+			"title": "The Hollow Baobab",
+			"text": "Inside an ancient baobab trunk, you discover a carved altar smeared with crimson ochre. A warm hum vibrates from a glowing relic nested in the roots.",
+			"choices": [
+				{"label": "Offer blood (-10 HP): Claim a random Relic", "action": "hp_for_relic", "hp_cost": 10},
+				{"label": "Rest in the shade: Heal 15 HP", "action": "heal", "amount": 15},
+				{"label": "Search the roots: Gain 45 Gold", "action": "gold", "amount": 45},
+			]
+		},
+		{
+			"id": "abandoned_pack",
+			"title": "Pride's Supply Cache",
+			"text": "A wrecked caravan of bronze-trimmed chests lies half-buried in red dust. Lion patrol tracks circle the clearing—they will return soon.",
+			"choices": [
+				{"label": "Ransack everything: Gain 80 Gold, take 8 damage", "action": "gold_and_hurt", "gold": 80, "damage": 8},
+				{"label": "Grab a potion & run: Gain a random Potion", "action": "potion"},
+				{"label": "Leave quietly", "action": "leave"},
+			]
+		},
+		{
+			"id": "ancient_whetstone",
+			"title": "Volcanic Whetstone",
+			"text": "A pillar of jagged obsidian juts from the canyon floor, scored with deep claw marks from warriors long past.",
+			"choices": [
+				{"label": "Sharpen your weapons: Upgrade a random card", "action": "upgrade_random"},
+				{"label": "Meditate by the stone: Gain +6 Max HP", "action": "max_hp", "amount": 6},
+				{"label": "Move on", "action": "leave"},
+			]
+		},
+		{
+			"id": "wandering_mandrill",
+			"title": "The Blind Mandrill Mystic",
+			"text": "A wizened mandrill sits beside smoking incense, rattling bone dice. 'The Lion Emperor fears those who shed their past,' he whispers.",
+			"choices": [
+				{"label": "Transform a basic card into a random class card", "action": "transform_card"},
+				{"label": "Pay 40 Gold: Remove a card from your deck", "action": "remove_card", "gold_cost": 40},
+				{"label": "Accept his blessing: Upgrade 2 random cards (-8 HP)", "action": "upgrade_two_hurt", "hp_cost": 8},
+				{"label": "Decline politely", "action": "leave"},
+			]
+		},
+		{
+			"id": "oasis_spring",
+			"title": "Moonlit Oasis",
+			"text": "Clear silver water pools beneath swaying palms, untouched by the pride's patrols. The water shimmers with restorative magic.",
+			"choices": [
+				{"label": "Drink deeply: Heal to 50% missing HP (min 18)", "action": "heal_oasis"},
+				{"label": "Bottle the water: Gain a Baobab Balm potion", "action": "specific_potion", "potion_id": "healing_brew"},
+			]
+		},
+		{
+			"id": "fallen_hunter",
+			"title": "Fallen Hyena Scout",
+			"text": "You find a fallen rebel scout clutching a leather satchel marked with anti-pride symbols. Inside gleams a rare artifact and a pouch of coins.",
+			"choices": [
+				{"label": "Claim the satchel: Gain a Relic & 35 Gold", "action": "relic_and_gold", "gold": 35},
+				{"label": "Honor the fallen: Gain +4 Max HP and heal up to 16 HP", "action": "honor_heal"},
+			]
+		},
+		{
+			"id": "orphaned_lion_cub",
+			"title": "The Lion Cub's Den",
+			"text": "Beneath a sun-bleached acacia ridge, two lion cubs guard a stash of stolen spoils. You could search the stash or earn a cub's trust in a sparring match. A cub that joins you takes combat damage in your place.",
+			"choices": [
+				{"label": "Loot the side stash: Choose from 3 Card Rewards", "action": "three_card_rewards"},
+				{"label": "Challenge the Fierce Cub (60 HP): Recruit on victory, gain Injury now", "action": "fight_cub_60_curse"},
+				{"label": "Challenge the Stray Cub (30 HP): Recruit on victory", "action": "fight_cub_30_relic"},
+			]
+		},
+	]
