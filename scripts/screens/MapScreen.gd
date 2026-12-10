@@ -64,7 +64,7 @@ func _build_ui() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = 64
+	vbox.offset_top = 94
 	vbox.offset_left = 28
 	vbox.offset_right = -28
 	vbox.offset_bottom = -16

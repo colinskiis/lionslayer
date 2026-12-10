@@ -63,7 +63,7 @@ func _build_ui() -> void:
 
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_top = 74
+	hbox.offset_top = 96
 	hbox.offset_bottom = -28
 	hbox.offset_left = 48
 	hbox.offset_right = -40

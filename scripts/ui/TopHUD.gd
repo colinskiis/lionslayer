@@ -25,26 +25,38 @@ var _mute_btn: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	custom_minimum_size = Vector2(0, 54)
+	custom_minimum_size = Vector2(0, 88)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.06, 0.07, 0.94)
+	sb.bg_color = Color(0.08, 0.06, 0.07, 0.94)
 	sb.border_color = UITheme.COL_GOLD_DIM
 	sb.border_width_bottom = 2
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", sb)
 
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 14)
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(hbox)
+	var root_vbox := VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 5)
+	add_child(root_vbox)
+
+	# ==================== ROW 1: LEFT STATS & POTIONS | CENTER ACT/FLOOR | RIGHT ACTIONS ====================
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 12)
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	root_vbox.add_child(top_row)
+
+	# Left group: Hero, HP, Gold, Cub, Potions
+	var left_grp := HBoxContainer.new()
+	left_grp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_grp.alignment = BoxContainer.ALIGNMENT_BEGIN
+	left_grp.add_theme_constant_override("separation", 14)
+	top_row.add_child(left_grp)
 
 	_hero_label = Label.new()
 	_hero_label.add_theme_font_size_override("font_size", 15)
 	_hero_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	hbox.add_child(_hero_label)
+	left_grp.add_child(_hero_label)
 
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 4)
@@ -53,7 +65,7 @@ func _ready() -> void:
 	_hp_label.add_theme_font_size_override("font_size", 15)
 	_hp_label.add_theme_color_override("font_color", Color(0.98, 0.40, 0.38))
 	hp_row.add_child(_hp_label)
-	hbox.add_child(hp_row)
+	left_grp.add_child(hp_row)
 
 	var gold_row := HBoxContainer.new()
 	gold_row.add_theme_constant_override("separation", 4)
@@ -62,46 +74,36 @@ func _ready() -> void:
 	_gold_label.add_theme_font_size_override("font_size", 15)
 	_gold_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	gold_row.add_child(_gold_label)
-	hbox.add_child(gold_row)
-
-	_floor_label = Label.new()
-	_floor_label.add_theme_font_size_override("font_size", 13)
-	_floor_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
-	hbox.add_child(_floor_label)
+	left_grp.add_child(gold_row)
 
 	_cub_label = Label.new()
 	_cub_label.add_theme_font_size_override("font_size", 13)
 	_cub_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	_cub_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_cub_label.hide()
-	hbox.add_child(_cub_label)
+	left_grp.add_child(_cub_label)
 
-	# Potions belt
-	var pot_lbl := Label.new()
-	pot_lbl.text = "Potions:"
-	pot_lbl.add_theme_font_size_override("font_size", 12)
-	pot_lbl.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
-	hbox.add_child(pot_lbl)
+	var pot_sep := VSeparator.new()
+	pot_sep.modulate = Color(1, 1, 1, 0.25)
+	left_grp.add_child(pot_sep)
 
 	_potions_box = HBoxContainer.new()
-	_potions_box.add_theme_constant_override("separation", 4)
-	hbox.add_child(_potions_box)
+	_potions_box.add_theme_constant_override("separation", 5)
+	left_grp.add_child(_potions_box)
 
-	# Relics strip
-	var rel_lbl := Label.new()
-	rel_lbl.text = "Relics:"
-	rel_lbl.add_theme_font_size_override("font_size", 12)
-	rel_lbl.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
-	hbox.add_child(rel_lbl)
+	# Center group: Act & Floor
+	_floor_label = Label.new()
+	_floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_floor_label.add_theme_font_size_override("font_size", 14)
+	_floor_label.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78))
+	top_row.add_child(_floor_label)
 
-	var rel_scroll := ScrollContainer.new()
-	rel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hbox.add_child(rel_scroll)
-
-	_relics_box = HBoxContainer.new()
-	_relics_box.add_theme_constant_override("separation", 5)
-	rel_scroll.add_child(_relics_box)
+	# Right group: Map, Deck, Audio, Settings, Title
+	var right_grp := HBoxContainer.new()
+	right_grp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_grp.alignment = BoxContainer.ALIGNMENT_END
+	right_grp.add_theme_constant_override("separation", 8)
+	top_row.add_child(right_grp)
 
 	_map_btn = Button.new()
 	_map_btn.text = "Map"
@@ -113,7 +115,7 @@ func _ready() -> void:
 		AudioManager.play("click")
 		map_toggled.emit()
 	)
-	hbox.add_child(_map_btn)
+	right_grp.add_child(_map_btn)
 
 	_deck_btn = Button.new()
 	_deck_btn.custom_minimum_size = Vector2(104, 34)
@@ -124,7 +126,7 @@ func _ready() -> void:
 		AudioManager.play("click")
 		deck_clicked.emit()
 	)
-	hbox.add_child(_deck_btn)
+	right_grp.add_child(_deck_btn)
 
 	_music_btn = Button.new()
 	_music_btn.text = ""
@@ -136,7 +138,7 @@ func _ready() -> void:
 		var on := AudioManager.toggle_music()
 		_music_btn.modulate = Color.WHITE if on else Color(0.55, 0.50, 0.50)
 	)
-	hbox.add_child(_music_btn)
+	right_grp.add_child(_music_btn)
 
 	_mute_btn = Button.new()
 	_mute_btn.text = ""
@@ -149,7 +151,7 @@ func _ready() -> void:
 		AudioManager._apply_volumes()
 		UITheme.set_btn_icon(_mute_btn, "ui", "audio_off" if AudioManager.muted else "audio_on", 20)
 	)
-	hbox.add_child(_mute_btn)
+	right_grp.add_child(_mute_btn)
 
 	var settings_btn := Button.new()
 	settings_btn.text = ""
@@ -161,7 +163,7 @@ func _ready() -> void:
 		AudioManager.play("click")
 		settings_clicked.emit()
 	)
-	hbox.add_child(settings_btn)
+	right_grp.add_child(settings_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Title"
@@ -171,7 +173,29 @@ func _ready() -> void:
 		AudioManager.play("click")
 		menu_clicked.emit()
 	)
-	hbox.add_child(menu_btn)
+	right_grp.add_child(menu_btn)
+
+	# ==================== ROW 2: DEDICATED FULL-WIDTH RELIC SHELF ====================
+	var rel_row_wrap := HBoxContainer.new()
+	rel_row_wrap.add_theme_constant_override("separation", 8)
+	rel_row_wrap.alignment = BoxContainer.ALIGNMENT_BEGIN
+	root_vbox.add_child(rel_row_wrap)
+
+	var rel_lbl := Label.new()
+	rel_lbl.text = "RELICS"
+	rel_lbl.add_theme_font_size_override("font_size", 11)
+	rel_lbl.add_theme_color_override("font_color", UITheme.COL_GOLD_DIM)
+	rel_row_wrap.add_child(rel_lbl)
+
+	var rel_scroll := ScrollContainer.new()
+	rel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rel_scroll.custom_minimum_size = Vector2(0, 34)
+	rel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rel_row_wrap.add_child(rel_scroll)
+
+	_relics_box = HBoxContainer.new()
+	_relics_box.add_theme_constant_override("separation", 6)
+	rel_scroll.add_child(_relics_box)
 
 	_potion_popup = PopupMenu.new()
 	_potion_popup.add_item("Use Potion", 0)
@@ -205,12 +229,12 @@ func refresh() -> void:
 		c.queue_free()
 	for i in range(RunState.max_potions):
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(38, 34)
+		btn.custom_minimum_size = Vector2(36, 34)
 		if i < RunState.potions.size():
 			var pid: String = RunState.potions[i]
 			var pdata: Dictionary = GameData.POTIONS[pid]
 			btn.text = ""
-			UITheme.set_btn_icon(btn, "potions", pid, 24)
+			UITheme.set_btn_icon(btn, "potions", pid, 22)
 			btn.tooltip_text = "%s: %s\n(Left-click to Use, Right-click to Discard)" % [pdata["name"], pdata["desc"]]
 			UITheme.style_button(btn, pdata["color"], (pdata["color"] as Color).darkened(0.65))
 			var idx := i
@@ -240,11 +264,13 @@ func refresh() -> void:
 	for rid in RunState.relics:
 		var rdata: Dictionary = GameData.RELICS[rid]
 		var badge := PanelContainer.new()
-		badge.custom_minimum_size = Vector2(36, 34)
-		badge.pivot_offset = Vector2(18, 17)
+		badge.custom_minimum_size = Vector2(34, 32)
+		badge.pivot_offset = Vector2(17, 16)
 		var cnt_str := ""
-		if rid in ["war_drum", "bone_talisman", "storm_plume"] and RunState.relic_counters.has(rid):
-			cnt_str = " (%d/3)" % int(RunState.relic_counters[rid])
+		var has_cnt: bool = (rid in ["war_drum", "bone_talisman", "storm_plume", "lunar_fang"]) and RunState.relic_counters.has(rid)
+		if has_cnt:
+			var denom := 2 if rid == "lunar_fang" else 3
+			cnt_str = " (%d/%d)" % [int(RunState.relic_counters[rid]), denom]
 		badge.tooltip_text = "%s%s: %s" % [rdata["name"], cnt_str, rdata["desc"]]
 		var rsb := StyleBoxFlat.new()
 		rsb.bg_color = (rdata["color"] as Color).darkened(0.65)
@@ -256,8 +282,8 @@ func refresh() -> void:
 		var rel_row := HBoxContainer.new()
 		rel_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		rel_row.add_theme_constant_override("separation", 2)
-		rel_row.add_child(UITheme.make_icon("relics", rid, 24))
-		if rid in ["war_drum", "bone_talisman", "storm_plume"] and RunState.relic_counters.has(rid):
+		rel_row.add_child(UITheme.make_icon("relics", rid, 22))
+		if has_cnt:
 			var clbl := Label.new()
 			clbl.text = str(int(RunState.relic_counters[rid]))
 			clbl.add_theme_font_size_override("font_size", 11)

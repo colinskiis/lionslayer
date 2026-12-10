@@ -84,7 +84,7 @@ func _build_layout() -> void:
 
 	var main_vbox := VBoxContainer.new()
 	main_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	main_vbox.offset_top = 62 # Leave room for top HUD
+	main_vbox.offset_top = 94 # Leave room for two-tier top HUD + relic shelf
 	main_vbox.offset_left = 18
 	main_vbox.offset_right = -18
 	main_vbox.offset_bottom = -10

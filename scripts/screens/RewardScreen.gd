@@ -37,7 +37,7 @@ func _build_ui() -> void:
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.offset_top = 60
+	center.offset_top = 94
 	add_child(center)
 
 	var panel := PanelContainer.new()
