@@ -6,6 +6,7 @@ signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: 
 signal run_lost
 
 var _bg_rect: TextureRect
+var _event_art: TextureRect
 var _title_label: Label
 var _body_label: Label
 var _choices_box: VBoxContainer
@@ -14,6 +15,8 @@ var _card_reward_lbl: Label
 var _card_reward_row: HBoxContainer
 var _skip_card_btn: Button
 var _card_picks_left: int = 0
+var _card_picks_rare: bool = false
+var _last_event_id: String = ""
 var _leave_btn: Button
 var _keyword_tooltip: KeywordTooltip
 
@@ -39,16 +42,38 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(680, 440)
+	panel.custom_minimum_size = Vector2(960, 468)
 	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, Color(0.75, 0.48, 0.95), 14, 3))
 	center.add_child(panel)
 
+	var main_hbox := HBoxContainer.new()
+	main_hbox.add_theme_constant_override("separation", 24)
+	panel.add_child(main_hbox)
+
+	# Left column: Framed Mystery Room Artwork
+	var art_col := CenterContainer.new()
+	art_col.custom_minimum_size = Vector2(348, 0)
+	main_hbox.add_child(art_col)
+
+	var art_frame := PanelContainer.new()
+	art_frame.custom_minimum_size = Vector2(340, 290)
+	art_frame.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.05, 0.04, 0.06), UITheme.COL_GOLD_DIM, 12, 2))
+	art_col.add_child(art_frame)
+
+	_event_art = TextureRect.new()
+	_event_art.custom_minimum_size = Vector2(328, 278)
+	_event_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_event_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art_frame.add_child(_event_art)
+
+	# Right column: Event Title, Narrative, Choices & Card Picker
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 14)
+	main_hbox.add_child(vbox)
 
 	_title_label = Label.new()
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_title_label.add_theme_font_size_override("font_size", 28)
 	_title_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	vbox.add_child(_title_label)
@@ -116,10 +141,15 @@ func _build_ui() -> void:
 func open_random_event() -> void:
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
 	var ev: Dictionary = GameData.EVENTS[RunState.rng.randi() % GameData.EVENTS.size()]
+	if GameData.EVENTS.size() > 1 and str(ev["id"]) == _last_event_id:
+		ev = GameData.EVENTS[(RunState.rng.randi() % (GameData.EVENTS.size() - 1) + 1 + GameData.EVENTS.find(ev)) % GameData.EVENTS.size()]
+	_last_event_id = str(ev["id"])
+	_event_art.texture = UITheme.load_tex(str(ev.get("art", "")))
 	_title_label.text = ev["title"]
 	_body_label.text = ev["text"]
 	_leave_btn.visible = false
 	_card_reward_box.visible = false
+	_card_picks_rare = false
 	_keyword_tooltip.hide_tooltip()
 	_choices_box.visible = true
 
@@ -131,15 +161,15 @@ func open_random_event() -> void:
 			continue
 		var btn := Button.new()
 		btn.text = choice["label"]
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		btn.custom_minimum_size = Vector2(420, 46)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(460, 46)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.tooltip_text = _build_choice_tooltip(choice)
 		UITheme.style_button(btn, UITheme.COL_GOLD)
 		if choice.has("gold_cost") and RunState.gold < int(choice["gold_cost"]):
 			btn.disabled = true
-		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt"]:
+		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt", "gold_and_curse", "gamble_gold"]:
 			btn.disabled = true
 			btn.text += " (Blocked by Shackled Mane)"
 		var ch: Dictionary = choice
@@ -195,6 +225,32 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 			return "Accept Injury, then win a fight to recruit the Fierce Cub with 60 HP. The cub takes combat damage for you and can be revived at a campfire."
 		"fight_cub_30_relic":
 			return "Win a fight to recruit the Stray Cub with 30 HP. The cub takes combat damage for you and can be revived at a campfire."
+		"buy_two_potions":
+			return "Spend %d Gold to gain 2 random Potions." % int(ch.get("gold_cost", 55))
+		"mystery_brew":
+			return "50% chance to heal 25 HP; 50% chance to take 8 damage and gain +8 Max HP."
+		"ambush_fight":
+			return "Fight a surprise pride patrol from the current Act for full combat rewards."
+		"pay_escape":
+			return "Spend %d Gold to distract the patrol and escape unharmed." % int(ch.get("gold_cost", 40))
+		"hurt_escape":
+			return "Take %d damage while fleeing through the thorny brush." % int(ch.get("hp_cost", 7))
+		"gold_and_curse":
+			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
+		"duplicate_card":
+			return "Adds an exact copy of a random card from your deck."
+		"hurt_remove_card":
+			return "Take %d damage to permanently remove a basic starter card from your deck." % int(ch.get("hp_cost", 6))
+		"gamble_gold":
+			return "50% chance to win 120 Gold; 50% chance to lose 10 HP."
+		"gamble_relic":
+			return "Spend %d Gold for a 60% chance to win a random Relic." % int(ch.get("gold_cost", 35))
+		"maxhp_for_relic":
+			return "Permanently lose %d Max HP to claim a random unowned Relic." % int(ch.get("max_hp_cost", 6))
+		"gold_for_maxhp":
+			return "Spend %d Gold to permanently gain +%d Max HP and heal %d HP." % [int(ch.get("gold_cost", 50)), int(ch.get("amount", 10)), int(ch.get("amount", 10))]
+		"rare_card_pick":
+			return "Choose 1 of 3 Rare cards for your hero to add to your deck."
 		_:
 			return "Continue onward without taking a risk."
 
@@ -321,6 +377,115 @@ func _resolve_choice(ch: Dictionary) -> void:
 			start_event_combat.emit(["lion_cub_60"], "combat", int(GameData.ENEMIES["lion_cub_60"]["hp_max"]))
 		"fight_cub_30_relic":
 			start_event_combat.emit(["lion_cub_30"], "elite", int(GameData.ENEMIES["lion_cub_30"]["hp_max"]))
+		"buy_two_potions":
+			var gcost := int(ch.get("gold_cost", 55))
+			if RunState.spend_gold(gcost):
+				var names: Array[String] = []
+				for _i in range(2):
+					var pid := RunState.get_random_potion()
+					if RunState.add_potion(pid):
+						names.append(GameData.POTIONS[pid]["name"])
+				AudioManager.play("potion")
+				_body_label.text = ("The hyena grins and hands over: %s!" % ", ".join(names)) if not names.is_empty() else "Your potion belt was already full!"
+		"mystery_brew":
+			if RunState.rng.randf() < 0.5:
+				var healed := RunState.heal(25)
+				AudioManager.play("heal")
+				_body_label.text = "Sweet baobab nectar! Your strength surges back (+%d HP)!" % healed
+			else:
+				RunState.take_damage(8)
+				if RunState.hp == 0:
+					_body_label.text = "The volatile elixir overwhelms you."
+					_leave_btn.hide()
+					run_lost.emit()
+					return
+				RunState.max_hp += 8
+				RunState.state_changed.emit()
+				AudioManager.play("buff")
+				_body_label.text = "Bitter fire scorches your throat (-8 HP), but hardens your body (+8 Max HP)!"
+		"ambush_fight":
+			var act_num := RunState.act_index + 1
+			var pool: Array = GameData.ENCOUNTERS["act%d_normal" % act_num]
+			var eids: Array = pool[RunState.rng.randi() % pool.size()]
+			start_event_combat.emit(eids, "combat", 0)
+		"pay_escape":
+			var gcost := int(ch.get("gold_cost", 40))
+			if RunState.spend_gold(gcost):
+				AudioManager.play("gold")
+				_body_label.text = "You scatter %d Gold into the reeds. While the patrol scrambles, you slip away unseen." % gcost
+		"hurt_escape":
+			AudioManager.play("slash")
+			_body_label.text = "Thorns tear at your hide (-%d HP), but you outrun the patrol." % damage
+		"gold_and_curse":
+			var g := RunState.add_gold(int(ch.get("gold", 150)))
+			RunState.add_card_to_deck(GameData.make_card_instance("injury", false))
+			AudioManager.play("debuff")
+			_body_label.text = "You pry open the imperial strongbox (+%d Gold), but a crimson hex latches onto your deck (Injury)!" % g
+		"duplicate_card":
+			if RunState.deck.size() > 0:
+				var src: Dictionary = RunState.deck[RunState.rng.randi() % RunState.deck.size()]
+				var dup := GameData.make_card_instance(str(src["id"]), bool(src.get("upgraded", false)))
+				RunState.add_card_to_deck(dup)
+				AudioManager.play("buff")
+				_body_label.text = "The obsidian glass shimmers—a twin copy of %s joins your deck!" % GameData.get_card_display_name(dup)
+		"hurt_remove_card":
+			if RunState.deck.size() > 1:
+				var rm_idx := 0
+				for i in range(RunState.deck.size()):
+					if RunState.deck[i]["rarity"] == "starter":
+						rm_idx = i
+						break
+				var cname := GameData.get_card_display_name(RunState.deck[rm_idx])
+				RunState.remove_card_from_deck(rm_idx)
+				AudioManager.play("slash")
+				_body_label.text = "Shards nick your paws (-%d HP), shattering %s from your deck forever!" % [damage, cname]
+		"gamble_gold":
+			if RunState.rng.randf() < 0.5:
+				var g := RunState.add_gold(120)
+				AudioManager.play("gold")
+				_body_label.text = "Double sixes! The jackal whistles in awe and tosses you %d Gold." % g
+			else:
+				RunState.take_damage(10)
+				if RunState.hp == 0:
+					_body_label.text = "The jackal's loaded dice prove fatal."
+					_leave_btn.hide()
+					run_lost.emit()
+					return
+				AudioManager.play("slash")
+				_body_label.text = "Snake eyes! The jackal snaps at your heels (-10 HP) and vanishes into the dusk."
+		"gamble_relic":
+			var gcost := int(ch.get("gold_cost", 35))
+			if RunState.spend_gold(gcost):
+				if RunState.rng.randf() < 0.6:
+					var rid := RunState.get_random_unowned_relic()
+					RunState.add_relic(rid)
+					AudioManager.play("buff")
+					_body_label.text = "Lady luck smiles! The jackal hands over %s (%s)!" % [GameData.RELICS[rid]["name"], GameData.RELICS[rid]["desc"]]
+				else:
+					AudioManager.play("debuff")
+					_body_label.text = "No luck—the jackal pockets your %d Gold with a sly wink." % gcost
+		"maxhp_for_relic":
+			var mcost := int(ch.get("max_hp_cost", 6))
+			RunState.max_hp = maxi(10, RunState.max_hp - mcost)
+			RunState.hp = mini(RunState.hp, RunState.max_hp)
+			var rid := RunState.get_random_unowned_relic()
+			RunState.add_relic(rid)
+			AudioManager.play("buff")
+			_body_label.text = "The idol drains your vigor (-%d Max HP) and bestows %s!" % [mcost, GameData.RELICS[rid]["name"]]
+		"gold_for_maxhp":
+			var gcost := int(ch.get("gold_cost", 50))
+			var amt := int(ch.get("amount", 10))
+			if RunState.spend_gold(gcost):
+				RunState.max_hp += amt
+				RunState.heal(amt)
+				AudioManager.play("heal")
+				_body_label.text = "Golden warmth floods your limbs! Gained +%d Max HP and healed %d HP." % [amt, amt]
+		"rare_card_pick":
+			_leave_btn.visible = false
+			_card_picks_left = 1
+			_card_picks_rare = true
+			_body_label.text = "The starlit glyphs illuminate three rare techniques—choose one to master:"
+			_show_next_card_reward()
 		_:
 			_body_label.text = "You slip back into the savanna brush and continue your hunt."
 
@@ -329,14 +494,17 @@ func _show_next_card_reward() -> void:
 	if _card_picks_left <= 0:
 		_card_reward_box.visible = false
 		_leave_btn.visible = true
-		_body_label.text = "You finish gathering techniques from the den and prepare to move on."
+		_body_label.text = "You finish gathering techniques and prepare to move on."
 		return
 	_card_reward_box.visible = true
-	var pick_num := 4 - _card_picks_left
-	_card_reward_lbl.text = "Card Reward %d of 3 — Choose a Card:" % pick_num
+	if _card_picks_rare:
+		_card_reward_lbl.text = "Choose 1 Rare Card:"
+	else:
+		var pick_num := 4 - _card_picks_left
+		_card_reward_lbl.text = "Card Reward %d of 3 — Choose a Card:" % pick_num
 	for c in _card_reward_row.get_children():
 		c.queue_free()
-	var choices := RunState.get_reward_cards(3, false)
+	var choices := RunState.get_reward_cards(3, _card_picks_rare)
 	for card in choices:
 		Compendium.mark_card(str(card.get("id", "")))
 		var cw := CardWidget.new()

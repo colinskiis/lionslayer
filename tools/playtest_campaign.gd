@@ -1,0 +1,669 @@
+extends SceneTree
+
+# Launched by tools/run_playtest.py, which isolates saves and skips presentation delays.
+const BUILDS := {
+	"tiger": {
+		"Bleed": ["bleed_slash", "blood_scent", "hemorrhage", "king_slayer", "primal_wrath"],
+		"Strength": ["predator_stance", "apex_fury", "apex_predator", "crimson_frenzy", "ferocious_swipe"],
+		"Vulnerable": ["blood_scent", "maul", "hunters_mark", "intimidate", "reckless_charge"],
+	},
+	"chimp": {
+		"Climb": ["canopy_leap", "treetop_ambush", "high_branch", "vine_swing", "branch_kick", "canopy_rain", "bramble_perch", "apex_canopy", "acrobatics"],
+		"Poison": ["toxic_spit", "canopy_rain", "venom_flask", "catalyst_brew", "noxious_canopy", "deadly_toxin"],
+		"Shivs": ["high_branch", "apex_canopy", "ambush_flurry", "blade_dance", "thousand_cuts", "canopy_mastery", "acrobatics"],
+	},
+	"eagle": {
+		"Soar": ["updraft", "wind_wall", "cyclone_sweep", "aerie_focus", "dive_bomb", "stoop_strike", "apex_stoop", "wind_god_blessing"],
+		"Feathers": ["feather_barrage", "razor_plumes", "stoop_strike", "keen_sight", "thermal_glide", "wind_god_blessing", "adrenaline_surge"],
+		"Gales": ["gale_gust", "cyclone_sweep", "hurricane_fury", "tempest_veil", "sky_sovereign"],
+	},
+	"shark": {
+		"Submerge": ["undertow", "reef_surge", "breach_strike", "silent_depths", "predator_surge", "maelstrom", "leviathan_form"],
+		"Bleed": ["blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws"],
+		"Armor & Thorns": ["kelp_armor", "abyssal_hide", "silent_depths", "leviathan_form", "ancient_totem", "stone_skin", "fortify"],
+	},
+	"wolf": {
+		"Pack Swarm": ["lone_howl", "night_sprint", "feral_howl", "pack_frenzy", "alpha_command", "bloodmoon_howl", "pack_overrun"],
+		"Pack Burst": ["pack_rush", "alpha_pounce", "shadow_ambush", "feral_howl", "moon_scent", "bloodmoon_howl"],
+		"Rapid Attacks": ["frost_bite", "hamstring", "pack_frenzy", "shadow_ambush", "winter_coat", "quick_slash", "adrenaline_surge"],
+	},
+}
+const BLESSING_VALUE := {
+	"max_hp": 12, "gold_100": 17, "two_potions": 12, "rare_card": 24,
+	"common_relic": 16, "upgrade_one": 10, "remove_starter": 9, "transform_starter": 14,
+	"hp_for_rare_relic": 12, "curse_for_boss_relic": 19, "gold_for_rare_relic_card": 12,
+	"hurt_for_250_gold": 21, "maxhp_for_two_upgrades": 5,
+}
+const RELIC_VALUE := {
+	"cursed_fang": 31, "shackled_mane": 23, "obsidian_crown": 21, "bloodmoon_idol": 22,
+	"sunstone_amulet": 29, "sacred_bark_idol": 28, "war_drum": 20, "iron_bracer": 18,
+	"lion_tooth": 18, "crimson_vial": 17, "acacia_bark": 2, "bone_talisman": 17,
+}
+
+var game
+var run
+var data
+var combat
+var theme_cards: Array
+var result: Dictionary
+var failure := ""
+
+func _initialize() -> void:
+	call_deferred("_play_series")
+
+func _play_series() -> void:
+	run = root.get_node("RunState")
+	data = root.get_node("GameData")
+	game = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(game)
+	combat = game._combat_screen
+	var output := FileAccess.open(OS.get_environment("LION_PLAYTEST_OUTPUT"), FileAccess.WRITE)
+	if output == null:
+		push_error("Cannot open playtest output")
+		quit(1)
+		return
+	var count := OS.get_environment("LION_PLAYTEST_COUNT").to_int()
+	var only_hero := OS.get_environment("LION_PLAYTEST_HERO")
+	for hero in BUILDS:
+		if not only_hero.is_empty() and hero != only_hero:
+			continue
+		for index in range(count):
+			var build: String = BUILDS[hero].keys()[index % 3]
+			var run_seed := 824701 + index * 7919
+			await _play_run(hero, build, run_seed)
+			output.store_line(JSON.stringify(result))
+			output.flush()
+			print("%s %02d/%02d | %s | %s | floor %d" % [
+				hero, index + 1, count, build, result.outcome, result.floor])
+			if not failure.is_empty():
+				push_error(failure)
+				quit(1)
+				return
+	quit()
+
+func _play_run(hero: String, build: String, run_seed: int) -> void:
+	game._return_to_title()
+	theme_cards = BUILDS[hero][build]
+	result = {
+		"hero": hero, "build": build, "seed": run_seed, "fights": [], "route": [],
+		"drafts": [], "plays": {}, "potions_used": [], "blessings": [], "rest_actions": [],
+	}
+	OS.set_environment("LION_PLAYTEST_SEED", str(run_seed))
+	seed(run_seed)
+	game._on_hero_chosen(hero)
+	for _step in range(150):
+		await process_frame
+		if game._end_modal.visible:
+			break
+		match game._current_screen:
+			game._blessing_screen:
+				_choose_blessing()
+			game._map_screen:
+				_choose_room()
+			game._combat_screen:
+				await _fight()
+			game._reward_screen:
+				_claim_rewards()
+			game._rest_screen:
+				_use_rest_site()
+			game._shop_screen:
+				_shop()
+			game._event_screen:
+				_choose_event()
+			_:
+				failure = "Unexpected campaign screen"
+		if not failure.is_empty():
+			break
+
+	if not game._end_modal.visible and failure.is_empty():
+		failure = "Campaign step limit reached"
+	if game._end_modal.visible and run.hp > 0 and (run.stats_bosses_slain != 3 or run.floor_num != 40):
+		failure = "Victory screen reached without clearing all 39 rooms and three bosses"
+	if game._end_modal.visible and run.hp == 0 and run.stats_bosses_slain == 3:
+		failure = "Defeat reported after clearing all three bosses"
+	result.merge({
+		"outcome": "invalid" if not failure.is_empty() else ("victory" if run.hp > 0 else "defeat"),
+		"act": run.act_index + 1, "floor": run.floor_num, "hp": run.hp, "max_hp": run.max_hp,
+		"gold": run.gold, "bosses_slain": run.stats_bosses_slain,
+		"enemies_slain": run.stats_enemies_slain, "turns": run.stats_turns_taken,
+		"cards_played": run.stats_cards_played, "recorded_damage": run.stats_damage_dealt,
+		"relics": run.relics.duplicate(), "deck": [], "theme_ids": theme_cards,
+	})
+	for card in run.deck:
+		result.deck.append({"id": card.id, "upgraded": card.get("upgraded", false)})
+
+func _choose_blessing() -> void:
+	var screen = game._blessing_screen
+	var best: Button
+	var best_score := -INF
+	for node in screen._choices_box.get_children():
+		if node.is_queued_for_deletion():
+			continue
+		var option: Dictionary = node.get_meta("playtest_option")
+		var score := float(BLESSING_VALUE[option.id])
+		if option.id == "hurt_for_250_gold" and run.act_index == 2:
+			score -= 9
+		if option.id == "gold_for_rare_relic_card" and run.gold < 65:
+			score += 12
+		if option.id == "two_potions" and run.potions.size() >= 2:
+			score -= 8
+		if run.has_relic("shackled_mane") and option.id in ["gold_100", "hurt_for_250_gold"]:
+			score = -100
+		if score > best_score:
+			best = node
+			best_score = score
+	result.blessings.append(str(best.get_meta("playtest_option").id))
+	best.pressed.emit()
+	if screen._card_pick_box.visible:
+		_pick_card(screen._card_pick_row, "blessing", -INF)
+	screen._continue_btn.pressed.emit()
+
+func _choose_room() -> void:
+	var best := {}
+	var best_score := -INF
+	var missing := int(run.max_hp - run.hp)
+	var hp_ratio: float = float(run.hp) / run.max_hp
+	for id in run.get_available_next_node_ids():
+		var node: Dictionary = run.get_node_by_id(id)
+		var score := 0.0
+		match node.type:
+			"combat": score = 10.0 if hp_ratio >= 0.58 else 3.0
+			"elite": score = 15.0 if hp_ratio > 0.78 and (run.deck.size() >= 13 or run.hero_id == "wolf") else -8.0
+			"rest": score = (16.0 if missing >= 18 else 7.0) if not run.has_relic("bloodmoon_idol") else 6.0
+			"shop": score = 14.0 if run.gold >= 145 else (8.0 if run.gold >= 48 else 1.0)
+			"event": score = 11.0 if hp_ratio < 0.70 else 8.0
+			_: score = 20.0
+		for next_id in node.next:
+			var next_type: String = run.get_node_by_id(next_id).type
+			if next_type == "rest" and missing >= 18:
+				score += 1.4
+			elif next_type == "shop" and run.gold >= 120:
+				score += 0.8
+		if score > best_score:
+			best = node
+			best_score = score
+	if best.is_empty():
+		failure = "Map has no available next room"
+		return
+	result.route.append({"act": run.act_index + 1, "id": best.id, "type": best.type})
+	game._map_screen.node_selected.emit(run.visit_node(best.id))
+	if run.hp <= run.max_hp - 23 and game._current_screen != combat:
+		var idx: int = run.potions.find("healing_brew")
+		if idx >= 0:
+			result.potions_used.append("healing_brew")
+			game._on_hud_potion_clicked(idx, Vector2.ZERO)
+
+func _card_value(card: Dictionary) -> float:
+	var buffs: Dictionary = card.get("buffs", {})
+	var debuffs: Dictionary = card.get("debuffs", {})
+	var area: bool = card.get("target") == "all_enemies"
+	var damage := float(card.get("damage", 0)) * int(card.get("hits", 1))
+	var value := damage * (1.25 if area else 0.73) + float(card.get("block", 0)) * 0.85
+	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
+	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
+	value += float(card.get("climb", 0)) * 4.8
+	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
+	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
+	var buff_values := {
+		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
+		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
+		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
+	}
+	for status in buffs:
+		value += float(buff_values.get(status, 0.0)) * int(buffs[status])
+	var special: String = card.get("special", "")
+	match special:
+		"double_if_vulnerable", "bleed_burst", "multiply_poison":
+			value += 8.0 if card.id in theme_cards else 4.0
+		"soar_burst", "double_if_submerged":
+			value += 7.0
+		"energy_if_pack", "energy_if_soar", "energy_if_submerged":
+			value += 4.0
+		"pack_burst", "alpha_pack_burst", "trigger_pack", "double_pack":
+			value += 10.0
+	value -= float(card.get("cost", 0)) * 4.4
+	value -= float(card.get("self_debuffs", {}).size()) * 3.8
+	return value
+
+func _draft_value(card: Dictionary) -> float:
+	var value := _card_value(card)
+	if card.id in theme_cards:
+		value += 6.0
+	var copies := 0
+	for owned in run.deck:
+		if owned.id == card.id:
+			copies += 1
+	value -= 2.7 * copies
+	return value
+
+func _draft_threshold() -> float:
+	return 5.0 + 0.55 * maxi(0, run.deck.size() - 13)
+
+func _pick_card(container: Control, source: String, threshold: float) -> bool:
+	var choices := []
+	var best
+	var best_score := threshold
+	for node in container.get_children():
+		if node.is_queued_for_deletion() or not node.has_signal("card_clicked"):
+			continue
+		choices.append(node.card_data.id)
+		var score := _draft_value(node.card_data)
+		if score > best_score:
+			best = node
+			best_score = score
+	var picked: String = best.card_data.id if best != null else ""
+	result.drafts.append({"floor": run.floor_num, "source": source, "offered": choices, "picked": picked})
+	if best == null:
+		return false
+	best.card_clicked.emit(best)
+	return true
+
+func _claim_rewards() -> void:
+	var screen = game._reward_screen
+	for child in screen._rewards_vbox.get_children():
+		if not child.is_queued_for_deletion() and not child.disabled:
+			child.pressed.emit()
+	if screen._card_section.visible:
+		if not _pick_card(screen._cards_row, "boss" if screen._was_boss else "combat", _draft_threshold()):
+			screen._skip_card_btn.pressed.emit()
+	if screen._boss_section.visible:
+		var best: Button
+		var best_score := -INF
+		for button in screen._boss_relic_row.get_children():
+			if button.is_queued_for_deletion():
+				continue
+			var relic_id := _find_named_item(button.text, data.RELICS)
+			var score := float(RELIC_VALUE.get(relic_id, 10))
+			if relic_id == "shackled_mane" and run.act_index == 1 and run.gold >= 125:
+				score += 5.0
+			if score > best_score:
+				best = button
+				best_score = score
+		if best != null:
+			best.pressed.emit()
+		else:
+			screen._skip_relic_btn.pressed.emit()
+	if not screen._continue_btn.visible:
+		failure = "Reward screen cannot continue"
+		return
+	screen._continue_btn.pressed.emit()
+
+func _find_named_item(label: String, items: Dictionary) -> String:
+	for id in items:
+		if label.contains(items[id].name):
+			return id
+	return ""
+
+func _use_rest_site() -> void:
+	var screen = game._rest_screen
+	var missing: int = run.max_hp - run.hp
+	if not run.has_relic("bloodmoon_idol") and (missing >= 18 or (run.hp <= 36 and missing > 0)):
+		screen._on_rest()
+		result.rest_actions.append("heal")
+	elif run.cub_max_hp > 0 and run.cub_hp == 0:
+		screen._on_revive()
+		result.rest_actions.append("revive")
+	else:
+		var best := -1
+		var best_score := -INF
+		for index in range(run.deck.size()):
+			var card: Dictionary = run.deck[index]
+			if card.get("upgraded", false) or not card.has("upgrade"):
+				continue
+			var upgraded: Dictionary = data.make_card_instance(card.id, true)
+			var score := _card_value(upgraded) - _card_value(card) + 0.22 * _card_value(card)
+			if card.id in theme_cards:
+				score += 2.0
+			if score > best_score:
+				best = index
+				best_score = score
+		if best >= 0:
+			result.rest_actions.append("upgrade:" + str(run.deck[best].id))
+			screen._pending_upgrade_idx = best
+			screen._on_confirm_upgrade()
+	screen._leave_btn.pressed.emit()
+
+func _shop() -> void:
+	var screen = game._shop_screen
+	for _buy in range(6):
+		var best: Button
+		var best_card: Dictionary
+		var best_score := 0.0
+		var offers := []
+		var slots: Array = screen._cards_row.get_children().filter(
+			func(slot): return not slot.is_queued_for_deletion())
+		for index in range(slots.size()):
+			var entry: Dictionary = screen._price_entries[index]
+			if entry.sold or entry.btn.disabled:
+				continue
+			var card: Dictionary = slots[index].get_child(1).card_data
+			offers.append(card.id)
+			var score := _draft_value(card) - _draft_threshold() - 0.042 * float(entry.price)
+			if score > best_score:
+				best = entry.btn
+				best_score = score
+				best_card = card
+		for entry in screen._price_entries.slice(slots.size()):
+			if entry.sold or entry.btn.disabled:
+				continue
+			var label: String = entry.btn.text
+			var score := 0.0
+			if label.begins_with("[RELIC]"):
+				score = float(RELIC_VALUE.get(_find_named_item(label, data.RELICS), 12)) - 0.058 * float(entry.price)
+			elif label.contains("Baobab Balm") and run.potions.size() < run.max_potions and run.hp <= run.max_hp - 18:
+				score = 5.0
+			if score > best_score:
+				best = entry.btn
+				best_score = score
+				best_card = {}
+		if best == null:
+			result.drafts.append({"floor": run.floor_num, "source": "shop", "offered": offers, "picked": ""})
+			break
+		if not best_card.is_empty():
+			result.drafts.append({"floor": run.floor_num, "source": "shop", "offered": offers, "picked": best_card.id})
+		best.pressed.emit()
+	if run.gold >= run.card_remove_cost:
+		for index in range(run.deck.size()):
+			var card: Dictionary = run.deck[index]
+			if card.id == "injury" or (card.id.ends_with("_strike") and run.deck.size() >= 13):
+				screen._pending_remove_idx = index
+				screen._on_confirm_remove()
+				break
+	screen.finished.emit()
+
+func _choose_event() -> void:
+	var screen = game._event_screen
+	var best: Button
+	var best_score := -INF
+	var missing: int = run.max_hp - run.hp
+	for button in screen._choices_box.get_children():
+		if button.is_queued_for_deletion() or button.disabled:
+			continue
+		var choice: Dictionary = button.get_meta("playtest_option", {"action": "leave"})
+		var score := 0.0
+		match choice.action:
+			"heal", "heal_oasis": score = float(mini(25, missing))
+			"hp_for_relic": score = 18.0 if run.hp >= 40 else -10.0
+			"gold": score = 11.0
+			"gold_and_hurt": score = 14.0 if run.hp >= 45 else -10.0
+			"potion": score = 7.0
+			"specific_potion": score = 13.0
+			"upgrade_random": score = 8.0
+			"upgrade_two_hurt": score = 9.0 if run.hp >= 45 else -10.0
+			"max_hp": score = 11.0
+			"remove_card": score = 7.0
+			"transform_card": score = 12.0
+			"relic_and_gold": score = 22.0
+			"honor_heal": score = 8.0 + float(mini(missing, 16))
+			"three_card_rewards": score = 19.0
+			"fight_cub_30_relic": score = 24.0 if run.hp >= 55 and run.act_index >= 1 else -10.0
+		if score > best_score:
+			best = button
+			best_score = score
+	if best == null:
+		failure = "Event has no enabled choice"
+		return
+	best.pressed.emit()
+	while screen._card_reward_box.visible:
+		if not _pick_card(screen._card_reward_row, "event", _draft_threshold()):
+			screen._skip_card_btn.pressed.emit()
+	if game._current_screen == screen and screen._leave_btn.visible and not game._end_modal.visible:
+		screen._leave_btn.pressed.emit()
+
+func _fight() -> void:
+	var entry := {
+		"act": run.act_index + 1, "floor": run.floor_num, "kind": combat.encounter_kind,
+		"enemies": combat.current_enemy_ids.duplicate(), "enemy_hp": [],
+		"hp_start": run.hp, "max_hp": run.max_hp, "cub_start": run.cub_hp,
+		"deck_size": run.deck.size(), "energy": combat.max_energy,
+		"theme_cards": 0, "theme_plays": 0, "hp_lost": 0, "end_turn_statuses": {},
+		"first_turn_block": combat.player_view.block,
+		"acacia_bark": run.has_relic("acacia_bark"),
+	}
+	for card in run.deck:
+		if card.id in theme_cards:
+			entry.theme_cards += 1
+	for enemy in combat.enemies:
+		entry.enemy_hp.append(enemy.max_hp)
+	var play_start: int = run.stats_cards_played
+	while not combat.combat_over:
+		if not combat.is_player_turn:
+			await process_frame
+			continue
+		if combat.turn_number > 80:
+			failure = "Combat turn limit reached"
+			break
+		var actions := 0
+		while not combat.combat_over and actions < 80:
+			actions += 1
+			var before: int = run.hp
+			if not _use_potion():
+				var move := _best_card_move()
+				if move.is_empty():
+					break
+				var card: Dictionary = move.card
+				result.plays[card.id] = int(result.plays.get(card.id, 0)) + 1
+				if card.id in theme_cards:
+					entry.theme_plays += 1
+				combat._play_card(card, move.target)
+			entry.hp_lost += maxi(0, before - run.hp)
+		if actions >= 80:
+			failure = "Combat action limit reached"
+			break
+		if not combat.combat_over:
+			_record_statuses(entry.end_turn_statuses)
+			var before: int = run.hp
+			combat._on_end_turn_pressed()
+			while not combat.combat_over and not combat.is_player_turn:
+				await process_frame
+			entry.hp_lost += maxi(0, before - run.hp)
+	entry.merge({
+		"turns": combat.turn_number, "hp_end": run.hp, "cub_end": run.cub_hp,
+		"cards_played": run.stats_cards_played - play_start, "won": combat.combat_over and run.hp > 0,
+		"enemy_hp_remaining": _enemy_hp(),
+	})
+	result.fights.append(entry)
+	while combat.combat_over and game._current_screen == combat and not game._end_modal.visible:
+		await process_frame
+
+func _record_statuses(counts: Dictionary) -> void:
+	for status in ["climb", "submerge", "soar", "pack", "metallicize", "thorns", "strength"]:
+		if combat.player_view.get_status(status) > 0:
+			counts[status] = int(counts.get(status, 0)) + 1
+	for status in ["poison", "bleed", "vulnerable", "weak"]:
+		for enemy in combat._living_enemies():
+			if enemy.get_status(status) > 0:
+				counts[status] = int(counts.get(status, 0)) + 1
+				break
+
+func _enemy_hp() -> int:
+	var remaining := 0
+	for enemy in combat._living_enemies():
+		remaining += enemy.hp
+	return remaining
+
+func _enemy_attack(enemy) -> float:
+	if enemy.get_status("poison") >= enemy.hp:
+		return 0.0
+	var hit := float(enemy.calc_intent_damage(combat.player_view.get_status("vulnerable") > 0 and run.cub_hp == 0))
+	if combat.player_view.get_status("submerge") > 0 and run.cub_hp == 0 and hit > 0.0:
+		hit = maxf(1.0, floorf(hit * 0.5))
+	return hit * int(enemy.current_intent.get("hits", 1))
+
+func _unblocked_threat() -> float:
+	var incoming := 0.0
+	for enemy in combat._living_enemies():
+		incoming += _enemy_attack(enemy)
+	var player = combat.player_view
+	var exposed := maxf(0.0, incoming - run.cub_hp - player.block - player.get_status("metallicize"))
+	return exposed * (1.0 - 0.0065 * player.climb_dodge_pct)
+
+func _use_potion() -> bool:
+	var alive: Array = combat._living_enemies()
+	var enemy = alive[0]
+	var target
+	var threat := _unblocked_threat()
+	var boss: bool = combat.encounter_kind == "boss"
+	var total_hp := _enemy_hp()
+	for index in range(run.potions.size()):
+		var id: String = run.potions[index]
+		var use := false
+		target = null
+		match id:
+			"healing_brew":
+				use = run.hp <= run.max_hp - 16
+			"fire_potion":
+				for candidate in alive:
+					if candidate.hp + candidate.block <= 20 and (candidate.hp >= 10 or threat >= 8):
+						target = candidate
+						break
+				use = target != null or (boss and (total_hp < 38 or threat >= 17))
+				if target == null:
+					target = enemy
+			"block_potion":
+				use = threat >= 10 and (combat.energy <= 1 or threat >= run.hp)
+			"strength_potion", "dexterity_potion":
+				use = total_hp >= 67 and (boss or combat.encounter_kind == "elite" or run.potions.size() == run.max_potions)
+			"poison_potion", "bleed_potion":
+				for candidate in alive:
+					if candidate.get_status("artifact") == 0 and (target == null or candidate.hp > target.hp):
+						target = candidate
+				use = target != null and target.hp >= (40 if boss else 46) and combat.turn_number <= 2
+			"energy_potion":
+				var costs := 0
+				for card in combat.hand:
+					if not card.get("unplayable", false):
+						costs += int(card.cost)
+				use = costs >= combat.energy + 2 and combat.energy <= 1 and (threat >= 8 or boss or run.potions.size() >= 3)
+			"swift_potion":
+				use = combat.energy >= 2 and combat.hand.size() <= 2 and (total_hp >= 30 or threat >= 8)
+			"fear_potion":
+				for candidate in alive:
+					if candidate.get_status("artifact") == 0 and (target == null or _enemy_attack(candidate) > _enemy_attack(target)):
+						target = candidate
+				use = target != null and target.hp >= 35 and combat.energy >= 2 and (boss or threat >= 13)
+		if use:
+			result.potions_used.append(id)
+			combat._execute_potion(index, target)
+			return true
+	return false
+
+func _best_card_move() -> Dictionary:
+	var alive: Array = combat._living_enemies()
+	var total_hp := _enemy_hp()
+	var threat := _unblocked_threat()
+	var best := {}
+	var best_score := 0.65
+	for card in combat.hand:
+		if card.get("unplayable", false) or int(card.cost) > combat.energy:
+			continue
+		var targets: Array = alive if card.target == "enemy" else [null]
+		for target in targets:
+			var score := _combat_value(card, target, alive, total_hp, threat)
+			if score > best_score:
+				best_score = score
+				best = {"card": card, "target": target}
+	return best
+
+func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat: float) -> float:
+	var player = combat.player_view
+	var buffs: Dictionary = card.get("buffs", {})
+	var debuffs: Dictionary = card.get("debuffs", {})
+	var special: String = card.get("special", "")
+	var turns_left := clampf(float(total_hp) / (21.0 + 3.5 * player.get_status("pack") + 1.5 * player.get_status("soar")), 0.5, 5.5)
+	var defense_weight := 1.16 + (0.22 if run.hp <= 40 else 0.0)
+	if threat >= run.hp:
+		defense_weight += 0.8
+	var possible_block := maxf(0.0, combat._calc_card_block(card))
+	var mitigation := 0.0
+	if card.has("climb") and run.cub_hp == 0:
+		var dodge_gain := mini(25, 75 - player.climb_dodge_pct)
+		mitigation += threat * float(dodge_gain) * 0.01
+		mitigation += float(dodge_gain) * 0.08 * minf(turns_left, float(card.climb))
+	if int(buffs.get("submerge", 0)) > 0:
+		if player.get_status("submerge") == 0 and run.cub_hp == 0:
+			mitigation += threat * 0.49
+		mitigation += 1.8 * minf(turns_left, float(buffs.submerge))
+	var damage_value := 0.0
+	var killed := 0
+	var target_list: Array = alive if card.target == "all_enemies" else ([target] if target != null else [])
+	for enemy in target_list:
+		var direct := 0
+		if card.has("damage"):
+			var hit: int = combat._calc_hit_damage(card, enemy)
+			if special == "soar_burst":
+				hit += player.get_status("soar") * 4
+			direct = maxi(0, hit * int(card.get("hits", 1)) - enemy.block)
+			if enemy.get_status("thorns") > 0 and direct < enemy.hp:
+				damage_value -= 0.9 * enemy.get_status("thorns") * int(card.get("hits", 1))
+			damage_value += 0.88 * mini(direct, enemy.hp) + 0.2 * mini(hit, enemy.block)
+			damage_value += 2.0 * float(direct) / maxf(1.0, enemy.hp)
+		var poison: int = enemy.get_status("poison")
+		var bleed: int = enemy.get_status("bleed")
+		if direct >= enemy.hp:
+			killed += 1
+			damage_value += 8.0 + minf(threat, _enemy_attack(enemy)) * 0.90
+			continue
+		if enemy.get_status("artifact") > 0:
+			damage_value += 1.6 if not debuffs.is_empty() else 0.0
+			continue
+		var added_poison := int(debuffs.get("poison", 0))
+		if special == "multiply_poison":
+			added_poison += poison * (int(card.get("special_val", 2)) - 1)
+		var added_bleed := int(debuffs.get("bleed", 0))
+		var dot_value := minf(maxf(0, enemy.hp - direct - poison - bleed),
+			float(added_poison + added_bleed) * clampf(turns_left, 1.0, 2.9))
+		damage_value += dot_value * 0.73
+		if poison < enemy.hp and direct + poison + added_poison >= enemy.hp:
+			damage_value += 6.0 + minf(threat, _enemy_attack(enemy)) * 0.90
+		if debuffs.has("weak") and enemy.get_status("weak") == 0:
+			mitigation += minf(threat, _enemy_attack(enemy)) * 0.26
+		if debuffs.has("weak"):
+			damage_value += minf(turns_left, float(debuffs.weak)) * 1.1
+		if debuffs.has("vulnerable") and enemy.get_status("vulnerable") == 0:
+			damage_value += mini(3, int(debuffs.vulnerable)) * (1.6 + 0.4 * combat.energy)
+		if added_bleed > 0 and run.has_relic("serrated_tooth"):
+			possible_block += 2.0
+
+	if killed > 0 and killed == alive.size():
+		return 200.0 - float(card.cost)
+	var value := damage_value + minf(threat, possible_block + mitigation) * defense_weight
+	value += 0.32 * maxf(0.0, mitigation - threat)
+	value += 1.12 * minf(float(run.max_hp - run.hp), float(card.get("heal", 0)))
+	var draw := mini(int(card.get("draw", 0)), mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
+	var energy_after: int = combat.energy - int(card.cost) + int(card.get("gain_energy", 0))
+	var refunded: bool = (
+		(special == "energy_if_soar" and player.get_status("soar") > 0)
+		or (special == "energy_if_submerged" and player.get_status("submerge") > 0)
+		or (special == "energy_if_pack" and player.get_status("pack") > 0)
+	)
+	if refunded:
+		energy_after += 1
+	value += float(draw) * (2.2 if energy_after > 0 else 0.0)
+	value += 3.5 * float(card.get("gain_energy", 0)) + (3.6 if refunded else 0.0)
+	value += float(card.get("add_cards", []).size()) * 4.2
+	if player.get_status("thousand_cuts") > 0:
+		value += float(alive.size() * player.get_status("thousand_cuts"))
+	if special == "trigger_pack" or special == "double_pack":
+		value += 2.3 * player.get_status("pack") * (int(card.get("special_val", 1)) if special == "trigger_pack" else turns_left)
+	if special == "soar_burst":
+		value -= 0.7 * player.get_status("soar") * maxf(0.0, turns_left - 1.0)
+
+	var scaling := {
+		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
+		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
+		"thousand_cuts": 1.75, "noxious": 2.0, "regen": 0.65, "artifact": 0.70,
+	}
+	for status in buffs:
+		value += float(scaling.get(status, 0.0)) * int(buffs[status]) * turns_left
+	if buffs.has("soar") and energy_after > 0:
+		value += 1.4 * int(buffs.soar)
+	if card.id in theme_cards:
+		value += 0.25
+	value -= float(card.get("self_debuffs", {}).size()) * (2.7 + 0.15 * threat)
+	if run.has_relic("lunar_fang") and card.type == "attack" and combat.attacks_played_this_turn % 2 == 1:
+		value += minf(4.0, threat) * defense_weight
+	if run.has_relic("storm_plume") and combat.cards_played_this_turn % 3 == 2:
+		value += 1.6 * alive.size()
+	# Zero-cost plays remain attractive. Expensive plays must beat cheaper combinations.
+	return (value - 1.8 * float(card.cost)) / (1.0 + 0.64 * float(card.cost))

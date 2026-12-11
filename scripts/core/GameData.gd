@@ -1439,4 +1439,86 @@ func _init_events() -> void:
 				{"label": "Challenge the Stray Cub (30 HP): Recruit on victory", "action": "fight_cub_30_relic"},
 			]
 		},
+		{
+			"id": "wandering_alchemist",
+			"title": "The Hyena Alchemist",
+			"text": "A cackling hyena stirs a glowing emerald cauldron beneath a tattered awning. 'Fresh brews, traveler! Or dare you sip my mystery elixir?'",
+			"choices": [
+				{"label": "Pay 55 Gold: Buy 2 Random Potions", "action": "buy_two_potions", "gold_cost": 55},
+				{"label": "Sip the mystery cauldron: Heal 25 HP OR -8 HP & +8 Max HP", "action": "mystery_brew"},
+				{"label": "Leave the awning", "action": "leave"},
+			]
+		},
+		{
+			"id": "pride_ambush",
+			"title": "Ambush in the Tall Grass!",
+			"text": "The golden savanna grass rustles on all sides—a pride patrol has spotted your trail! Their eyes glint through the dry reeds.",
+			"choices": [
+				{"label": "Stand and Fight! (Enter Combat for full spoils)", "action": "ambush_fight"},
+				{"label": "Toss 40 Gold as a distraction and slip away", "action": "pay_escape", "gold_cost": 40},
+				{"label": "Sprint through the thorns: Escape (-7 HP)", "action": "hurt_escape", "hp_cost": 7},
+			]
+		},
+		{
+			"id": "cursed_vault",
+			"title": "The Gilded Vault",
+			"text": "Half-sunken in the red earth sits a sealed imperial strongbox overflowing with gold—and pulsing with an ominous crimson hex.",
+			"choices": [
+				{"label": "Break the seal: Gain 150 Gold & an Injury Curse", "action": "gold_and_curse", "gold": 150},
+				{"label": "Pocket the loose coins outside: Gain 55 Gold", "action": "gold", "amount": 55},
+				{"label": "Leave the cursed vault alone", "action": "leave"},
+			]
+		},
+		{
+			"id": "spirit_mirror",
+			"title": "Mirror of the Ancients",
+			"text": "An unbroken obsidian mirror stands upright in the wilderness, reflecting your silhouette surrounded by shimmering battle-memories.",
+			"choices": [
+				{"label": "Gaze into the reflection: Duplicate a random card in your deck", "action": "duplicate_card"},
+				{"label": "Shatter the glass (-6 HP): Remove a basic starter card", "action": "hurt_remove_card", "hp_cost": 6},
+				{"label": "Turn away", "action": "leave"},
+			]
+		},
+		{
+			"id": "bone_gambler",
+			"title": "The Jackal's Dice",
+			"text": "A sly desert jackal flicks carved ivory dice across a flat stone. 'Care to test your luck against the savanna, warrior?'",
+			"choices": [
+				{"label": "Roll for Gold: 50% win 120 Gold, 50% lose 10 HP", "action": "gamble_gold"},
+				{"label": "Wager 35 Gold for a Relic: 60% win a Relic, 40% lose Gold", "action": "gamble_relic", "gold_cost": 35},
+				{"label": "Keep walking", "action": "leave"},
+			]
+		},
+		{
+			"id": "ancient_forge",
+			"title": "Embers of the Old Forge",
+			"text": "Beneath a hollowed cliffside, an ancestral anvil still glows with living embers—ready to temper blades or warm weary bones.",
+			"choices": [
+				{"label": "Stoke the coals (-12 HP): Upgrade 2 random cards", "action": "upgrade_two_hurt", "hp_cost": 12},
+				{"label": "Temper a single weapon: Upgrade 1 random card", "action": "upgrade_random"},
+				{"label": "Rest by the warm embers: Heal 14 HP", "action": "heal", "amount": 14},
+			]
+		},
+		{
+			"id": "whispering_idol",
+			"title": "The Whispering Idol",
+			"text": "A towering stone totem hums with forgotten power. Its hollow eyes seem to weigh the strength of your spirit.",
+			"choices": [
+				{"label": "Claim the Idol (-6 Max HP): Gain a random Relic", "action": "maxhp_for_relic", "max_hp_cost": 6},
+				{"label": "Pay 50 Gold: Receive a Vitality Blessing (+10 Max HP)", "action": "gold_for_maxhp", "gold_cost": 50, "amount": 10},
+				{"label": "Leave the idol silent", "action": "leave"},
+			]
+		},
+		{
+			"id": "starlit_library",
+			"title": "The Starlit Cairn",
+			"text": "Ancient warrior glyphs are etched across a circle of standing stones, glowing softly with forgotten combat techniques.",
+			"choices": [
+				{"label": "Study the glyphs: Choose 1 of 3 Rare Cards", "action": "rare_card_pick"},
+				{"label": "Meditate among the stones: Heal 20 HP", "action": "heal", "amount": 20},
+				{"label": "Continue onward", "action": "leave"},
+			]
+		},
 	]
+	for ev in EVENTS:
+		ev["art"] = "res://assets/art/events/" + str(ev["id"]) + ".png"
