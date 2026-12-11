@@ -30,10 +30,10 @@ func _init() -> void:
 	var bg_title_eagle := _grade_image(bg_title, Color(0.56, 0.88, 1.24), Color(-0.02, 0.03, 0.12), 1.16, false)
 	_save_resized(bg_title_eagle, OUT_BG + "title_bg_eagle.png", 1280, 720)
 	# Shark Title Screen background: deep abyssal teal-navy ocean storm
-	var bg_title_shark := _grade_image(bg_title, Color(0.28, 0.78, 1.08), Color(-0.06, 0.02, 0.12), 1.22, true)
+	var bg_title_shark := _grade_image(bg_title, Color(0.42, 0.92, 1.24), Color(0.00, 0.06, 0.14), 1.15, true)
 	_save_resized(bg_title_shark, OUT_BG + "title_bg_shark.png", 1280, 720)
 	# Wolf Title Screen background: silver-indigo moonlit savanna night
-	var bg_title_wolf := _grade_image(bg_title, Color(0.56, 0.50, 1.12), Color(-0.02, -0.04, 0.14), 1.24, false)
+	var bg_title_wolf := _grade_image(bg_title, Color(0.72, 0.66, 1.26), Color(0.04, 0.02, 0.16), 1.16, false)
 	_save_resized(bg_title_wolf, OUT_BG + "title_bg_wolf.png", 1280, 720)
 	_save_resized(bg_act1, OUT_BG + "act1_savanna.png", 1280, 720)
 	_save_resized(bg_act3, OUT_BG + "act3_citadel.png", 1280, 720)
@@ -101,9 +101,9 @@ func _init() -> void:
 	var e_leopard := _tint_sprite(e_snow, Color(1.18, 0.88, 0.44), Color(0.06, 0.01, -0.06), 1.15)
 	e_leopard.save_png(OUT_ENEMY + "enemy_leopard.png")
 
-	# Black Panther: deep obsidian-indigo shadow assassin with violet rim
-	var e_panther := _tint_sprite(e_lioness, Color(0.30, 0.24, 0.44), Color(-0.04, -0.05, 0.05), 1.25)
-	_add_aura_glow(e_panther, Color(0.68, 0.25, 0.95, 0.55), 10)
+	# Black Panther: deep obsidian-indigo shadow assassin with bright violet rim
+	var e_panther := _tint_sprite(e_lioness, Color(0.48, 0.40, 0.68), Color(0.02, 0.00, 0.08), 1.18)
+	_add_aura_glow(e_panther, Color(0.74, 0.34, 1.00, 0.72), 12)
 	e_panther.save_png(OUT_ENEMY + "enemy_panther.png")
 
 	# Royal Lion Guard: crimson & tarnished-bronze armored guard

@@ -1061,13 +1061,13 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"thousand_cuts":
 					parts.append("Whenever you play a card, deal %d dmg to ALL." % val)
 				"aerie":
-					parts.append("At start of turn, gain %d [color=#5cd6ff]Soar[/color]." % val)
+					parts.append("At start of turn, gain %d Soar." % val)
 				"soar":
-					parts.append("Gain %d [color=#5cd6ff]Soar[/color]." % val)
+					parts.append("Gain %d Soar." % val)
 				"submerge":
-					parts.append("[color=#42e3ff]Submerge[/color] (%d %s)." % [val, "turn" if val == 1 else "turns"])
+					parts.append("Submerge (%d %s)." % [val, "turn" if val == 1 else "turns"])
 				"pack":
-					parts.append("Gain %d [color=#c49bff]Pack[/color]." % val)
+					parts.append("Gain %d Pack." % val)
 				_:
 					parts.append("Gain %d %s." % [val, k.capitalize()])
 	if card.has("self_debuffs"):
