@@ -1,16 +1,20 @@
 extends SceneTree
 
-# Run with: godot --headless --path /Users/colin/projects/lionslayer --script res://tools/process_art.gd
+# Run with: godot --headless --path . --script res://tools/process_art.gd
 # Processes generated painterly JPGs into transparent PNGs and synthesizes cohesive painterly variants
 # for any remaining enemy/boss/background/card slots.
 
-const SRC_DIR := "/Users/colin/.gemini/antigravity-cli/brain/9ded517c-9a4f-437a-8a31-5aa2f510b589/"
-const OUT_BG := "/Users/colin/projects/lionslayer/assets/art/backgrounds/"
-const OUT_HERO := "/Users/colin/projects/lionslayer/assets/art/heroes/"
-const OUT_ENEMY := "/Users/colin/projects/lionslayer/assets/art/enemies/"
-const OUT_CARD := "/Users/colin/projects/lionslayer/assets/art/cards/"
+var SOURCE_DIR := OS.get_environment("LION_ART_SOURCE")
+const OUT_BG := "res://assets/art/backgrounds/"
+const OUT_HERO := "res://assets/art/heroes/"
+const OUT_ENEMY := "res://assets/art/enemies/"
+const OUT_CARD := "res://assets/art/cards/"
 
 func _init() -> void:
+	if OS.get_environment("LION_ART_SOURCE").is_empty() or not DirAccess.dir_exists_absolute(SOURCE_DIR):
+		push_error("Set LION_ART_SOURCE to the original art directory before regenerating artwork.")
+		quit(2)
+		return
 	DirAccess.make_dir_recursive_absolute(OUT_BG)
 	DirAccess.make_dir_recursive_absolute(OUT_HERO)
 	DirAccess.make_dir_recursive_absolute(OUT_ENEMY)
@@ -50,7 +54,7 @@ func _init() -> void:
 	hero_chimp.save_png(OUT_HERO + "hero_chimp.png")
 
 	# Optional Floor 1 NPC & Eagle Hero cutouts
-	var dir_b := DirAccess.open(SRC_DIR)
+	var dir_b := DirAccess.open(SOURCE_DIR)
 	if dir_b:
 		dir_b.list_dir_begin()
 		var fn := dir_b.get_next()
@@ -147,7 +151,7 @@ func _init() -> void:
 
 func _load_jpg(filename: String) -> Image:
 	var img := Image.new()
-	var err := img.load(SRC_DIR + filename)
+	var err := img.load(SOURCE_DIR.path_join(filename))
 	if err != OK:
 		push_error("Failed to load " + filename + " err=" + str(err))
 		img = Image.create(512, 512, false, Image.FORMAT_RGBA8)

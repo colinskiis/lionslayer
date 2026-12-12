@@ -1,16 +1,20 @@
 extends SceneTree
 
-# Run with: godot --headless --path /Users/colin/projects/lionslayer --script res://tools/generate_unique_card_art.gd
+# Run with: godot --headless --path . --script res://tools/generate_unique_card_art.gd
 # Generates 57 distinct, non-repeating painterly card art PNGs (one per card ID in GameData.CARDS)
 # into res://assets/art/cards/unique/<card_id>.png using our library of AI-painted dark-fantasy artworks
 # combined with unique focal crops, color lighting, and painted energy/weapon/status overlays!
 
-const BRAIN_DIR := "/Users/colin/.gemini/antigravity-cli/brain/9ded517c-9a4f-437a-8a31-5aa2f510b589/"
-const OUT_DIR := "/Users/colin/projects/lionslayer/assets/art/cards/unique/"
+var SOURCE_DIR := OS.get_environment("LION_ART_SOURCE")
+const OUT_DIR := "res://assets/art/cards/unique/"
 
 var _sources: Dictionary = {}
 
 func _init() -> void:
+	if OS.get_environment("LION_ART_SOURCE").is_empty() or not DirAccess.dir_exists_absolute(SOURCE_DIR):
+		push_error("Set LION_ART_SOURCE to the original art directory before regenerating artwork.")
+		quit(2)
+		return
 	call_deferred("_run")
 
 func _run() -> void:
@@ -41,7 +45,7 @@ func _run() -> void:
 	quit(0)
 
 func _load_all_sources() -> void:
-	var dir := DirAccess.open(BRAIN_DIR)
+	var dir := DirAccess.open(SOURCE_DIR)
 	if dir == null:
 		return
 	var map_prefixes := {
@@ -80,7 +84,7 @@ func _load_all_sources() -> void:
 			for pref in map_prefixes.keys():
 				if fname.begins_with(pref):
 					var img := Image.new()
-					if img.load(BRAIN_DIR + fname) == OK:
+					if img.load(SOURCE_DIR.path_join(fname)) == OK:
 						img.convert(Image.FORMAT_RGBA8)
 						_sources[map_prefixes[pref]] = img
 					break

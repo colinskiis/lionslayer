@@ -108,12 +108,14 @@ func _build_ui() -> void:
 		{"id": "eagle", "label": "Eagle"},
 		{"id": "shark", "label": "Shark"},
 		{"id": "wolf", "label": "Wolf"},
+		{"id": "anteater", "label": "Anteater"},
+		{"id": "duo", "label": "Dog & Cat"},
 		{"id": "neutral", "label": "Neutral"},
 		{"id": "status", "label": "Status"},
 	]:
 		var fb := Button.new()
 		fb.text = f_info["label"]
-		fb.custom_minimum_size = Vector2(115, 32)
+		fb.custom_minimum_size = Vector2(104, 32)
 		fb.add_theme_font_size_override("font_size", 13)
 		var fid: String = f_info["id"]
 		fb.pressed.connect(func():
@@ -192,7 +194,7 @@ func _refresh() -> void:
 
 func _populate_cards() -> void:
 	_grid.columns = 6
-	var hero_order := {"tiger": 0, "chimp": 1, "eagle": 2, "shark": 3, "wolf": 4, "neutral": 5, "status": 6}
+	var hero_order := {"tiger": 0, "chimp": 1, "eagle": 2, "shark": 3, "wolf": 4, "anteater": 5, "duo": 6, "neutral": 7, "status": 8}
 	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "special": 4}
 	var ids := GameData.CARDS.keys()
 	ids.sort_custom(func(a, b):
@@ -354,7 +356,7 @@ func _populate_enemies() -> void:
 
 func _populate_relics() -> void:
 	_grid.columns = 3
-	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "boss": 4}
+	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "boss": 4, "guardian": 5}
 	var ids := GameData.RELICS.keys()
 	ids.sort_custom(func(a, b):
 		var ra: int = rarity_order.get(GameData.RELICS[a]["rarity"], 9)

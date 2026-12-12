@@ -1,8 +1,21 @@
 class_name CombatScreen
 extends Control
 
+# On the host, the second hand uses its own run and the same enemy nodes.
+var run_state := RunState
+var partner: CombatScreen
+var secondary := false
+var network
+
+
 signal combat_won(encounter_kind: String, recruited_cub: bool)
 signal combat_lost
+signal log_requested(entries: String)
+
+var _entries := PackedStringArray()
+var _banner_tween: Tween
+var _motes := CPUParticles2D.new()
+var _lighting: Tween
 signal request_pile_view(title: String, cards: Array)
 
 var encounter_kind: String = "combat" # combat | elite | boss
@@ -18,6 +31,9 @@ var max_energy: int = 3
 var turn_number: int = 0
 var attacks_played_this_turn: int = 0
 var cards_played_this_turn: int = 0
+var last_partner: String = ""
+var _starter_triggers := {}
+var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var combat_over: bool = false
 var input_blocked: bool = false
@@ -45,7 +61,6 @@ var _discard_btn: Button
 var _exhaust_label: Label
 var _end_turn_btn: Button
 var _banner_label: Label
-var _hint_label: Label
 var _cancel_aim_btn: Button
 var _targeting_arrow: TargetingArrow
 var _keyword_tooltip: KeywordTooltip
@@ -81,6 +96,18 @@ func _build_layout() -> void:
 	shade.color = Color(0.05, 0.03, 0.04, 0.36)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
+	add_child(_motes)
+	_motes.amount = 24
+	_motes.lifetime = 9
+	_motes.preprocess = 8
+	_motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_motes.gravity = Vector2.ZERO
+	_motes.initial_velocity_min = 42
+	_motes.initial_velocity_max = 88
+	_motes.angular_velocity_min = -100
+	_motes.angular_velocity_max = 100
+	_motes.spread = 18
+	resized.connect(_position_motes)
 
 	var main_vbox := VBoxContainer.new()
 	main_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -91,23 +118,9 @@ func _build_layout() -> void:
 	main_vbox.add_theme_constant_override("separation", 6)
 	add_child(main_vbox)
 
-	# Combat banner / targeting hint + Cancel button
-	var hint_row := HBoxContainer.new()
-	hint_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hint_row.add_theme_constant_override("separation", 12)
-	hint_row.custom_minimum_size = Vector2(0, 30)
-	main_vbox.add_child(hint_row)
-
-	_hint_label = Label.new()
-	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.add_theme_font_size_override("font_size", 15)
-	_hint_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
-	_hint_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.03))
-	_hint_label.add_theme_constant_override("outline_size", 3)
-	hint_row.add_child(_hint_label)
-
 	_cancel_aim_btn = Button.new()
-	_cancel_aim_btn.text = "✕ Cancel (Right-Click / Esc)"
+	_cancel_aim_btn.text = "Cancel"
+	_cancel_aim_btn.tooltip_text = "Cancel targeting with Esc or right-click"
 	_cancel_aim_btn.visible = false
 	_cancel_aim_btn.add_theme_font_size_override("font_size", 12)
 	UITheme.style_button(_cancel_aim_btn, UITheme.COL_CRIMSON, Color(0.28, 0.10, 0.10, 0.94))
@@ -116,7 +129,6 @@ func _build_layout() -> void:
 		_cancel_targeting()
 		_refresh_all_ui()
 	)
-	hint_row.add_child(_cancel_aim_btn)
 
 	# Arena: Player on left, Enemies on right
 	_arena_row = HBoxContainer.new()
@@ -172,6 +184,14 @@ func _build_layout() -> void:
 	_energy_orb.add_theme_stylebox_override("panel", osb)
 	var orb_center := CenterContainer.new()
 	orb_center.add_child(_energy_orb)
+	var log_button := Button.new()
+	log_button.text = "Battle log"
+	log_button.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(log_button, UITheme.COL_GOLD_DIM)
+	log_button.pressed.connect(func():
+		log_requested.emit("\n".join(_entries))
+	)
+	left_col.add_child(log_button)
 	left_col.add_child(orb_center)
 
 	_energy_label = Label.new()
@@ -204,6 +224,7 @@ func _build_layout() -> void:
 	right_col.custom_minimum_size = Vector2(126, 0)
 	right_col.add_theme_constant_override("separation", 8)
 	bottom.add_child(right_col)
+	right_col.add_child(_cancel_aim_btn)
 
 	_end_turn_btn = Button.new()
 	_end_turn_btn.text = "END TURN"
@@ -262,58 +283,83 @@ func _build_layout() -> void:
 
 func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> void:
 	stop_combat()
+	_entries.clear()
+	if _lighting:
+		_lighting.kill()
+	_bg_rect.modulate = Color.WHITE
+	_set_atmosphere()
 	encounter_kind = kind
+	AudioManager.start_encounter(run_state.act_index, kind == "boss")
 	current_enemy_ids = enemy_ids.duplicate()
 	_cub_reward_hp = cub_reward_hp
 	combat_over = false
 	turn_number = 0
-	max_energy = RunState.base_energy
+	last_partner = ""
+	_starter_triggers.clear()
+	max_energy = run_state.base_energy
 
-	var act := RunState.get_current_act()
+	var act := run_state.get_current_act()
 	_bg_rect.texture = UITheme.load_tex(act["bg"])
 
-	var hero_data: Dictionary = GameData.HEROES[RunState.hero_id]
-	player_view.setup_player(hero_data, RunState.hp, RunState.max_hp)
+	var hero_data: Dictionary = GameData.HEROES[run_state.hero_id]
+	player_view.setup_player(hero_data, run_state.hp, run_state.max_hp)
 	if is_instance_valid(_cub_view):
 		_cub_view.queue_free()
 		_cub_view = null
-	_cub_slot.visible = RunState.cub_hp > 0
+	_cub_slot.visible = run_state.cub_hp > 0
 	if _cub_slot.visible:
 		_cub_view = FighterView.new()
 		_cub_slot.add_child(_cub_view)
 		var cub_data := {"id": "lion_cub", "name": "Lion Cub", "sprite": GameData.ENEMIES["lion_cub_30"]["sprite"]}
-		_cub_view.setup_player(cub_data, RunState.cub_hp, RunState.cub_max_hp, 0.70, true)
+		_cub_view.setup_player(cub_data, run_state.cub_hp, run_state.cub_max_hp, 0.70, true)
 		_cub_view.custom_minimum_size.x = 174
 		_cub_view.tooltip_text = "Takes combat damage for you while alive. Your Block does not protect the cub."
 
-	for e in enemies:
-		e.queue_free()
-	enemies.clear()
-	for eid in enemy_ids:
-		Compendium.mark_enemy(eid)
-		var enemy_data: Dictionary = GameData.ENEMIES[eid]
-		var fv := FighterView.new()
-		_enemy_box.add_child(fv)
-		fv.setup_enemy(enemy_data, RunState.rng)
-		if cub_reward_hp == 0:
-			fv.defeated.connect(_on_enemy_defeated.bind(enemy_data.get("is_boss", false)))
-		enemies.append(fv)
+	if secondary:
+		enemies.assign(partner.enemies)
+	else:
+		for e in enemies:
+			e.queue_free()
+		enemies.clear()
+		for eid in enemy_ids:
+			Compendium.mark_enemy(eid)
+			var enemy_data: Dictionary = run_state.encounter_data(eid)
+			var fv := FighterView.new()
+			_enemy_box.add_child(fv)
+			fv.setup_enemy(enemy_data, run_state.rng)
+			if network:
+				fv.max_hp = ceili(fv.max_hp * 1.7)
+				fv.hp = fv.max_hp
+				if not fv._second_phase.is_empty():
+					fv._second_phase = fv._second_phase.duplicate(true)
+					fv._second_phase.hp = ceili(fv._second_phase.hp * 1.7)
+			fv.ascended.connect(_bloodmoon.bind(fv))
+			fv.defeated.connect(_finisher.bind(fv))
+			if cub_reward_hp == 0:
+				fv.defeated.connect(_on_enemy_defeated.bind(enemy_data.get("is_boss", false)))
+			enemies.append(fv)
 
 	draw_pile.clear()
 	hand.clear()
 	discard_pile.clear()
 	exhaust_pile.clear()
-	for c in RunState.deck:
+	for c in run_state.deck:
 		draw_pile.append(c.duplicate(true))
 	draw_pile.shuffle()
 
+	if network and not network.hosting:
+		return
+	if partner and not secondary:
+		partner.start_combat(enemy_ids, kind)
 	_apply_start_of_combat_relics()
 	_start_player_turn()
 
 func _on_enemy_defeated(is_boss: bool) -> void:
-	RunState.stats_enemies_slain += 1
+	if partner and not secondary:
+		partner._on_enemy_defeated(is_boss)
+	run_state.stats_enemies_slain += 1
 	if is_boss:
-		RunState.stats_bosses_slain += 1
+		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
 	_combat_generation += 1
@@ -322,71 +368,129 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
-	if RunState.has_relic("acacia_bark"):
+	if run_state.has_relic("moon_lily"):
+		player_view.add_status("regen", 3)
+		run_state.trigger_relic("moon_lily")
+	if run_state.has_relic("marsh_light"):
+		for enemy in enemies:
+			enemy.add_status("weak", 2)
+		run_state.trigger_relic("marsh_light")
+	if run_state.has_relic("rhino_aegis"):
+		player_view.gain_block(12)
+		player_view.add_status("artifact", 1)
+		run_state.trigger_relic("rhino_aegis")
+	if encounter_kind == "boss" and run_state.has_relic("eclipse_seal"):
+		_buff_player("strength", 3)
+		player_view.add_status("dexterity", 2)
+		run_state.trigger_relic("eclipse_seal")
+	if run_state.has_relic("acacia_bark"):
 		player_view.gain_block(8)
-		RunState.trigger_relic("acacia_bark")
-	if RunState.has_relic("cheetah_claw"):
-		player_view.add_status("strength", 1)
-		RunState.trigger_relic("cheetah_claw")
-	if RunState.has_relic("lion_tooth"):
-		player_view.add_status("strength", 2)
-		RunState.trigger_relic("lion_tooth")
-	if RunState.has_relic("amber_shard"):
+		run_state.trigger_relic("acacia_bark")
+	if run_state.has_relic("cheetah_claw"):
+		_buff_player("strength", 1)
+		run_state.trigger_relic("cheetah_claw")
+	if run_state.has_relic("lion_tooth"):
+		_buff_player("strength", 2)
+		run_state.trigger_relic("lion_tooth")
+	if run_state.has_relic("amber_shard"):
 		player_view.add_status("dexterity", 1)
-		RunState.trigger_relic("amber_shard")
-	if RunState.has_relic("thorny_collar"):
+		run_state.trigger_relic("amber_shard")
+	if run_state.has_relic("thorny_collar"):
 		player_view.add_status("thorns", 3)
-		RunState.trigger_relic("thorny_collar")
-	if RunState.has_relic("iron_bracer"):
+		run_state.trigger_relic("thorny_collar")
+	if run_state.has_relic("iron_bracer"):
 		player_view.add_status("metallicize", 3)
-		RunState.trigger_relic("iron_bracer")
-	if RunState.has_relic("ancestral_mask"):
+		run_state.trigger_relic("iron_bracer")
+	if run_state.has_relic("ancestral_mask"):
 		player_view.add_status("artifact", 1)
-		RunState.trigger_relic("ancestral_mask")
-	if RunState.has_relic("sunstone_amulet"):
+		run_state.trigger_relic("ancestral_mask")
+	if run_state.has_relic("sunstone_amulet"):
 		player_view.add_status("artifact", 1)
-		RunState.trigger_relic("sunstone_amulet")
-	if RunState.has_relic("sacred_bark_idol"):
-		player_view.add_status("strength", 1)
+		run_state.trigger_relic("sunstone_amulet")
+	if run_state.has_relic("sacred_bark_idol"):
+		_buff_player("strength", 1)
 		player_view.add_status("dexterity", 1)
-		RunState.trigger_relic("sacred_bark_idol")
-	if RunState.has_relic("obsidian_crown"):
+		run_state.trigger_relic("sacred_bark_idol")
+	if run_state.has_relic("obsidian_crown"):
 		player_view.add_status("vulnerable", 2)
-		RunState.trigger_relic("obsidian_crown")
+		run_state.trigger_relic("obsidian_crown")
 	for e in enemies:
-		if RunState.has_relic("cracked_fang"):
+		if run_state.has_relic("cracked_fang"):
 			e.add_status("vulnerable", 1)
-			RunState.trigger_relic("cracked_fang")
-		if RunState.has_relic("venom_gland"):
+			run_state.trigger_relic("cracked_fang")
+		if run_state.has_relic("venom_gland"):
 			e.add_status("poison", 3)
-			RunState.trigger_relic("venom_gland")
-	if RunState.has_relic("serrated_tooth"):
+			run_state.trigger_relic("venom_gland")
+	if run_state.has_relic("serrated_tooth"):
 		for e in enemies:
 			e.add_status("bleed", 2)
-		RunState.trigger_relic("serrated_tooth")
-	if RunState.has_relic("lunar_fang"):
+		run_state.trigger_relic("serrated_tooth")
+	if run_state.has_relic("lunar_fang"):
 		player_view.add_status("pack", 2)
-		RunState.trigger_relic("lunar_fang")
+		run_state.trigger_relic("lunar_fang")
+
+# Combat-start effects share the first turn's triggers. Each co-op hand tracks its own.
+func _tiger_guard(trigger: String, amount: int) -> void:
+	if not run_state.has_relic("savage_fang") or _starter_triggers.has(trigger):
+		return
+	_starter_triggers[trigger] = true
+	player_view.gain_block(amount)
+	run_state.trigger_relic("savage_fang")
+
+func _buff_player(status: String, amount: int) -> void:
+	if player_view.add_status(status, amount) and status == "strength" and amount > 0:
+		_tiger_guard("strength", 4)
+
+func _apply_debuff(enemy: FighterView, status: String, amount: int) -> void:
+	if enemy.add_status(status, amount) and status == "bleed" and amount > 0:
+		_tiger_guard("bleed", 3)
+
+func _heal_player(amount: int) -> void:
+	var before := player_view.hp
+	player_view.heal_hp(amount)
+	if player_view.hp > before and run_state.has_relic("living_deck") and not _starter_triggers.has("heal"):
+		_starter_triggers.heal = true
+		_buff_player("strength", 1)
+		run_state.trigger_relic("living_deck")
 
 func _start_player_turn() -> void:
 	if combat_over:
 		return
 	turn_number += 1
-	RunState.stats_turns_taken += 1
+	_entries.append("[color=#efc479]Turn %d[/color]" % turn_number)
+	run_state.stats_turns_taken += 1
 	attacks_played_this_turn = 0
 	cards_played_this_turn = 0
-	if RunState.has_relic("bone_talisman"):
-		RunState.set_relic_counter("bone_talisman", 0)
-	if RunState.has_relic("lunar_fang"):
-		RunState.set_relic_counter("lunar_fang", 0)
-	if RunState.has_relic("storm_plume"):
-		RunState.set_relic_counter("storm_plume", 0)
-	if RunState.has_relic("war_drum"):
-		RunState.set_relic_counter("war_drum", turn_number % 3)
+	_climb_counter_used = false
+	if run_state.has_relic("bone_talisman"):
+		run_state.set_relic_counter("bone_talisman", 0)
+	if run_state.has_relic("lunar_fang"):
+		run_state.set_relic_counter("lunar_fang", 0)
+	if run_state.has_relic("storm_plume"):
+		run_state.set_relic_counter("storm_plume", 0)
+	if run_state.has_relic("trail_bond"):
+		run_state.set_relic_counter("trail_bond", 0)
+	if run_state.has_relic("war_drum"):
+		run_state.set_relic_counter("war_drum", turn_number % 3)
 	is_player_turn = true
-	player_view.block = 0
+	# The first turn begins with Block granted by combat-start relics.
+	if turn_number > 1:
+		_starter_triggers.clear()
+		player_view.block = 0
 	var gained := max_energy - energy
 	energy = max_energy
+	if turn_number <= 2 and run_state.has_relic("tusk_charm"):
+		player_view.gain_block(5)
+		run_state.trigger_relic("tusk_charm")
+	if turn_number == 1 and run_state.has_relic("dawn_dial"):
+		energy += 1
+		run_state.trigger_relic("dawn_dial")
+	if turn_number == 2 and run_state.has_relic("bronze_horns"):
+		_buff_player("strength", 2)
+		run_state.trigger_relic("bronze_horns")
+	if turn_number % 3 == 0 and run_state.has_relic("ember_heart"):
+		energy += 1
+		run_state.trigger_relic("ember_heart")
 	if gained > 0 or turn_number == 1:
 		_animate_energy_change(max_energy)
 	selected_card_widget = null
@@ -399,7 +503,7 @@ func _start_player_turn() -> void:
 
 	# Start-of-turn powers & relics
 	if player_view.get_status("ritual") > 0:
-		player_view.add_status("strength", player_view.get_status("ritual"))
+		_buff_player("strength", player_view.get_status("ritual"))
 	if player_view.get_status("aerie") > 0:
 		player_view.add_status("soar", player_view.get_status("aerie"))
 	if player_view.get_status("noxious") > 0:
@@ -408,28 +512,38 @@ func _start_player_turn() -> void:
 			e.add_status("poison", n_amt)
 	if player_view.get_status("regen") > 0:
 		var r_amt := player_view.get_status("regen")
-		player_view.heal_hp(r_amt)
-		RunState.hp = player_view.hp
-		RunState.state_changed.emit()
+		_heal_player(r_amt)
+		run_state.hp = player_view.hp
+		run_state.state_changed.emit()
 		player_view.add_status("regen", -1)
-	if RunState.has_relic("war_drum") and turn_number % 3 == 0:
-		player_view.add_status("strength", 2)
+	if run_state.has_relic("war_drum") and turn_number % 3 == 0:
+		_buff_player("strength", 2)
 		player_view.spawn_floating_text("War Drum +2 STR!", UITheme.COL_GOLD)
-		RunState.trigger_relic("war_drum")
+		run_state.trigger_relic("war_drum")
 
 	var draw_count := 5
-	if RunState.has_relic("sunstone_amulet"):
+	if turn_number % 2 == 0 and run_state.has_relic("oracle_eye"):
 		draw_count += 1
-		RunState.trigger_relic("sunstone_amulet")
+		run_state.trigger_relic("oracle_eye")
+	if run_state.has_relic("sunstone_amulet"):
+		draw_count += 1
+		run_state.trigger_relic("sunstone_amulet")
 	if turn_number == 1:
-		if RunState.has_relic("jungle_charm"):
+		if run_state.has_relic("jungle_charm"):
 			draw_count += 2
-			RunState.trigger_relic("jungle_charm")
-		if RunState.has_relic("swift_anklet"):
+			run_state.trigger_relic("jungle_charm")
+		if run_state.has_relic("swift_anklet"):
 			draw_count += 1
-			RunState.trigger_relic("swift_anklet")
+			run_state.trigger_relic("swift_anklet")
 	_draw_cards(draw_count)
-	_show_turn_banner("YOUR TURN")
+	if turn_number == 1 and encounter_kind == "boss":
+		_show_turn_banner(enemies[0].display_name.to_upper(), 1.35)
+		enemies[0].play_roar_anim()
+		_bg_rect.modulate = Color(0.25, 0.18, 0.17)
+		_lighting = create_tween()
+		_lighting.tween_property(_bg_rect, "modulate", Color.WHITE, 1.1)
+	else:
+		_show_turn_banner("YOUR TURN")
 	_refresh_all_ui()
 
 func _draw_cards(count: int) -> void:
@@ -452,12 +566,21 @@ func _draw_cards(count: int) -> void:
 		AudioManager.play("card_draw")
 		_pulse_control(_draw_btn, 1.18)
 
+func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
+	var condition := str(card.bonus_if)
+	match condition:
+		"rapid": return attacks_played_this_turn > 0
+		"bleed", "poison", "weak": return target != null and target.get_status(condition) > 0
+		_: return player_view.get_status(condition) > 0
+
 func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	if not card.has("damage"):
 		return -1
-	var soar_bonus := player_view.get_status("soar") * 2
+	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus)
+	if _is_partner_switch(card):
+		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
 		dmg *= 0.75
 	if target != null and target.get_status("vulnerable") > 0:
@@ -470,6 +593,9 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 
 func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 	var damage := _calc_card_damage(card, target)
+	# The hand lists conditional damage separately. Include it once in the arrow and hit.
+	if card.has("bonus_if") and _bonus_ready(card, target):
+		damage += int(card.bonus_damage)
 	if card.get("special") == "bleed_burst":
 		damage += target.get_status("bleed") * 2
 	elif card.get("special") == "pack_burst":
@@ -482,44 +608,39 @@ func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	if _is_partner_switch(card):
+		blk += int(card.get("relay_block", 0))
 	if player_view.get_status("frail") > 0:
 		blk *= 0.75
 	return maxi(0, int(floor(blk)))
 
 func _refresh_all_ui() -> void:
+	if secondary:
+		_newly_drawn_cards.clear()
+		return
 	player_view.update_ui()
 	var p_vuln := player_view.get_status("vulnerable") > 0
-	var cub_hp := RunState.cub_hp
-	for e in enemies:
-		if not e.dead:
-			e.update_intent_display(p_vuln, cub_hp)
-			e.update_ui()
-			if cub_hp > 0 and e.get_status("poison") < e.hp:
-				cub_hp = maxi(0, cub_hp - e.calc_intent_damage(false) * int(e.current_intent.get("hits", 1)))
-
+	var cub_hp := run_state.cub_hp
+	var submerged := player_view.get_status("submerge") > 0
+	var artifact := player_view.get_status("artifact")
+	for e in _living_enemies():
+		e.update_intent_display(p_vuln, cub_hp, submerged)
+		e.update_ui()
+		if cub_hp > 0:
+			cub_hp = maxi(0, cub_hp - e.announced_hit(false, false) * int(e.current_intent.get("hits", 1)))
+		if e.hp > e.get_status("poison") or e.get_reserve_hp() > 0:
+			for debuff in e.current_intent.get("debuffs", {}):
+				if artifact > 0 and debuff in ["vulnerable", "weak", "frail", "bleed", "poison"]:
+					artifact -= 1
+				elif debuff == "vulnerable":
+					p_vuln = true
 	_energy_label.text = "%d/%d" % [energy, max_energy]
 	_draw_btn.text = "Draw: %d" % draw_pile.size()
 	_discard_btn.text = "Discard: %d" % discard_pile.size()
 	_exhaust_label.text = "Exhaust: %d" % exhaust_pile.size()
 	_end_turn_btn.disabled = not is_player_turn or combat_over
 
-	if pending_potion_idx >= 0:
-		var pid: String = RunState.potions[pending_potion_idx]
-		_hint_label.text = "Aim & click an enemy for %s" % GameData.POTIONS[pid]["name"]
-		_cancel_aim_btn.visible = true
-	elif not _dragging_card.is_empty():
-		var cname := GameData.get_card_display_name(_dragging_card)
-		if _dragging_card.get("target") == "enemy":
-			_hint_label.text = "Drag onto an enemy to play %s" % cname
-		else:
-			_hint_label.text = "Drag upward toward center to play %s" % cname
-		_cancel_aim_btn.visible = false
-	elif selected_card_widget != null:
-		_hint_label.text = "Aim & click an enemy for %s" % GameData.get_card_display_name(selected_card_widget.card_data)
-		_cancel_aim_btn.visible = true
-	else:
-		_hint_label.text = ""
-		_cancel_aim_btn.visible = false
+	_cancel_aim_btn.visible = pending_potion_idx >= 0 or selected_card_widget != null or _sticky_card_mode
 
 	# Rebuild hand cards along a true Slay-the-Spire curved fan arc
 	var sel_card_ref: Dictionary = selected_card_widget.card_data if selected_card_widget else {}
@@ -536,8 +657,7 @@ func _refresh_all_ui() -> void:
 	for i in range(hand.size()):
 		var card: Dictionary = hand[i]
 		var cw := CardWidget.new()
-		var cost: int = int(card.get("cost", 0))
-		var can_play: bool = is_player_turn and not combat_over and not bool(card.get("unplayable", false)) and cost <= energy
+		var can_play := _can_play_card(card)
 		if can_play:
 			any_playable = true
 		var is_cond := _is_card_conditional_active(card, living)
@@ -566,7 +686,19 @@ func _refresh_all_ui() -> void:
 	_newly_drawn_cards.clear()
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
+	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
+		return true
+	if card.has("bonus_if"):
+		return living.any(func(enemy): return _bonus_ready(card, enemy))
 	var sp := str(card.get("special", ""))
+	if sp in ["pack_burst", "alpha_pack_burst", "energy_if_pack", "double_pack", "trigger_pack"] and player_view.get_status("pack") > 0:
+		return true
+	if sp in ["double_if_submerged", "energy_if_submerged"] and player_view.get_status("submerge") > 0:
+		return true
+	if sp == "heal_from_exhaust" and not exhaust_pile.is_empty():
+		return true
+	if card.id == "wind_feather" and player_view.get_status("feather_guard") > 0:
+		return true
 	if sp == "":
 		return false
 	if sp in ["soar_burst", "energy_if_soar"] and player_view.get_status("soar") > 0:
@@ -599,7 +731,7 @@ func _layout_hand_arc() -> void:
 		var cw := _hand_widgets[i]
 		var norm := float(i) - float(n - 1) * 0.5
 		var tx := center_x + norm * spacing - 77.0
-		var ty := base_y + norm * norm * 3.2
+		var ty := base_y + minf(9.0, norm * norm * 2.0)
 		var trot := clampf(norm * 0.038, -0.18, 0.18)
 		cw.arc_pos = Vector2(tx, ty)
 		cw.arc_rot = trot
@@ -635,9 +767,9 @@ func _update_arc_hover_spread() -> void:
 		var target_rot := cw.arc_rot
 		var target_scale := Vector2.ONE
 		if i == hov_i:
-			target_pos = Vector2(cw.arc_pos.x, cw.arc_pos.y - 16.0)
+			target_pos = Vector2(cw.arc_pos.x, minf(cw.arc_pos.y - 12.0, _hand_arc.size.y - 240.0))
 			target_rot = 0.0
-			target_scale = Vector2(1.09, 1.09)
+			target_scale = Vector2(1.30, 1.30)
 			cw.z_index = 45
 		else:
 			cw.z_index = cw.arc_z
@@ -691,8 +823,6 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 
 	if _dragging_card.get("target") == "enemy":
 		_set_enemies_targetable(true)
-	# Silent card select (no click SFX on grabbing a card)
-	_hint_label.text = "Drag upward to play %s (or release below to cancel)" % GameData.get_card_display_name(_dragging_card)
 
 func _finish_card_drag(mpos: Vector2) -> void:
 	if _dragging_card.is_empty():
@@ -738,7 +868,6 @@ func _finish_card_drag(mpos: Vector2) -> void:
 			# Move into the play field and click once to drop & play, or return to bottom to cancel.
 			_sticky_card_mode = true
 			_aim_left_bottom = false
-			_hint_label.text = "Click in the field to play %s (or move cursor to bottom / Right-Click to cancel)" % GameData.get_card_display_name(card)
 			_cancel_aim_btn.visible = true
 
 func _clear_drag_visuals() -> void:
@@ -772,9 +901,9 @@ func _on_enemy_clicked(enemy: FighterView) -> void:
 func try_use_potion(potion_idx: int, from_global_pos: Vector2 = Vector2.ZERO) -> void:
 	if not is_player_turn or combat_over:
 		return
-	if potion_idx < 0 or potion_idx >= RunState.potions.size():
+	if potion_idx < 0 or potion_idx >= run_state.potions.size():
 		return
-	var pdata: Dictionary = GameData.POTIONS[RunState.potions[potion_idx]]
+	var pdata: Dictionary = GameData.POTIONS[run_state.potions[potion_idx]]
 	_cancel_targeting()
 	if pdata["target"] == "enemy":
 		pending_potion_idx = potion_idx
@@ -865,21 +994,30 @@ func _process(delta: float) -> void:
 	if _hovered_enemy != null:
 		var active_card: Dictionary = _dragging_card if not _dragging_card.is_empty() else (selected_card_widget.card_data if selected_card_widget != null else {})
 		if not active_card.is_empty():
-			if active_card.has("damage"):
-				var d := _calc_hit_damage(active_card, _hovered_enemy)
-				var hits := int(active_card.get("hits", 1))
-				preview = "%d" % d if hits == 1 else "%dx%d" % [d, hits]
-			else:
-				preview = GameData.get_card_display_name(active_card)
-		elif pending_potion_idx >= 0 and pending_potion_idx < RunState.potions.size():
-			preview = GameData.POTIONS[RunState.potions[pending_potion_idx]]["name"]
+			preview = _attack_preview(active_card, _hovered_enemy)
+		elif pending_potion_idx >= 0 and pending_potion_idx < run_state.potions.size():
+			var pid: String = run_state.potions[pending_potion_idx]
+			preview = "20" if pid == "fire_potion" else GameData.POTIONS[pid]["name"]
 	_targeting_arrow.update_aim(mpos, _hovered_enemy != null, preview)
 
+func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
+	if not card.has("damage"):
+		return GameData.get_card_display_name(card)
+	var damage := _calc_hit_damage(card, enemy)
+	if card.get("special") == "soar_burst":
+		damage += player_view.get_status("soar") * 4
+	var hits := int(card.get("hits", 1))
+	return str(damage) if hits == 1 else "%d × %d" % [damage, hits]
+
 func _execute_potion(potion_idx: int, target: FighterView) -> void:
-	if potion_idx < 0 or potion_idx >= RunState.potions.size():
+	if potion_idx < 0 or potion_idx >= run_state.potions.size():
 		return
-	var pid: String = RunState.potions[potion_idx]
-	RunState.remove_potion_at(potion_idx)
+	if network and not network.hosting:
+		network.request_action("potion", potion_idx, enemies.find(target))
+		return
+	var pid: String = run_state.potions[potion_idx]
+	_entries.append(GameData.POTIONS[pid].name)
+	run_state.remove_potion_at(potion_idx)
 	AudioManager.play("potion")
 	match pid:
 		"fire_potion":
@@ -890,7 +1028,7 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 			player_view.gain_block(12)
 			AudioManager.play("block")
 		"strength_potion":
-			player_view.add_status("strength", 2)
+			_buff_player("strength", 2)
 		"dexterity_potion":
 			player_view.add_status("dexterity", 2)
 		"poison_potion":
@@ -899,16 +1037,16 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 				AudioManager.play("poison")
 		"bleed_potion":
 			if target:
-				target.add_status("bleed", 6)
+				_apply_debuff(target, "bleed", 6)
 		"energy_potion":
 			energy += 2
 			_animate_energy_change(2)
 		"swift_potion":
 			_draw_cards(3)
 		"healing_brew":
-			player_view.heal_hp(15)
-			RunState.hp = player_view.hp
-			RunState.state_changed.emit()
+			_heal_player(15)
+			run_state.hp = player_view.hp
+			run_state.state_changed.emit()
 			AudioManager.play("heal")
 		"fear_potion":
 			if target:
@@ -919,53 +1057,92 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if not combat_over:
 		_refresh_all_ui()
 
+func _is_partner_switch(card: Dictionary) -> bool:
+	var partner: String = card.get("partner", "")
+	return not last_partner.is_empty() and not partner.is_empty() and partner != last_partner
+
+func _can_play_card(card: Dictionary) -> bool:
+	return (
+		is_player_turn and not combat_over and not bool(card.get("unplayable", false))
+		and int(card.get("cost", 0)) <= energy and int(card.get("health_cost", 0)) < player_view.hp
+	)
+
 func _play_card(card: Dictionary, target: FighterView) -> void:
 	var cost: int = int(card.get("cost", 0))
 	var hand_index := hand.find_custom(func(entry): return is_same(entry, card))
-	if cost > energy or hand_index < 0:
+	if hand_index < 0 or not _can_play_card(card):
+		return
+	if network and not network.hosting:
+		network.request_action("card", hand_index, enemies.find(target))
 		return
 	energy -= cost
 	if cost > 0:
 		_animate_energy_change(-cost)
-	RunState.stats_cards_played += 1
+	run_state.stats_cards_played += 1
+	var title := GameData.get_card_display_name(card)
+	var tally: Dictionary = run_state.report.plays
+	tally[title] = tally.get(title, 0) + 1
+	_entries.append(title + (" → " + target.display_name if target else ""))
 	cards_played_this_turn += 1
 	hand.remove_at(hand_index)
 	AudioManager.play("card_play")
+	if card.has("health_cost"):
+		player_view.receive_damage(int(card["health_cost"]), true)
+		if int(card.health_cost) > 0 and run_state.has_relic("living_deck"):
+			player_view.gain_block(3)
+			run_state.trigger_relic("living_deck")
+		run_state.hp = player_view.hp
+		run_state.state_changed.emit()
+	var switched := _is_partner_switch(card)
+	if switched and run_state.has_relic("trail_bond"):
+		var first_switch := int(run_state.relic_counters.get("trail_bond", 0)) == 0
+		run_state.set_relic_counter("trail_bond", 1)
+		player_view.gain_block(7 if first_switch else 2)
+		run_state.trigger_relic("trail_bond")
 
-	if RunState.has_relic("storm_plume"):
-		RunState.set_relic_counter("storm_plume", cards_played_this_turn % 3)
+	if run_state.has_relic("storm_plume"):
+		run_state.set_relic_counter("storm_plume", cards_played_this_turn % 3)
 		if cards_played_this_turn % 3 == 0:
-			RunState.trigger_relic("storm_plume")
+			run_state.trigger_relic("storm_plume")
 			for e in _living_enemies():
 				e.receive_damage(4)
 				CombatVFX.spawn_on(self, e.get_impact_center(), "dagger", Color(0.36, 0.84, 1.0))
 
 	var is_attack: bool = (card.get("type") == "attack")
 	if is_attack:
-		attacks_played_this_turn += 1
+		# Rapid attacks check how many attacks preceded this one, just like the preview.
+		var attack_number := attacks_played_this_turn + 1
+		if attack_number == 1 and run_state.has_relic("echo_shell"):
+			player_view.gain_block(3)
+			run_state.trigger_relic("echo_shell")
 		player_view.play_attack_lunge(1.0)
-		if RunState.has_relic("bone_talisman"):
-			RunState.set_relic_counter("bone_talisman", attacks_played_this_turn % 3)
-			if attacks_played_this_turn % 3 == 0:
+		if run_state.has_relic("bone_talisman"):
+			run_state.set_relic_counter("bone_talisman", attack_number % 3)
+			if attack_number % 3 == 0:
 				player_view.gain_block(6)
-				RunState.trigger_relic("bone_talisman")
-		if RunState.has_relic("lunar_fang"):
-			RunState.set_relic_counter("lunar_fang", attacks_played_this_turn % 2)
-			if attacks_played_this_turn % 2 == 0:
+				run_state.trigger_relic("bone_talisman")
+		if run_state.has_relic("lunar_fang"):
+			run_state.set_relic_counter("lunar_fang", attack_number % 2)
+			if attack_number % 2 == 0:
 				player_view.gain_block(4)
-				RunState.trigger_relic("lunar_fang")
+				run_state.trigger_relic("lunar_fang")
 
 	# Block
 	if card.has("block"):
 		var blk := _calc_card_block(card)
 		player_view.gain_block(blk)
 		AudioManager.play("block")
+	if card.get("id") == "wind_feather":
+		player_view.gain_block(player_view.get_status("feather_guard"))
 
 	# Heal
-	if card.has("heal"):
-		player_view.heal_hp(int(card["heal"]))
-		RunState.hp = player_view.hp
-		RunState.state_changed.emit()
+	var heal_amount := int(card.get("heal", 0))
+	if card.get("special") == "heal_from_exhaust":
+		heal_amount += mini(exhaust_pile.size() * 2, int(card["special_val"]))
+	if heal_amount > 0:
+		_heal_player(heal_amount)
+		run_state.hp = player_view.hp
+		run_state.state_changed.emit()
 		AudioManager.play("heal")
 
 	# Climb (Chimpanzee canopy dodge!)
@@ -982,24 +1159,34 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 			for t in targets:
 				if t.dead:
 					continue
+				if is_attack and t.get_status("vulnerable") > 0:
+					_tiger_guard("vulnerable", 3)
 				var dmg := _calc_hit_damage(card, t)
 				if card.get("special") == "soar_burst":
 					var cur_soar := player_view.get_status("soar")
 					if cur_soar > 0:
 						dmg += cur_soar * 4
+				var hit := mini(t.hp, maxi(0, dmg - t.block))
+				run_state.report.best = maxi(int(run_state.report.best), hit)
+				_entries.append("Hit %s for %d" % [t.display_name, hit])
 				var dealt: int = int(t.receive_damage(dmg))
-				RunState.stats_damage_dealt += dealt
-				var fx_kind := "dagger" if RunState.hero_id in ["chimp", "eagle"] else "claw"
-				var fx_col := Color(0.74, 0.58, 1.0) if RunState.hero_id == "wolf" else (Color(0.22, 0.78, 0.94) if RunState.hero_id == "shark" else (Color(0.36, 0.84, 1.0) if RunState.hero_id == "eagle" else (Color(0.32, 0.96, 0.58) if RunState.hero_id == "chimp" else Color(1.0, 0.52, 0.16))))
+				run_state.stats_damage_dealt += dealt
+				var fx_kind := "dagger" if run_state.hero_id in ["chimp", "eagle"] else "claw"
+				var fx_col := Color(0.74, 0.58, 1.0) if run_state.hero_id == "wolf" else (Color(0.22, 0.78, 0.94) if run_state.hero_id == "shark" else (Color(0.36, 0.84, 1.0) if run_state.hero_id == "eagle" else (Color(0.32, 0.96, 0.58) if run_state.hero_id == "chimp" else Color(1.0, 0.52, 0.16))))
 				CombatVFX.spawn_on(self, t.get_impact_center(), fx_kind, fx_col)
 				if dmg >= 12:
 					_shake_arena(7.0)
 				AudioManager.play("slash" if dmg < 14 else "heavy_hit")
 				# Enemy Thorns retaliation
 				if not t.dead and t.get_status("thorns") > 0:
-					_receive_party_damage(t.get_status("thorns"))
+					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
+
+	if is_attack:
+		attacks_played_this_turn += 1
 
 	# Special effects
+	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
+		player_view.add_status("climb_counter", 4)
 	if card.get("special") == "soar_burst" and player_view.get_status("soar") > 0:
 		player_view.add_status("soar", -player_view.get_status("soar"))
 	if card.get("special") == "energy_if_soar" and player_view.get_status("soar") > 0:
@@ -1029,14 +1216,14 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 			if t.dead:
 				continue
 			for dk in card["debuffs"].keys():
-				t.add_status(dk, int(card["debuffs"][dk]))
+				_apply_debuff(t, dk, int(card["debuffs"][dk]))
 			if card["debuffs"].has("poison"):
 				CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
 			elif card["debuffs"].has("bleed"):
 				CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
-				if RunState.has_relic("serrated_tooth"):
+				if run_state.has_relic("serrated_tooth"):
 					player_view.gain_block(2)
-					RunState.trigger_relic("serrated_tooth")
+					run_state.trigger_relic("serrated_tooth")
 			else:
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
 		AudioManager.play("poison" if card["debuffs"].has("poison") else "debuff")
@@ -1046,7 +1233,7 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		player_view.play_roar_anim()
 		CombatVFX.spawn_on(self, player_view.get_impact_center(), "roar", UITheme.COL_GOLD)
 		for bk in card["buffs"].keys():
-			player_view.add_status(bk, int(card["buffs"][bk]))
+			_buff_player(bk, int(card["buffs"][bk]))
 		AudioManager.play("buff")
 
 	# Self debuffs
@@ -1059,13 +1246,18 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		var ge := int(card["gain_energy"])
 		energy += ge
 		_animate_energy_change(ge)
-	if card.has("draw"):
-		_draw_cards(int(card["draw"]))
+	var draw_count := int(card.get("draw", 0))
+	if switched:
+		draw_count += int(card.get("relay_draw", 0))
+	if draw_count > 0:
+		_draw_cards(draw_count)
 	if card.has("add_cards"):
 		for cid in card["add_cards"]:
 			Compendium.mark_card(cid)
 			if hand.size() < 10:
 				hand.append(GameData.make_card_instance(cid, false))
+	if card.has("partner"):
+		last_partner = card["partner"]
 
 	# Thousand Cuts power
 	if player_view.get_status("thousand_cuts") > 0:
@@ -1099,6 +1291,9 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 func _on_end_turn_pressed() -> void:
 	if not is_player_turn or combat_over:
 		return
+	if network and not network.hosting:
+		network.request_action("end", -1, -1)
+		return
 	is_player_turn = false
 	selected_card_widget = null
 	pending_potion_idx = -1
@@ -1117,7 +1312,7 @@ func _on_end_turn_pressed() -> void:
 			var w := _hand_widgets[i]
 			origin = w.global_position + w.size * 0.5
 		if card.has("end_turn_damage"):
-			_receive_party_damage(int(card["end_turn_damage"]))
+			_receive_party_damage(int(card["end_turn_damage"]), false, card.name)
 		if card.get("ethereal", false):
 			exhaust_pile.append(card)
 			_animate_card_exhaust(card, origin, float(i) * 0.05)
@@ -1132,7 +1327,7 @@ func _on_end_turn_pressed() -> void:
 	if player_view.get_status("metallicize") > 0:
 		player_view.gain_block(player_view.get_status("metallicize"))
 	if player_view.get_status("bleed") > 0:
-		_receive_party_damage(player_view.get_status("bleed"), true)
+		_receive_party_damage(player_view.get_status("bleed"), true, "Bleed")
 		player_view.add_status("bleed", -1)
 	if player_view.get_status("soar") > 0:
 		player_view.add_status("soar", -1)
@@ -1140,8 +1335,11 @@ func _on_end_turn_pressed() -> void:
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()
 	_check_combat_end()
-	if not combat_over:
-		_run_enemy_turns()
+	if not combat_over and (not partner or not partner.is_player_turn):
+		if secondary:
+			partner._run_enemy_turns()
+		else:
+			_run_enemy_turns()
 
 func _trigger_pack_attacks(times: int = 1) -> void:
 	var stacks := player_view.get_status("pack")
@@ -1152,26 +1350,41 @@ func _trigger_pack_attacks(times: int = 1) -> void:
 			var alive := _living_enemies()
 			if alive.is_empty():
 				return
-			var tgt: FighterView = alive[RunState.rng.randi() % alive.size()]
+			var tgt: FighterView = alive[run_state.rng.randi() % alive.size()]
 			var dealt: int = int(tgt.receive_damage(3))
-			RunState.stats_damage_dealt += dealt
+			run_state.stats_damage_dealt += dealt
 			CombatVFX.spawn_on(self, tgt.get_impact_center(), "claw", Color(0.76, 0.60, 1.0))
 	AudioManager.play("slash")
 	_check_combat_end()
 
-func _receive_party_damage(amount: int, pierce_block: bool = false) -> FighterView:
-	if RunState.cub_hp > 0 and is_instance_valid(_cub_view):
+func _receive_party_damage(amount: int, pierce_block: bool = false, source: String = "Attack") -> FighterView:
+	_entries.append("%s → %s  ·  %d" % [source, "Cub" if run_state.cub_hp > 0 else "Hero", amount])
+	if run_state.cub_hp > 0 and is_instance_valid(_cub_view):
 		_cub_view.receive_damage(amount, true)
-		RunState.cub_hp = _cub_view.hp
-		RunState.state_changed.emit()
+		run_state.cub_hp = _cub_view.hp
+		run_state.state_changed.emit()
 		return _cub_view
+	if not pierce_block:
+		run_state.report.blocked += mini(amount, player_view.block)
 	player_view.receive_damage(amount, pierce_block)
-	RunState.hp = player_view.hp
-	RunState.state_changed.emit()
+	if player_view.dead and not run_state.report.cause:
+		run_state.report.cause = source
+	run_state.hp = player_view.hp
+	run_state.state_changed.emit()
 	return player_view
+
+func _counter_climb_dodge(attacker: FighterView) -> bool:
+	var damage := player_view.get_status("climb_counter")
+	if damage <= 0 or _climb_counter_used:
+		return false
+	_climb_counter_used = true
+	attacker.receive_damage(damage)
+	_check_combat_end()
+	return attacker.dead
 
 func _run_enemy_turns() -> void:
 	var generation := _combat_generation
+	var partner_vulnerable := partner != null and partner.player_view.get_status("vulnerable") > 0
 	var vulnerable_at_start := player_view.get_status("vulnerable") > 0
 	_show_turn_banner("ENEMY TURN")
 	await get_tree().create_timer(0.35).timeout
@@ -1198,6 +1411,7 @@ func _run_enemy_turns() -> void:
 		e.block = 0
 		var intent: Dictionary = e.current_intent
 		var mtype: String = str(intent.get("type", "attack"))
+		_entries.append(e.display_name + " · " + str(intent.get("label", mtype)))
 
 		if intent.has("block"):
 			e.gain_block(int(intent["block"]))
@@ -1208,47 +1422,13 @@ func _run_enemy_turns() -> void:
 			for bk in intent["buffs"].keys():
 				e.add_status(bk, int(intent["buffs"][bk]))
 			AudioManager.play("buff")
-		if intent.has("damage"):
-			var hits: int = int(intent.get("hits", 1))
-			for _h in range(hits):
-				if combat_over:
-					break
-				e.play_attack_lunge(-1.0)
-				# Check Chimpanzee Climb dodge chance when hero is targeted!
-				if RunState.cub_hp == 0 and player_view.get_status("climb") > 0 and player_view.climb_dodge_pct > 0 and RunState.rng.randf() * 100.0 < float(player_view.climb_dodge_pct):
-					player_view.spawn_floating_text("DODGED! (Climb)", Color(0.36, 0.98, 0.66))
-					player_view.play_roar_anim()
-					AudioManager.play("card_play")
-					if hits > 1:
-						await get_tree().create_timer(0.18).timeout
-						if generation != _combat_generation:
-							return
-					continue
-				var hero_vulnerable := RunState.cub_hp == 0 and player_view.get_status("vulnerable") > 0
-				var dmg := e.calc_intent_damage(hero_vulnerable)
-				if RunState.cub_hp == 0 and player_view.get_status("submerge") > 0:
-					dmg = maxi(1, int(floor(float(dmg) * 0.5)))
-					player_view.spawn_floating_text("Submerged! -50%", Color(0.26, 0.84, 0.98))
-				var defender := _receive_party_damage(dmg)
-				CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
-				if dmg >= 10:
-					_shake_arena(6.5)
-				AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
-				if defender == player_view and player_view.get_status("thorns") > 0 and not e.dead:
-					e.receive_damage(player_view.get_status("thorns"))
-				_check_combat_end()
-				if hits > 1:
-					await get_tree().create_timer(0.18).timeout
-					if generation != _combat_generation:
-						return
-		if intent.has("debuffs") and not combat_over:
-			for dk in intent["debuffs"].keys():
-				player_view.add_status(dk, int(intent["debuffs"][dk]))
-			AudioManager.play("debuff")
-		if mtype == "attack_status" and intent.has("status_card") and not combat_over:
-			Compendium.mark_card(intent["status_card"])
-			discard_pile.append(GameData.make_card_instance(intent["status_card"], false))
-			player_view.spawn_floating_text("+%s!" % GameData.CARDS[intent["status_card"]]["name"], Color(0.95, 0.45, 0.35))
+		await _resolve_intent(e, intent, mtype, generation)
+		if generation != _combat_generation:
+			return
+		if partner and not e.dead and not combat_over:
+			await partner._resolve_intent(e, intent, mtype, partner._combat_generation)
+			if generation != _combat_generation:
+				return
 
 		# Enemy end-of-turn Metallicize & Bleed
 		if not e.dead and e.get_status("metallicize") > 0:
@@ -1270,16 +1450,79 @@ func _run_enemy_turns() -> void:
 			player_view.decay_debuffs(["vulnerable"])
 		player_view.decay_debuffs(["climb", "submerge"])
 		_start_player_turn()
+		if partner and not combat_over:
+			if partner_vulnerable:
+				partner.player_view.decay_debuffs(["vulnerable"])
+			partner.player_view.decay_debuffs(["climb", "submerge"])
+			partner._start_player_turn()
+
+func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generation: int) -> void:
+	var counter_killed_attacker := false
+	if intent.has("damage"):
+		var hits: int = int(intent.get("hits", 1))
+		for _h in range(hits):
+			if combat_over or (partner and e.dead):
+				break
+			e.play_attack_lunge(-1.0)
+			# Check Chimpanzee Climb dodge chance when hero is targeted!
+			if run_state.cub_hp == 0 and player_view.get_status("climb") > 0 and player_view.climb_dodge_pct > 0 and run_state.rng.randf() * 100.0 < float(player_view.climb_dodge_pct):
+				_entries.append("Dodged " + e.display_name)
+				player_view.spawn_floating_text("DODGED! (Climb)", Color(0.36, 0.98, 0.66))
+				player_view.play_roar_anim()
+				AudioManager.play("card_play")
+				if _counter_climb_dodge(e):
+					counter_killed_attacker = true
+					break
+				if hits > 1:
+					await get_tree().create_timer(0.18).timeout
+					if generation != _combat_generation:
+						return
+				continue
+			var hero_vulnerable := run_state.cub_hp == 0 and player_view.get_status("vulnerable") > 0
+			var dmg := e.calc_intent_damage(hero_vulnerable)
+			if run_state.cub_hp == 0 and player_view.get_status("submerge") > 0:
+				dmg = FighterView.submerged_damage(dmg)
+				player_view.spawn_floating_text("Submerged! -40%", Color(0.26, 0.84, 0.98))
+			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
+			CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
+			if dmg >= 10:
+				_shake_arena(6.5)
+			AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
+			if defender == player_view and player_view.get_status("thorns") > 0 and not e.dead:
+				e.receive_damage(player_view.get_status("thorns"))
+			_check_combat_end()
+			if hits > 1:
+				await get_tree().create_timer(0.18).timeout
+				if generation != _combat_generation:
+					return
+	if counter_killed_attacker:
+		return
+	if intent.has("debuffs") and not combat_over:
+		for dk in intent["debuffs"].keys():
+			player_view.add_status(dk, int(intent["debuffs"][dk]))
+		AudioManager.play("debuff")
+	if mtype == "attack_status" and intent.has("status_card") and not combat_over:
+		Compendium.mark_card(intent["status_card"])
+		discard_pile.append(GameData.make_card_instance(intent["status_card"], false))
+		player_view.spawn_floating_text("+%s!" % GameData.CARDS[intent["status_card"]]["name"], Color(0.95, 0.45, 0.35))
 
 func _check_combat_end() -> void:
+	if secondary:
+		partner._check_combat_end()
+		return
 	if combat_over:
 		return
 	var generation := _combat_generation
-	if player_view.dead or player_view.hp <= 0:
+	if player_view.dead or player_view.hp <= 0 or (partner and partner.player_view.hp <= 0):
+		if partner:
+			partner.combat_over = true
+			if player_view.hp > 0:
+				run_state.report.cause = "Partner fell"
+			if partner.player_view.hp > 0:
+				partner.run_state.report.cause = "Partner fell"
 		combat_over = true
-		RunState.hp = 0
-		RunState.state_changed.emit()
-		AudioManager.play("defeat")
+		run_state.hp = player_view.hp
+		run_state.state_changed.emit()
 		_show_turn_banner("DEFEATED")
 		await get_tree().create_timer(1.1).timeout
 		if generation == _combat_generation:
@@ -1287,23 +1530,29 @@ func _check_combat_end() -> void:
 		return
 	if _living_enemies().is_empty():
 		combat_over = true
-		# Post-combat relics
-		if RunState.has_relic("savage_fang"):
-			player_view.heal_hp(6)
-			RunState.trigger_relic("savage_fang")
-		if RunState.has_relic("crimson_vial"):
-			player_view.heal_hp(3)
-			RunState.trigger_relic("crimson_vial")
-		if RunState.has_relic("hunters_compass"):
-			RunState.add_gold(15)
-			RunState.trigger_relic("hunters_compass")
-		RunState.hp = player_view.hp
-		RunState.state_changed.emit()
-		AudioManager.play("victory")
+		if partner:
+			partner.combat_over = true
+			partner._finish_victory()
+		_finish_victory()
+		AudioManager.set_act_music(run_state.act_index)
 		_show_turn_banner("VICTORY!")
 		await get_tree().create_timer(0.9).timeout
 		if generation == _combat_generation:
-			combat_won.emit(encounter_kind, RunState.recruit_cub(_cub_reward_hp))
+			combat_won.emit(encounter_kind, run_state.recruit_cub(_cub_reward_hp))
+
+func _finish_victory() -> void:
+	# Post-combat relics
+	if run_state.has_relic("savage_fang"):
+		player_view.heal_hp(6)
+		run_state.trigger_relic("savage_fang")
+	if run_state.has_relic("crimson_vial"):
+		player_view.heal_hp(3)
+		run_state.trigger_relic("crimson_vial")
+	if run_state.has_relic("hunters_compass"):
+		run_state.add_gold(15)
+		run_state.trigger_relic("hunters_compass")
+	run_state.hp = player_view.hp
+	run_state.state_changed.emit()
 
 func _enemy_at(pointer: Vector2) -> FighterView:
 	for enemy in enemies:
@@ -1462,12 +1711,22 @@ func _animate_energy_change(delta_energy: int) -> void:
 	ptw.tween_property(pop, "modulate:a", 0.0, 0.65).set_delay(0.18)
 	ptw.chain().tween_callback(pop.queue_free)
 
-func _show_turn_banner(txt: String) -> void:
+func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
+	if _banner_tween:
+		_banner_tween.kill()
 	_banner_label.text = txt
+	_banner_label.reset_size()
+	_banner_label.position = (size - _banner_label.size) * 0.5
+	_banner_label.pivot_offset = _banner_label.size * 0.5
+	_banner_label.scale = Vector2.ONE
 	_banner_label.visible = true
 	_banner_label.modulate = Color(1, 1, 1, 1)
 	var tw := create_tween()
-	tw.tween_interval(0.55)
+	_banner_tween = tw
+	if duration > 1.0:
+		_banner_label.scale = Vector2(0.75, 0.75)
+		tw.tween_property(_banner_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(duration)
 	tw.tween_property(_banner_label, "modulate:a", 0.0, 0.30)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
@@ -1583,5 +1842,46 @@ func _select_card_by_hotkey(widget: CardWidget) -> void:
 		widget.modulate = Color(1, 1, 1, 0.18)
 		_drag_ghost = _spawn_anim_card(card, widget.global_position + Vector2(77, 111))
 		_drag_ghost.set_selected(true)
-		_hint_label.text = "Click in the field to play %s (or Esc / Right-Click to cancel)" % GameData.get_card_display_name(card)
 		_cancel_aim_btn.visible = true
+
+func _position_motes() -> void:
+	_motes.position = size * Vector2(0.5, 0.75 if run_state.act_index >= 3 else 0.28)
+	_motes.emission_rect_extents = size * Vector2(0.6, 0.35)
+
+func _set_atmosphere() -> void:
+	_position_motes()
+	var act := run_state.act_index
+	_motes.direction = [Vector2(0.8, 0.6), Vector2(1.0, 0.1), Vector2(-0.6, -0.25), Vector2(0.35, -0.85), Vector2(0.15, -1.0)][act]
+	_motes.color = [Color("c1bd6280"), Color("eea88470"), Color("68ffb8bb"), Color("ffc365b0"), Color("ff7534ba")][act]
+	var mote := GradientTexture2D.new()
+	mote.width = 12 if act == 0 else 5
+	mote.height = 5
+	mote.fill = GradientTexture2D.FILL_RADIAL
+	mote.fill_from = Vector2(0.5, 0.5)
+	mote.fill_to = Vector2(1, 0.5)
+	mote.gradient = Gradient.new()
+	mote.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	_motes.texture = mote
+	_motes.restart()
+
+func _bloodmoon(enemy: FighterView) -> void:
+	if _lighting:
+		_lighting.kill()
+	_lighting = create_tween()
+	_lighting.tween_property(_bg_rect, "modulate", Color(1.6, 0.25, 0.25), 0.2)
+	_lighting.tween_property(_bg_rect, "modulate", Color(1.12, 0.49, 0.55), 0.9)
+	CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", UITheme.COL_CRIMSON)
+	_entries.append("Bloodmoon Ascendant")
+	_show_turn_banner("BLOODMOON ASCENDANT", 1.25)
+	AudioManager.play("heavy_hit")
+	AudioManager.bloodmoon()
+
+func _finisher(enemy: FighterView) -> void:
+	_entries.append(enemy.display_name + " defeated")
+	CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", UITheme.COL_GOLD)
+	AudioManager.play("heavy_hit")
+	if GameData.ENEMIES[enemy.fighter_id].get("is_boss", false):
+		run_state.report.bosses.append(enemy.display_name)
+		if partner:
+			partner.run_state.report.bosses.append(enemy.display_name)
+		_shake_arena(9.0)

@@ -5,6 +5,34 @@ signal relic_added(relic_id: String)
 signal relic_triggered(relic_id: String)
 signal potion_changed
 
+# Persistent IDs follow the order shown on the character screen.
+const LEVELS := ["Explorer", "Hunter", "Slayer", "Legend"]
+const ENERGY_RELICS := ["bloodmoon_idol", "obsidian_crown", "cursed_fang", "shackled_mane"]
+var difficulty := 0
+
+# Percent increases by act. Apply to private copies so enemies never accumulate bonuses.
+const BOSS_HP := [[0,0,0,0,0], [0,0,15,22,25], [5,10,30,42,48], [10,20,50,70,80]]
+const BOSS_ATTACK := [[0,0,0,0,0], [0,0,15,20,22], [5,10,30,36,40], [10,20,45,57,60]]
+const FIELD_BONUS := [[0,0,0,0,0], [0,0,0,0,0], [0,5,10,15,20], [5,10,20,25,30]]
+
+func encounter_data(id: String) -> Dictionary:
+	var original: Dictionary = GameData.ENEMIES[id]
+	var boss := bool(original.get("is_boss", false))
+	var field: int = FIELD_BONUS[difficulty][act_index]
+	var health: int = BOSS_HP[difficulty][act_index] if boss else field
+	var attack: int = BOSS_ATTACK[difficulty][act_index] if boss else field
+	if health == 0 and attack == 0:
+		return original
+	var enemy := original.duplicate(true)
+	for key in ["hp_min", "hp_max"]:
+		enemy[key] = roundi(enemy[key] * (1.0 + health / 100.0))
+	if enemy.has("second_phase"):
+		enemy.second_phase.hp = roundi(enemy.second_phase.hp * (1.0 + health / 100.0))
+	for move in enemy.moves + enemy.get("second_phase", {}).get("moves", []):
+		if move.has("damage"):
+			move.damage = roundi(move.damage * (1.0 + attack / 100.0))
+	return enemy
+
 var active: bool = false
 var hero_id: String = "tiger"
 var hp: int = 80
@@ -19,7 +47,7 @@ var deck: Array = []       # Array of card Dictionaries
 var relics: Array = []     # Array of relic_id Strings
 var potions: Array = []    # Array of potion_id Strings (length <= max_potions)
 
-var act_index: int = 0     # 0, 1, 2
+var act_index: int = 0     # zero-based act
 var floor_num: int = 0
 var card_remove_cost: int = 75
 var relic_counters: Dictionary = {} # relic_id -> int
@@ -29,17 +57,30 @@ var stats_enemies_slain: int = 0
 var stats_bosses_slain: int = 0
 var stats_damage_dealt: int = 0
 var stats_cards_played: int = 0
+var report := {}
+var started_ms := 0
+
 var stats_turns_taken: int = 0
 
 # Branching map for current act:
 # map_rows: Array[Array[Dictionary]] -> each node: {id, row, col, type, next: Array[String], visited: bool, x_norm: float}
 var map_rows: Array = []
+var map_marks: Array[PackedVector2Array] = []
 var current_node_id: String = ""
 var visited_node_ids: Array = []
 var rng := RandomNumberGenerator.new()
 
-func start_new_run(selected_hero: String) -> void:
+func reset_report() -> void:
+	report = {"seed": str(rng.seed), "elapsed": 0, "blocked": 0, "best": 0, "plays": {}, "bosses": [], "cause": ""}
+	started_ms = Time.get_ticks_msec()
+
+func elapsed_ms() -> int:
+	return int(report.elapsed) + Time.get_ticks_msec() - started_ms
+
+func start_new_run(selected_hero: String, level: int = 0) -> void:
+	difficulty = clampi(level, 0, LEVELS.size() - 1)
 	rng.randomize()
+	reset_report()
 	active = true
 	hero_id = selected_hero
 	var h: Dictionary = GameData.HEROES[hero_id]
@@ -69,7 +110,10 @@ func start_new_run(selected_hero: String) -> void:
 		Compendium.mark_card(cid)
 	add_relic(h["starter_relic"])
 	# Give 1 starter potion so player can immediately enjoy potions!
-	var starter_pot := "fire_potion" if hero_id == "tiger" else ("poison_potion" if hero_id == "chimp" else ("bleed_potion" if hero_id == "shark" else ("strength_potion" if hero_id == "wolf" else "swift_potion")))
+	var starter_pot: String = {
+		"tiger": "fire_potion", "chimp": "poison_potion", "shark": "bleed_potion",
+		"wolf": "strength_potion", "anteater": "healing_brew", "duo": "block_potion",
+	}.get(hero_id, "swift_potion")
 	add_potion(starter_pot)
 	generate_act_map()
 	state_changed.emit()
@@ -96,7 +140,7 @@ func add_relic(relic_id: String) -> void:
 	elif relic_id == "sacred_bark_idol":
 		max_hp += 18
 		hp = mini(max_hp, hp + 18)
-	elif relic_id in ["bloodmoon_idol", "obsidian_crown", "cursed_fang", "shackled_mane"]:
+	elif relic_id in ENERGY_RELICS and not energy_capped():
 		base_energy += 1
 	relic_added.emit(relic_id)
 	state_changed.emit()
@@ -159,12 +203,37 @@ func spend_gold(amount: int) -> bool:
 func add_card_to_deck(card: Dictionary) -> void:
 	Compendium.mark_card(str(card.get("id", "")))
 	deck.append(card.duplicate(true))
+	_adjust_deck_hp(_card_deck_hp(card))
 	state_changed.emit()
 
 func remove_card_from_deck(index: int) -> void:
 	if index >= 0 and index < deck.size():
+		var loss := _card_deck_hp(deck[index])
 		deck.remove_at(index)
+		_adjust_deck_hp(-loss)
 		state_changed.emit()
+
+func replace_card_in_deck(index: int, card: Dictionary) -> void:
+	if index < 0 or index >= deck.size():
+		return
+	var change := _card_deck_hp(card) - _card_deck_hp(deck[index])
+	deck[index] = card.duplicate(true)
+	Compendium.mark_card(str(card.get("id", "")))
+	_adjust_deck_hp(change)
+	state_changed.emit()
+
+func _card_deck_hp(card: Dictionary) -> int:
+	if card.get("unplayable", false):
+		return 0
+	return int(GameData.HEROES[hero_id].get("deck_card_hp", 0))
+
+func _adjust_deck_hp(change: int) -> void:
+	if change == 0:
+		return
+	var previous_max := max_hp
+	max_hp = maxi(1, max_hp + change)
+	if hp > 0:
+		hp = clampi(hp + max_hp - previous_max, 1, max_hp)
 
 func upgrade_card_in_deck(index: int) -> bool:
 	if index < 0 or index >= deck.size():
@@ -188,10 +257,15 @@ func get_random_unowned_relic(rarity_pool: Array = ["common", "uncommon", "rare"
 		return "hunters_compass"
 	return candidates[rng.randi() % candidates.size()]
 
+func energy_capped() -> bool:
+	return difficulty > 0 and base_energy >= 4
+
 func get_random_boss_relics(count: int = 3) -> Array:
 	var candidates: Array = []
 	for rid in GameData.RELICS.keys():
 		if relics.has(rid):
+			continue
+		if energy_capped() and rid in ENERGY_RELICS:
 			continue
 		if GameData.RELICS[rid]["rarity"] == "boss":
 			candidates.append(rid)
@@ -199,12 +273,15 @@ func get_random_boss_relics(count: int = 3) -> Array:
 	var result: Array = []
 	for i in range(mini(count, candidates.size())):
 		result.append(candidates[i])
-	while result.size() < count:
-		var fallback := get_random_unowned_relic(["rare", "uncommon"])
-		if not result.has(fallback):
-			result.append(fallback)
-		else:
+	for rarity in ["rare", "uncommon", "common"]:
+		if result.size() >= count:
 			break
+		var pool := []
+		for rid in GameData.RELICS:
+			if GameData.RELICS[rid].rarity == rarity and not relics.has(rid):
+				pool.append(rid)
+		pool.shuffle()
+		result.append_array(pool.slice(0, count - result.size()))
 	return result
 
 func get_random_potion() -> String:
@@ -260,6 +337,7 @@ func advance_to_next_act() -> bool:
 
 # ==================== PROCEDURAL BRANCHING MAP ====================
 func generate_act_map() -> void:
+	map_marks.clear()
 	map_rows.clear()
 	var num_rows := 13 # 0..11 regular rows, 12 = Boss
 	for r in range(num_rows):
@@ -307,6 +385,27 @@ func generate_act_map() -> void:
 				var src_i: int = clampi(int(round(float(j) * float(cur_row.size() - 1) / float(maxi(1, nxt_row.size() - 1)))), 0, cur_row.size() - 1)
 				cur_row[src_i]["next"].append(nxt_row[j]["id"])
 
+	_enforce_route_limits()
+
+func _enforce_route_limits() -> void:
+	# A merged path must be legal for every incoming route. Track the longest
+	# campfire streak ending at each parent, including the guaranteed final rest.
+	var rests := {}
+	for r in range(1, map_rows.size()):
+		for node in map_rows[r]:
+			var previous := 0
+			var repeated := false
+			for parent in map_rows[r - 1]:
+				if node.id not in parent.next:
+					continue
+				previous = maxi(previous, rests.get(parent.id, 0))
+				if node.type == parent.type and node.type in ["elite", "shop"]:
+					repeated = true
+			var limit := 1 if r == map_rows.size() - 3 else 2
+			if not node.visited and (repeated or (node.type == "rest" and previous >= limit)):
+				node.type = "event"
+			rests[node.id] = previous + 1 if node.type == "rest" else 0
+
 func _pick_node_type(row: int, num_rows: int) -> String:
 	if row == 0:
 		return "combat"
@@ -317,7 +416,7 @@ func _pick_node_type(row: int, num_rows: int) -> String:
 	if row == 6:
 		return "treasure"
 	var roll := rng.randf()
-	if row >= 3 and roll < 0.16:
+	if row >= 3 and roll < 0.09:
 		return "elite"
 	elif roll < 0.34:
 		return "event"
@@ -355,9 +454,11 @@ func visit_node(nid: String) -> Dictionary:
 	state_changed.emit()
 	return node
 
+var coop_slot := ""
+
 func _run_save_path(profile_idx: int = -1) -> String:
 	var idx := Compendium.active_profile_idx if profile_idx < 0 else profile_idx
-	return "user://run_profile_%d.json" % clampi(idx, 0, Compendium.PROFILE_COUNT - 1)
+	return "user://" + coop_slot + "run_profile_%d.json" % clampi(idx, 0, Compendium.PROFILE_COUNT - 1)
 
 func has_saved_run(profile_idx: int = -1) -> bool:
 	return FileAccess.file_exists(_run_save_path(profile_idx))
@@ -374,7 +475,9 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	return {
+		"checkpoint": parsed.resume.get("checkpoint", "") if parsed.get("resume") is Dictionary else "",
 		"hero_id": str(parsed.get("hero_id", "tiger")),
+		"difficulty": clampi(int(parsed.get("difficulty", 0)), 0, LEVELS.size() - 1),
 		"act_index": int(parsed.get("act_index", 0)),
 		"floor_num": int(parsed.get("floor_num", 1)),
 		"hp": int(parsed.get("hp", 80)),
@@ -384,11 +487,19 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 	if not active:
 		return
+	var marks := []
+	for stroke in map_marks:
+		var coords := []
+		for point in stroke:
+			coords.append(point.x)
+			coords.append(point.y)
+		marks.append(coords)
 	var saved_deck: Array = []
 	for c in deck:
 		saved_deck.append({"id": str(c.get("id", "")), "upgraded": bool(c.get("upgraded", false))})
 	var payload := {
 		"hero_id": hero_id,
+		"difficulty": difficulty,
 		"hp": hp,
 		"max_hp": max_hp,
 		"gold": gold,
@@ -405,10 +516,12 @@ func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 		"stats_damage_dealt": stats_damage_dealt,
 		"stats_cards_played": stats_cards_played,
 		"stats_turns_taken": stats_turns_taken,
+		"report": report.merged({"elapsed": elapsed_ms()}, true),
 		"deck": saved_deck,
 		"relics": relics,
 		"potions": potions,
 		"map_rows": map_rows,
+		"map_marks": marks,
 		"current_node_id": current_node_id,
 		"visited_node_ids": visited_node_ids,
 		"resume": resume_info,
@@ -433,12 +546,18 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	if not GameData.HEROES.has(hid):
 		return {}
 	rng.randomize()
+	reset_report()
+	report.seed = "Unknown"
+	report.merge(parsed.get("report", {}), true)
 	active = true
 	hero_id = hid
+	difficulty = clampi(int(parsed.get("difficulty", 0)), 0, LEVELS.size() - 1)
 	hp = int(parsed.get("hp", 80))
 	max_hp = int(parsed.get("max_hp", 80))
 	gold = int(parsed.get("gold", 99))
 	base_energy = int(parsed.get("base_energy", 3))
+	if energy_capped():
+		base_energy = 4
 	max_potions = int(parsed.get("max_potions", 3))
 	cub_hp = int(parsed.get("cub_hp", 0))
 	cub_max_hp = int(parsed.get("cub_max_hp", 0))
@@ -473,6 +592,13 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 		if GameData.POTIONS.has(str(pid)):
 			potions.append(str(pid))
 
+	map_marks.clear()
+	for coords in parsed.get("map_marks", []):
+		if coords is Array and coords.size() % 2 == 0:
+			var stroke := PackedVector2Array()
+			for i in range(0, coords.size(), 2):
+				stroke.append(Vector2(coords[i], coords[i+1]))
+			map_marks.append(stroke)
 	map_rows = []
 	for row in parsed.get("map_rows", []):
 		var clean_row: Array = []
@@ -494,6 +620,8 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 		map_rows.append(clean_row)
 	if map_rows.is_empty():
 		generate_act_map()
+	else:
+		_enforce_route_limits()
 
 	current_node_id = str(parsed.get("current_node_id", ""))
 	visited_node_ids.clear()
@@ -509,3 +637,9 @@ func delete_saved_run(profile_idx: int = -1) -> void:
 	var path := _run_save_path(profile_idx)
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func deck_hp_preview(card: Dictionary, direction: int) -> String:
+	if hero_id != "anteater" or direction == 0:
+		return ""
+	var new_max := maxi(1, max_hp + direction * _card_deck_hp(card))
+	return "Living Deck   %d/%d → %d/%d HP" % [hp, max_hp, clampi(hp + new_max - max_hp, 1, new_max), new_max]

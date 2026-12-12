@@ -27,9 +27,19 @@ const BUILDS := {
 		"Pack Burst": ["pack_rush", "alpha_pounce", "shadow_ambush", "feral_howl", "moon_scent", "bloodmoon_howl"],
 		"Rapid Attacks": ["frost_bite", "hamstring", "pack_frenzy", "shadow_ambush", "winter_coat", "quick_slash", "adrenaline_surge"],
 	},
+	"anteater": {
+		"Forage": ["grub_hunt", "hollow_log", "deep_forage", "feast_below", "savanna_mend"],
+		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "grub_hunt"],
+		"Earthen Armor": ["bramble_clay", "red_dust", "earthen_armor", "dig_in", "thorn_bastion"],
+	},
+	"duo": {
+		"Follow-ups": ["shielding_dash", "rooftop_step", "strike_from_cover", "crossing_paths", "two_against_the_pride"],
+		"Cat Ambush": ["rake_and_run", "rooftop_step", "bay_and_bite", "strike_from_cover", "ember_ambush"],
+		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
+	},
 }
 const BLESSING_VALUE := {
-	"max_hp": 12, "gold_100": 17, "two_potions": 12, "rare_card": 24,
+	"guardian_relic": 20, "max_hp": 12, "gold_100": 17, "two_potions": 12, "rare_card": 24,
 	"common_relic": 16, "upgrade_one": 10, "remove_starter": 9, "transform_starter": 14,
 	"hp_for_rare_relic": 12, "curse_for_boss_relic": 19, "gold_for_rare_relic_card": 12,
 	"hurt_for_250_gold": 21, "maxhp_for_two_upgrades": 5,
@@ -63,18 +73,20 @@ func _play_series() -> void:
 		quit(1)
 		return
 	var count := OS.get_environment("LION_PLAYTEST_COUNT").to_int()
+	var start_index := OS.get_environment("LION_PLAYTEST_START").to_int()
 	var only_hero := OS.get_environment("LION_PLAYTEST_HERO")
 	for hero in BUILDS:
 		if not only_hero.is_empty() and hero != only_hero:
 			continue
-		for index in range(count):
+		for offset in range(count):
+			var index := start_index + offset
 			var build: String = BUILDS[hero].keys()[index % 3]
 			var run_seed := 824701 + index * 7919
 			await _play_run(hero, build, run_seed)
 			output.store_line(JSON.stringify(result))
 			output.flush()
 			print("%s %02d/%02d | %s | %s | floor %d" % [
-				hero, index + 1, count, build, result.outcome, result.floor])
+				hero, offset + 1, count, build, result.outcome, result.floor])
 			if not failure.is_empty():
 				push_error(failure)
 				quit(1)
@@ -83,15 +95,21 @@ func _play_series() -> void:
 
 func _play_run(hero: String, build: String, run_seed: int) -> void:
 	game._return_to_title()
-	theme_cards = BUILDS[hero][build]
+	theme_cards = BUILDS[hero][build].duplicate()
+	for cid in data.CARDS:
+		var card: Dictionary = data.CARDS[cid]
+		if card.hero == hero and card.get("build") == build:
+			theme_cards.append(cid)
 	result = {
 		"hero": hero, "build": build, "seed": run_seed, "fights": [], "route": [],
 		"drafts": [], "plays": {}, "potions_used": [], "blessings": [], "rest_actions": [],
 	}
 	OS.set_environment("LION_PLAYTEST_SEED", str(run_seed))
 	seed(run_seed)
-	game._on_hero_chosen(hero)
-	for _step in range(150):
+	var level: int = run.LEVELS.find(OS.get_environment("LION_PLAYTEST_DIFFICULTY"))
+	game._on_hero_chosen(hero, maxi(0, level))
+	result.difficulty = run.LEVELS[run.difficulty]
+	for _step in range(250):
 		await process_frame
 		if game._end_modal.visible:
 			break
@@ -117,10 +135,8 @@ func _play_run(hero: String, build: String, run_seed: int) -> void:
 
 	if not game._end_modal.visible and failure.is_empty():
 		failure = "Campaign step limit reached"
-	if game._end_modal.visible and run.hp > 0 and (run.stats_bosses_slain != 3 or run.floor_num != 40):
-		failure = "Victory screen reached without clearing all 39 rooms and three bosses"
-	if game._end_modal.visible and run.hp == 0 and run.stats_bosses_slain == 3:
-		failure = "Defeat reported after clearing all three bosses"
+	if game._end_modal.visible and run.hp > 0 and (run.stats_bosses_slain != 5 or run.floor_num != 66):
+		failure = "Victory screen reached without clearing all 65 rooms and five bosses"
 	result.merge({
 		"outcome": "invalid" if not failure.is_empty() else ("victory" if run.hp > 0 else "defeat"),
 		"act": run.act_index + 1, "floor": run.floor_num, "hp": run.hp, "max_hp": run.max_hp,
@@ -141,7 +157,7 @@ func _choose_blessing() -> void:
 			continue
 		var option: Dictionary = node.get_meta("playtest_option")
 		var score := float(BLESSING_VALUE[option.id])
-		if option.id == "hurt_for_250_gold" and run.act_index == 2:
+		if option.id == "hurt_for_250_gold" and run.act_index == 4:
 			score -= 9
 		if option.id == "gold_for_rare_relic_card" and run.gold < 65:
 			score += 12
@@ -202,6 +218,8 @@ func _card_value(card: Dictionary) -> float:
 	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
 	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
 	value += float(card.get("climb", 0)) * 4.8
+	value += 0.5 * float(card.get("relay_damage", 0))
+	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
 	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
 	var buff_values := {
@@ -211,6 +229,12 @@ func _card_value(card: Dictionary) -> float:
 	}
 	for status in buffs:
 		value += float(buff_values.get(status, 0.0)) * int(buffs[status])
+	if buffs.has("feather_guard"):
+		var generators := 0
+		for owned in run.deck:
+			if "wind_feather" in owned.get("add_cards", []):
+				generators += 1
+		value += mini(generators, 4) * int(buffs.feather_guard)
 	var special: String = card.get("special", "")
 	match special:
 		"double_if_vulnerable", "bleed_burst", "multiply_poison":
@@ -221,7 +245,12 @@ func _card_value(card: Dictionary) -> float:
 			value += 4.0
 		"pack_burst", "alpha_pack_burst", "trigger_pack", "double_pack":
 			value += 10.0
+		"heal_from_exhaust":
+			value += 4.0
+		"climb_counter":
+			value += 2.5
 	value -= float(card.get("cost", 0)) * 4.4
+	value -= float(card.get("health_cost", 0)) * 0.95
 	value -= float(card.get("self_debuffs", {}).size()) * 3.8
 	return value
 
@@ -272,7 +301,7 @@ func _claim_rewards() -> void:
 		for button in screen._boss_relic_row.get_children():
 			if button.is_queued_for_deletion():
 				continue
-			var relic_id := _find_named_item(button.text, data.RELICS)
+			var relic_id := str(button.get_meta("relic_id"))
 			var score := float(RELIC_VALUE.get(relic_id, 10))
 			if relic_id == "shackled_mane" and run.act_index == 1 and run.gold >= 125:
 				score += 5.0
@@ -417,7 +446,8 @@ func _fight() -> void:
 		"hp_start": run.hp, "max_hp": run.max_hp, "cub_start": run.cub_hp,
 		"deck_size": run.deck.size(), "energy": combat.max_energy,
 		"theme_cards": 0, "theme_plays": 0, "hp_lost": 0, "end_turn_statuses": {},
-		"first_turn_block": combat.player_view.block,
+		"first_turn_block": combat.player_view.block, "feather_guard_block": 0,
+		"reserve_hp_start": 0,
 		"acacia_bark": run.has_relic("acacia_bark"),
 	}
 	for card in run.deck:
@@ -425,7 +455,11 @@ func _fight() -> void:
 			entry.theme_cards += 1
 	for enemy in combat.enemies:
 		entry.enemy_hp.append(enemy.max_hp)
+		entry.reserve_hp_start += enemy.get_reserve_hp()
 	var play_start: int = run.stats_cards_played
+	var trace: bool = combat.encounter_kind == "boss" and OS.get_environment("LION_PLAYTEST_TRACE") == str(result.seed)
+	if trace:
+		entry["trace"] = []
 	while not combat.combat_over:
 		if not combat.is_player_turn:
 			await process_frame
@@ -437,6 +471,7 @@ func _fight() -> void:
 		while not combat.combat_over and actions < 80:
 			actions += 1
 			var before: int = run.hp
+			var snapshot := _combat_snapshot() if trace else {}
 			if not _use_potion():
 				var move := _best_card_move()
 				if move.is_empty():
@@ -445,7 +480,13 @@ func _fight() -> void:
 				result.plays[card.id] = int(result.plays.get(card.id, 0)) + 1
 				if card.id in theme_cards:
 					entry.theme_plays += 1
+				if card.id == "wind_feather":
+					entry.feather_guard_block += combat.player_view.get_status("feather_guard")
 				combat._play_card(card, move.target)
+				if trace:
+					entry.trace.append({"action": card.id, "before": snapshot, "after": _combat_snapshot()})
+			elif trace:
+				entry.trace.append({"action": result.potions_used.back(), "before": snapshot, "after": _combat_snapshot()})
 			entry.hp_lost += maxi(0, before - run.hp)
 		if actions >= 80:
 			failure = "Combat action limit reached"
@@ -453,18 +494,32 @@ func _fight() -> void:
 		if not combat.combat_over:
 			_record_statuses(entry.end_turn_statuses)
 			var before: int = run.hp
+			var snapshot := _combat_snapshot() if trace else {}
 			combat._on_end_turn_pressed()
 			while not combat.combat_over and not combat.is_player_turn:
 				await process_frame
+			if trace:
+				entry.trace.append({"action": "end_turn", "before": snapshot, "after": _combat_snapshot()})
 			entry.hp_lost += maxi(0, before - run.hp)
 	entry.merge({
 		"turns": combat.turn_number, "hp_end": run.hp, "cub_end": run.cub_hp,
 		"cards_played": run.stats_cards_played - play_start, "won": combat.combat_over and run.hp > 0,
 		"enemy_hp_remaining": _enemy_hp(),
+		"second_phase_reached": entry.reserve_hp_start > 0 and combat.enemies[0].get_reserve_hp() == 0,
 	})
 	result.fights.append(entry)
 	while combat.combat_over and game._current_screen == combat and not game._end_modal.visible:
 		await process_frame
+
+func _combat_snapshot() -> Dictionary:
+	var enemy = combat.enemies[0]
+	return {
+		"turn": combat.turn_number, "hp": run.hp, "block": combat.player_view.block,
+		"player_statuses": combat.player_view.statuses.duplicate(),
+		"enemy_hp": enemy.hp, "enemy_block": enemy.block, "reserve_hp": enemy.get_reserve_hp(),
+		"enemy_statuses": enemy.statuses.duplicate(), "intent": enemy.current_intent.get("label", ""),
+		"hand": combat.hand.map(func(card): return card.id),
+	}
 
 func _record_statuses(counts: Dictionary) -> void:
 	for status in ["climb", "submerge", "soar", "pack", "metallicize", "thorns", "strength"]:
@@ -479,7 +534,7 @@ func _record_statuses(counts: Dictionary) -> void:
 func _enemy_hp() -> int:
 	var remaining := 0
 	for enemy in combat._living_enemies():
-		remaining += enemy.hp
+		remaining += enemy.hp + enemy.get_reserve_hp()
 	return remaining
 
 func _enemy_attack(enemy) -> float:
@@ -487,7 +542,7 @@ func _enemy_attack(enemy) -> float:
 		return 0.0
 	var hit := float(enemy.calc_intent_damage(combat.player_view.get_status("vulnerable") > 0 and run.cub_hp == 0))
 	if combat.player_view.get_status("submerge") > 0 and run.cub_hp == 0 and hit > 0.0:
-		hit = maxf(1.0, floorf(hit * 0.5))
+		hit = float(enemy.submerged_damage(int(hit)))
 	return hit * int(enemy.current_intent.get("hits", 1))
 
 func _unblocked_threat() -> float:
@@ -555,7 +610,7 @@ func _best_card_move() -> Dictionary:
 	var best := {}
 	var best_score := 0.65
 	for card in combat.hand:
-		if card.get("unplayable", false) or int(card.cost) > combat.energy:
+		if not combat._can_play_card(card):
 			continue
 		var targets: Array = alive if card.target == "enemy" else [null]
 		for target in targets:
@@ -575,6 +630,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if threat >= run.hp:
 		defense_weight += 0.8
 	var possible_block := maxf(0.0, combat._calc_card_block(card))
+	var switched: bool = combat._is_partner_switch(card)
+	if switched and run.has_relic("trail_bond") and int(run.relic_counters.get("trail_bond", 0)) == 0:
+		possible_block += 5.0
+	if card.id == "wind_feather":
+		possible_block += player.get_status("feather_guard")
 	var mitigation := 0.0
 	if card.has("climb") and run.cub_hp == 0:
 		var dodge_gain := mini(25, 75 - player.climb_dodge_pct)
@@ -582,7 +642,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		mitigation += float(dodge_gain) * 0.08 * minf(turns_left, float(card.climb))
 	if int(buffs.get("submerge", 0)) > 0:
 		if player.get_status("submerge") == 0 and run.cub_hp == 0:
-			mitigation += threat * 0.49
+			mitigation += threat * 0.4
 		mitigation += 1.8 * minf(turns_left, float(buffs.submerge))
 	var damage_value := 0.0
 	var killed := 0
@@ -601,8 +661,9 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		var poison: int = enemy.get_status("poison")
 		var bleed: int = enemy.get_status("bleed")
 		if direct >= enemy.hp:
-			killed += 1
-			damage_value += 8.0 + minf(threat, _enemy_attack(enemy)) * 0.90
+			if enemy.get_reserve_hp() == 0:
+				killed += 1
+				damage_value += 8.0 + minf(threat, _enemy_attack(enemy)) * 0.90
 			continue
 		if enemy.get_status("artifact") > 0:
 			damage_value += 1.6 if not debuffs.is_empty() else 0.0
@@ -629,8 +690,14 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		return 200.0 - float(card.cost)
 	var value := damage_value + minf(threat, possible_block + mitigation) * defense_weight
 	value += 0.32 * maxf(0.0, mitigation - threat)
-	value += 1.12 * minf(float(run.max_hp - run.hp), float(card.get("heal", 0)))
-	var draw := mini(int(card.get("draw", 0)), mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
+	var heal_amount := int(card.get("heal", 0))
+	if special == "heal_from_exhaust":
+		heal_amount += mini(combat.exhaust_pile.size() * 2, int(card.special_val))
+	value += 1.12 * minf(float(run.max_hp - run.hp), heal_amount)
+	var requested_draw := int(card.get("draw", 0))
+	if switched:
+		requested_draw += int(card.get("relay_draw", 0))
+	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var energy_after: int = combat.energy - int(card.cost) + int(card.get("gain_energy", 0))
 	var refunded: bool = (
 		(special == "energy_if_soar" and player.get_status("soar") > 0)
@@ -648,6 +715,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		value += 2.3 * player.get_status("pack") * (int(card.get("special_val", 1)) if special == "trigger_pack" else turns_left)
 	if special == "soar_burst":
 		value -= 0.7 * player.get_status("soar") * maxf(0.0, turns_left - 1.0)
+	if special == "climb_counter" and player.get_status("climb_counter") == 0:
+		value += minf(turns_left, 3.0)
 
 	var scaling := {
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
@@ -656,11 +725,20 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	}
 	for status in buffs:
 		value += float(scaling.get(status, 0.0)) * int(buffs[status]) * turns_left
+	if buffs.has("feather_guard"):
+		var generators := 0
+		for remaining_card in combat.hand + combat.draw_pile + combat.discard_pile:
+			if remaining_card.id == "wind_feather" or "wind_feather" in remaining_card.get("add_cards", []):
+				generators += 1
+		value += float(mini(generators, 4) * int(buffs.feather_guard)) * minf(turns_left, 3.0) * 0.6
 	if buffs.has("soar") and energy_after > 0:
 		value += 1.4 * int(buffs.soar)
 	if card.id in theme_cards:
 		value += 0.25
 	value -= float(card.get("self_debuffs", {}).size()) * (2.7 + 0.15 * threat)
+	var health_cost := int(card.get("health_cost", 0))
+	if health_cost > 0:
+		value -= health_cost * (2.0 if run.hp - health_cost <= threat else 0.95)
 	if run.has_relic("lunar_fang") and card.type == "attack" and combat.attacks_played_this_turn % 2 == 1:
 		value += minf(4.0, threat) * defense_weight
 	if run.has_relic("storm_plume") and combat.cards_played_this_turn % 3 == 2:

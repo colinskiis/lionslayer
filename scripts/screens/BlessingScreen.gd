@@ -36,7 +36,7 @@ const UTILITY_POOL := [
 
 const RISK_POOL := [
 	{"id": "hp_for_rare_relic", "label": "Blood Pact: Lose 15 HP — Gain a Random Rare Relic", "icon_cat": "relics", "icon_id": "golden_mane", "tip": "Take 15 damage right now in exchange for a powerful Rare Relic."},
-	{"id": "curse_for_boss_relic", "label": "Weight of the Crown: Gain an Injury Curse — Gain a Boss Relic!", "icon_cat": "relics", "icon_id": "sunstone_amulet", "tip": "Adds an unplayable Injury Curse to your deck, but grants a run-defining Boss Relic on Floor 1!"},
+	{"id": "curse_for_boss_relic", "label": "Weight of the Crown: Gain an Injury Curse — Gain a Boss Relic!", "icon_cat": "relics", "icon_id": "sunstone_amulet", "tip": "Adds an unplayable Injury Curse to your deck, but grants a run-defining Boss Relic for this run!"},
 	{"id": "gold_for_rare_relic_card", "label": "Vow of Poverty: Lose All Gold — Gain a Rare Relic & 1 Rare Card", "icon_cat": "relics", "icon_id": "war_drum", "tip": "Surrender all starting Gold to claim both a Rare Relic and a Rare Card."},
 	{"id": "hurt_for_250_gold", "label": "Trial of Thorns: Lose 12 HP — Gain 250 Gold", "icon_cat": "ui", "icon_id": "gold", "tip": "Take 12 damage to start your run with a massive 250 Gold fortune."},
 	{"id": "maxhp_for_two_upgrades", "label": "Hollow Forge: Lose 10 Max HP — Upgrade 2 Random Cards", "icon_cat": "ui", "icon_id": "smith", "tip": "Permanently lose 10 Max HP to upgrade 2 cards in your starting deck."},
@@ -175,7 +175,7 @@ func open_blessing() -> void:
 		RunState.state_changed.emit()
 
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
-	var act_idx := clampi(RunState.act_index, 0, 2)
+	var act_idx := RunState.act_index
 	var guardians := [
 		{
 			"name": "KAZI, THE ANCIENT TUSKER",
@@ -184,7 +184,7 @@ func open_blessing() -> void:
 			"sprite": "res://assets/art/heroes/npc_ancient_tusker.png",
 			"color": UITheme.COL_GOLD,
 			"btn": "Ascend the Savanna  →",
-			"dialogue": "\"Welcome, %s. The Lion Emperor's tyranny casts a long shadow over the plains. Choose one of my three ancient blessings before you begin your hunt.\"" % h["name"],
+			"dialogue": "\"Welcome, %s. The Lion Emperor's tyranny casts a long shadow over the plains. Choose one gift before you begin your hunt.\"" % h["name"],
 		},
 		{
 			"name": "ZAHARA, THE CANYON ORACLE",
@@ -193,11 +193,29 @@ func open_blessing() -> void:
 			"sprite": "res://assets/art/heroes/npc_canyon_oracle.png",
 			"color": Color(0.86, 0.62, 1.0),
 			"btn": "Enter the Twilight Canyon  →",
-			"dialogue": "\"Well fought, %s. My twilight lantern has mended your wounds to full strength. Accept one of my three canyon blessings before the shadow cats close in.\"" % h["name"],
+			"dialogue": "\"Well fought, %s. My twilight lantern has mended your wounds to full strength. Accept one gift before the shadow cats close in.\"" % h["name"],
+		},
+		{
+			"name": "NIA, KEEPER OF THE MARSH",
+			"sub": "Act III  •  Moonlit Mangroves  •  HP restored",
+			"bg": GameData.ACTS[2].bg,
+			"sprite": GameData.ART_HERO + "npc_shoebill.png",
+			"color": GameData.ACTS[2].accent,
+			"btn": "Cross the Mangroves  →",
+			"dialogue": "“Watch the water, %s. Even the Jade Queen cannot hide her ripples. Take a gift before you cross.”" % h.name,
+		},
+		{
+			"name": "TANO, THE EMBER HERD",
+			"sub": "Act IV  •  The Ashen Stair  •  HP restored",
+			"bg": GameData.ACTS[3].bg,
+			"sprite": GameData.ART_HERO + "npc_buffalo.png",
+			"color": GameData.ACTS[3].accent,
+			"btn": "Climb the Ashen Stair  →",
+			"dialogue": "“The Ash Marshal guards the last gate, %s. Choose a gift to carry up the mountain.”" % h.name,
 		},
 		{
 			"name": "MBEKI, THE BLOODMOON RHINO",
-			"sub": "Act III  •  Gates of Pride Citadel  •  HP Restored to Full!",
+			"sub": "Act V  •  Gates of Pride Citadel  •  HP Restored to Full!",
 			"bg": GameData.ART_BG + "act3_citadel.png",
 			"sprite": "res://assets/art/heroes/npc_citadel_rhino.png",
 			"color": Color(1.0, 0.46, 0.34),
@@ -230,11 +248,22 @@ func open_blessing() -> void:
 	_add_choice_btn(opt1, UITheme.COL_EMERALD)
 	_add_choice_btn(opt2, UITheme.COL_GOLD)
 	_add_choice_btn(opt3, Color(0.95, 0.36, 0.28))
+	var gifts := GameData.RELICS.values().filter(func(r):
+		return r.get("guardian", -1) == act_idx and not RunState.has_relic(r.id))
+	if not gifts.is_empty():
+		var gift: Dictionary = gifts[RunState.rng.randi() % gifts.size()]
+		_add_choice_btn({"id":"guardian_relic", "label":gift.name + "  ·  " + gift.desc,
+			"icon_cat":"relics", "icon_id":gift.id, "tip":"Guardian relic  ·  " + gift.desc}, gift.color)
 
 func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	var btn := Button.new()
 	btn.text = opt["label"]
 	btn.tooltip_text = opt["tip"]
+	if opt.id == "curse_for_boss_relic" and RunState.energy_capped():
+		btn.text = "Weight of the Crown · Take an Injury Curse for a relic"
+		btn.tooltip_text = "At the energy cap, other unowned relics can replace boss relics."
+	if RunState.hero_id == "anteater" and opt.id in ["remove_starter", "gold_for_rare_relic_card"]:
+		btn.text += "  (%s6 Max HP)" % ("−" if opt.id == "remove_starter" else "+")
 	btn.custom_minimum_size = Vector2(460, 50)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -251,6 +280,11 @@ func _apply_blessing(opt: Dictionary) -> void:
 	_choices_box.visible = false
 	var bid: String = opt["id"]
 	match bid:
+		"guardian_relic":
+			var relic: Dictionary = GameData.RELICS[opt.icon_id]
+			RunState.add_relic(relic.id)
+			_dialogue_label.text = "Received %s. %s" % [relic.name, relic.desc]
+			_continue_btn.visible = true
 		"max_hp":
 			RunState.max_hp += 10
 			RunState.heal(10)
@@ -306,7 +340,7 @@ func _apply_blessing(opt: Dictionary) -> void:
 			var rid: String = boss_list[0] if not boss_list.is_empty() else "sunstone_amulet"
 			RunState.add_relic(rid)
 			var r: Dictionary = GameData.RELICS[rid]
-			_dialogue_label.text = "\"Heavy is the relic that challenges an Emperor.\" (Added Injury Curse, gained Boss Relic: %s — %s)" % [r["name"], r["desc"]]
+			_dialogue_label.text = "\"Heavy is the relic that challenges an Emperor.\" (Added Injury Curse, gained %s — %s)" % [r["name"], r["desc"]]
 			_continue_btn.visible = true
 		"gold_for_rare_relic_card":
 			RunState.gold = 0
@@ -355,7 +389,7 @@ func _show_rare_card_picker() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)
@@ -388,8 +422,6 @@ func _transform_one_starter() -> String:
 			var pool := GameData.get_reward_card_pool(RunState.hero_id, "")
 			var new_id: String = pool[RunState.rng.randi() % pool.size()]
 			var nc := GameData.make_card_instance(new_id, false)
-			RunState.deck[i] = nc
-			Compendium.mark_card(new_id)
-			RunState.state_changed.emit()
+			RunState.replace_card_in_deck(i, nc)
 			return "%s transformed into %s" % [old_nm, nc["name"]]
 	return "No starter card to transform"

@@ -38,7 +38,7 @@ func _ready() -> void:
 	title_row.add_theme_constant_override("separation", 8)
 	title_row.add_child(UITheme.make_icon("ui", "settings", 26))
 	var title := Label.new()
-	title.text = "AUDIO SETTINGS"
+	title.text = "SETTINGS"
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	title_row.add_child(title)
@@ -81,6 +81,32 @@ func _ready() -> void:
 	_ambience_slider = r_amb["slider"]
 	_ambience_val = r_amb["label"]
 	vbox.add_child(r_amb["row"])
+
+	var options := HBoxContainer.new()
+	options.add_theme_constant_override("separation", 12)
+	vbox.add_child(options)
+	var speed := OptionButton.new()
+	for rate in [0.75, 1.0, 1.5, 2.0]:
+		speed.add_item("Animation   %s×" % rate)
+	speed.select([0.75, 1.0, 1.5, 2.0].find(Engine.time_scale))
+	speed.item_selected.connect(func(i): Engine.time_scale = [0.75, 1.0, 1.5, 2.0][i])
+	options.add_child(speed)
+	var reading := OptionButton.new()
+	for points in [14, 16, 18]:
+		reading.add_item("Card tips   %d pt" % points)
+	reading.select((AudioManager.reading_size - 14) >> 1)
+	reading.item_selected.connect(func(i): AudioManager.reading_size = 14 + 2 * i)
+	options.add_child(reading)
+	var display := CheckButton.new()
+	display.text = "Fullscreen"
+	display.button_pressed = AudioManager.fullscreen
+	display.toggled.connect(AudioManager.set_fullscreen)
+	options.add_child(display)
+	var controls := Label.new()
+	controls.text = "CONTROLS\n1–9   Select card     •     Drag to play     •     Right-click / Esc   Cancel\nE or Space   End turn     •     A   Draw pile     •     S   Discard pile\nM   Map     •     D   Deck     •     Right-click potion   Options"
+	controls.add_theme_font_size_override("font_size", 14)
+	controls.add_theme_color_override("font_color", UITheme.COL_TEXT)
+	vbox.add_child(controls)
 
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER

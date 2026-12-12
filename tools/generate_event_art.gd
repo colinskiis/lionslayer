@@ -1,17 +1,21 @@
 extends SceneTree
 
-# Run with: godot --headless --path /Users/colin/projects/lionslayer --script res://tools/generate_event_art.gd
+# Run with: godot --headless --path . --script res://tools/generate_event_art.gd
 # Composes 15 distinct, atmospheric dark-fantasy painterly event illustrations (380x320)
 # into res://assets/art/events/<event_id>.png for every '?' Mystery Room event.
 
-const BRAIN_DIR := "/Users/colin/.gemini/antigravity-cli/brain/9ded517c-9a4f-437a-8a31-5aa2f510b589/"
-const HERO_DIR := "/Users/colin/projects/lionslayer/assets/art/heroes/"
-const ENEMY_DIR := "/Users/colin/projects/lionslayer/assets/art/enemies/"
-const OUT_DIR := "/Users/colin/projects/lionslayer/assets/art/events/"
+var SOURCE_DIR := OS.get_environment("LION_ART_SOURCE")
+const HERO_DIR := "res://assets/art/heroes/"
+const ENEMY_DIR := "res://assets/art/enemies/"
+const OUT_DIR := "res://assets/art/events/"
 
 var _sources: Dictionary = {}
 
 func _init() -> void:
+	if OS.get_environment("LION_ART_SOURCE").is_empty() or not DirAccess.dir_exists_absolute(SOURCE_DIR):
+		push_error("Set LION_ART_SOURCE to the original art directory before regenerating artwork.")
+		quit(2)
+		return
 	call_deferred("_run")
 
 func _run() -> void:
@@ -46,7 +50,7 @@ func _run() -> void:
 	quit(0)
 
 func _load_sources() -> void:
-	var dir := DirAccess.open(BRAIN_DIR)
+	var dir := DirAccess.open(SOURCE_DIR)
 	if dir != null:
 		var map_prefixes := {
 			"card_art_totem_": "totem",
@@ -68,7 +72,7 @@ func _load_sources() -> void:
 				for pref in map_prefixes.keys():
 					if fname.begins_with(pref):
 						var img := Image.new()
-						if img.load(BRAIN_DIR + fname) == OK:
+						if img.load(SOURCE_DIR.path_join(fname)) == OK:
 							img.convert(Image.FORMAT_RGBA8)
 							_sources[map_prefixes[pref]] = img
 						break

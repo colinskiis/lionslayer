@@ -1,14 +1,19 @@
 extends SceneTree
 
-# Run with: godot --headless --path /Users/colin/projects/lionslayer --script res://tools/verify_game.gd
+# Run via python3 tools/verify.py to isolate all saves.
 
 func _init() -> void:
 	call_deferred("_run_checks")
 
 func _run_checks() -> void:
 	var errors: Array[String] = []
+	root.get_node("AudioManager").muted = true
 	var gd = root.get_node("GameData")
 	var rs = root.get_node("RunState")
+	if not rs._run_save_path().begins_with("res://isolated_saves/"):
+		push_error("Run python3 tools/verify.py to isolate profiles.")
+		quit(2)
+		return
 
 	print("1. Checking all art textures exist...")
 	for a in gd.ACTS:
@@ -80,6 +85,31 @@ func _run_checks() -> void:
 		cs.try_use_potion(0)
 		await process_frame
 
+		print("   Checking opening Block, Feathers, and the Emperor's second phase...")
+		cs.start_combat(["boss_sun_mane"], "boss")
+		var warden = cs.enemies[0]
+		warden.add_status("artifact", 1)
+		cs._apply_debuff(warden, "bleed", 1)
+		if cs.player_view.block != 0:
+			errors.append("Blocked Bleed triggered Savage Fang")
+		warden.add_status("vulnerable", 2)
+		cs.hand.assign([gd.make_card_instance("tiger_strike"), gd.make_card_instance("tiger_strike")])
+		for i in 2:
+			cs._apply_debuff(warden, "bleed", 1)
+			cs._buff_player("strength", 1)
+			cs._play_card(cs.hand.front(), warden)
+		if cs.player_view.block != 10:
+			errors.append("Tiger should trigger each guard once per turn")
+		cs._start_player_turn()
+		cs._buff_player("strength", 1)
+		if cs.player_view.block != 4:
+			errors.append("Tiger guard failed to reset")
+		warden.current_intent = {"type":"attack","damage":20}
+		if warden.announced_hit(false, true) != 12:
+			errors.append("Submerge should reduce a 20 damage hit to 12")
+		_check_balance(main, gd, rs, errors)
+		_check_targeted_balance(main, gd, errors)
+
 		# Test Chimpanzee run + Rest Site + Shop + Event + 3-Act transitions
 		main._on_hero_chosen("chimp")
 		await process_frame
@@ -99,6 +129,7 @@ func _run_checks() -> void:
 		# Test 5-Profile selection, customization & Shark unlock flow without clobbering real save
 		var comp = root.get_node("Compendium")
 		var prev_profile_idx: int = comp.active_profile_idx
+		var prev_history: Array = comp.history.duplicate()
 		var prev_profiles: Array = comp.profiles.duplicate(true)
 		var prev_cards: Dictionary = comp.seen_cards.duplicate()
 		var prev_enemies: Dictionary = comp.seen_enemies.duplicate()
@@ -106,6 +137,7 @@ func _run_checks() -> void:
 		var prev_potions: Dictionary = comp.seen_potions.duplicate()
 		var prev_bosses: Dictionary = comp.act1_boss_beaten_heroes.duplicate()
 		var prev_bosses2: Dictionary = comp.act2_boss_beaten_heroes.duplicate()
+		var prev_bosses3: Dictionary = comp.act3_boss_beaten_heroes.duplicate()
 
 		if main._profile_screen.size.x < 1000:
 			errors.append("ProfileSelectScreen collapsed!")
@@ -160,7 +192,26 @@ func _run_checks() -> void:
 		if rs.deck.size() != 10 or rs.hp != 78 or not rs.has_relic("lunar_fang"):
 			errors.append("Wolf starter run mismatch")
 
+		print("   Checking the Anteater unlock, Living Deck, and HP-cost cards...")
+		_check_anteater(main, gd, rs, comp, errors)
+		print("   Checking the Dog & Cat unlock and partner follow-ups...")
+		await _check_duo(main, gd, rs, comp, errors)
+
+		await _check_interface(main, rs, errors)
+		# Advance through Act 2 & Act 3
+		if not rs.advance_to_next_act() or rs.act_index != 1:
+			errors.append("Failed to advance to Act 2")
+		if not rs.advance_to_next_act() or rs.act_index != 2:
+			errors.append("Failed to advance to Act 3")
+		for idx in [3, 4]:
+			if not rs.advance_to_next_act() or rs.act_index != idx:
+				errors.append("Failed to advance to act %d" % (idx + 1))
+		if rs.advance_to_next_act():
+			errors.append("Should return false after Act 5 victory")
+		_check_difficulty(main, rs, gd, errors)
+
 		# Restore previous profiles & Compendium save cleanly
+		comp.history = prev_history
 		comp.active_profile_idx = prev_profile_idx
 		comp.profiles = prev_profiles
 		comp.save_profiles_meta()
@@ -170,16 +221,14 @@ func _run_checks() -> void:
 		comp.seen_potions = prev_potions
 		comp.act1_boss_beaten_heroes = prev_bosses
 		comp.act2_boss_beaten_heroes = prev_bosses2
+		comp.act3_boss_beaten_heroes = prev_bosses3
 		comp.save_data()
 
-		# Advance through Act 2 & Act 3
-		if not rs.advance_to_next_act() or rs.act_index != 1:
-			errors.append("Failed to advance to Act 2")
-		if not rs.advance_to_next_act() or rs.act_index != 2:
-			errors.append("Failed to advance to Act 3")
-		if rs.advance_to_next_act():
-			errors.append("Should return false after Act 3 victory")
+		main.queue_free()
+		await process_frame
 
+	root.get_node("AudioManager").stop_score()
+	await create_timer(0.35).timeout
 	if errors.is_empty():
 		print("=== ALL VERIFICATION CHECKS PASSED! ===")
 		quit(0)
@@ -187,3 +236,340 @@ func _run_checks() -> void:
 		for err in errors:
 			push_error("VERIFY FAIL: " + err)
 		quit(1)
+
+func _check_balance(main, gd, rs, errors: Array[String]) -> void:
+	main._on_hero_chosen("eagle")
+	rs.add_relic("acacia_bark")
+	var buff_card: Dictionary = gd.make_card_instance("sky_sovereign", true)
+	var barrage: Dictionary = gd.make_card_instance("feather_barrage", true)
+	var cs = main._combat_screen
+	cs.start_combat(["boss_lion_emperor"], "boss")
+	var emperor = cs.enemies[0]
+
+	if cs.player_view.block != 8:
+		errors.append("Acacia Bark did not grant 8 opening Block")
+	cs._start_player_turn()
+	if cs.player_view.block != 0:
+		errors.append("Acacia Bark Block persisted past the opening turn")
+
+	cs.hand.assign([buff_card, barrage])
+	cs._play_card(buff_card, null)
+	cs._play_card(barrage, emperor)
+	var feathers: Array = cs.hand.filter(func(card): return card.id == "wind_feather")
+	if feathers.size() != 2:
+		errors.append("Upgraded Feather Barrage did not generate two Wind Feathers")
+	else:
+		cs._play_card(feathers[0], emperor)
+		if cs.player_view.block != 5:
+			errors.append("Upgraded Sky Sovereign did not grant 5 Block on Wind Feather")
+
+	var reserve: int = emperor.get_reserve_hp()
+	var original_intent: Dictionary = emperor.current_intent
+	emperor.add_status("poison", 2)
+	emperor.receive_damage(emperor.hp + 100, true)
+	if reserve <= 0 or emperor.dead or emperor.hp != reserve or rs.stats_bosses_slain != 0:
+		errors.append("Lion Emperor was defeated before its second phase")
+	if emperor.current_intent != original_intent or emperor.get_status("poison") != 2:
+		errors.append("Lion Emperor phase transition changed a telegraphed move or cleared Poison")
+	emperor.pick_next_intent()
+	if emperor.current_intent.get("label") != "Bloodmoon Rampage":
+		errors.append("Lion Emperor did not switch to the Bloodmoon moveset")
+	emperor.receive_damage(emperor.hp, true)
+	if not emperor.dead or rs.stats_bosses_slain != 1:
+		errors.append("Lion Emperor's final defeat did not count exactly one boss")
+
+func _check_targeted_balance(main, gd, errors: Array[String]) -> void:
+	var howl: Dictionary = gd.make_card_instance("lone_howl")
+	var howl_upgraded: Dictionary = gd.make_card_instance("lone_howl", true)
+	if howl.get("block") != 4 or howl_upgraded.get("block") != 6:
+		errors.append("Lone Howl did not grant its new Block values")
+	var hooks: Dictionary = gd.make_card_instance("bloodied_hooks", true)
+	if hooks.get("health_cost") != 3:
+		errors.append("Bloodied Hooks did not retain its reduced HP cost when upgraded")
+
+	main._on_hero_chosen("chimp")
+	var cs = main._combat_screen
+	cs.start_combat(["lioness_scout", "caracal_leaper"], "combat")
+	var perch: Dictionary = gd.make_card_instance("bramble_perch")
+	var duplicate: Dictionary = perch.duplicate(true)
+	cs.hand.assign([perch, duplicate])
+	cs._play_card(perch, null)
+	cs._play_card(duplicate, null)
+	var first = cs.enemies[0]
+	var second = cs.enemies[1]
+	var first_hp: int = first.hp
+	var second_hp: int = second.hp
+	cs._counter_climb_dodge(first)
+	cs._counter_climb_dodge(second)
+	if first.hp != first_hp - 4 or second.hp != second_hp:
+		errors.append("Bramble Perch stacked or countered multiple attackers on the same turn")
+	cs._start_player_turn()
+	cs._counter_climb_dodge(second)
+	if second.hp != second_hp - 4:
+		errors.append("Bramble Perch did not counter again on the next turn")
+
+func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
+	var title = main._title_screen
+	title._select_hero("anteater")
+	if comp.is_hero_unlocked("anteater") or not title._embark_btn.disabled or title._embark_btn.text != "LOCKED (4/5)":
+		errors.append("Anteater did not remain locked at four Act II clears")
+	comp.record_act1_boss_clear("wolf")
+	if comp.is_hero_unlocked("anteater"):
+		errors.append("An Act I Wolf clear counted toward Anteater")
+	rs.act_index = 1
+	main._on_combat_won("boss")
+	if not comp.is_hero_unlocked("anteater") or not main._reward_screen._unlock_label.text.contains("MOUNDWARDEN"):
+		errors.append("The fifth Act II clear did not unlock and announce Anteater")
+	comp.load_data()
+	title._select_hero("anteater")
+	if title._embark_btn.disabled:
+		errors.append("Anteater unlock did not persist in the profile")
+	title._embark_btn.pressed.emit()
+	if rs.hero_id != "anteater" or rs.deck.size() != 11 or rs.hp != 66 or not rs.has_relic("living_deck"):
+		errors.append("Anteater could not embark with its starter deck")
+		return
+
+	var forage: Dictionary = gd.make_card_instance("grub_hunt")
+	var injury: Dictionary = gd.make_card_instance("injury")
+	rs.take_damage(10)
+	rs.add_card_to_deck(injury)
+	if rs.max_hp != 66 or rs.hp != 56:
+		errors.append("An unplayable curse added Anteater HP")
+	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
+	if rs.max_hp != 72 or rs.hp != 62:
+		errors.append("Replacing a curse with a playable card did not add 6 HP")
+	rs.add_card_to_deck(forage)
+	if rs.max_hp != 78 or rs.hp != 68:
+		errors.append("Taking a playable card did not add 6 HP")
+	rs.remove_card_from_deck(rs.deck.size() - 1)
+	if rs.max_hp != 72 or rs.hp != 62:
+		errors.append("Removing a playable card did not deduct 6 HP")
+	main._open_map()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if rs.hero_id != "anteater" or rs.max_hp != 72 or rs.hp != 62 or rs.deck.size() != 12:
+		errors.append("Save and Continue changed Anteater deck or HP")
+	rs.delete_saved_run()
+
+	var cs = main._combat_screen
+	cs.start_combat(["lioness_scout"], "combat")
+	var target = cs.enemies[0]
+	var rake: Dictionary = gd.make_card_instance("mound_rake")
+	var supper: Dictionary = gd.make_card_instance("root_supper")
+	var deep_forage: Dictionary = gd.make_card_instance("deep_forage")
+	cs.hand.assign([rake, supper, deep_forage])
+	cs.player_view.gain_block(8)
+	cs._play_card(rake, target)
+	if rs.hp != 59 or cs.player_view.block != 11:
+		errors.append("An HP-cost card did not spend HP through Block")
+	cs._play_card(supper, null)
+	cs._play_card(deep_forage, null)
+	if cs.player_view.get_status("strength") != 1:
+		errors.append("Living Deck should trigger only once across two heals")
+	if rs.hp != 65 or rs.max_hp != 72 or rs.deck.size() != 12:
+		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
+	cs.player_view.hp = 3
+	cs.energy = 3
+	cs.hand.append(rake)
+	cs._play_card(rake, target)
+	if cs.energy != 3 or cs.player_view.hp != 3 or not cs.hand.has(rake):
+		errors.append("Anteater paid a lethal HP cost")
+
+func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
+	var title = main._title_screen
+	comp.act3_boss_beaten_heroes.clear()
+	title._select_hero("duo")
+	if not title._embark_btn.disabled or title._embark_btn.text != "LOCKED (0/6)":
+		errors.append("Dog & Cat did not start locked without Act III wins")
+	for hero in ["tiger", "chimp", "eagle", "shark", "wolf"]:
+		comp.record_act3_boss_clear(hero)
+	if comp.record_act3_boss_clear("wolf"):
+		errors.append("A duplicate victory unlocked Dog & Cat")
+	title._select_hero("duo")
+	if comp.is_hero_unlocked("duo") or title._embark_btn.text != "LOCKED (5/6)":
+		errors.append("Dog & Cat unlocked before the Anteater clear")
+
+	main._on_hero_chosen("anteater")
+	rs.act_index = 2
+	var cs = main._combat_screen
+	cs.start_combat(gd.ENCOUNTERS["act3_boss"], "boss")
+	var queen = cs.enemies[0]
+	queen.receive_damage(queen.hp, true)
+	cs._check_combat_end()
+	await cs.combat_won
+	if not comp.is_hero_unlocked("duo") or not main._reward_screen._unlock_label.text.contains("BRAMBLE & EMBER"):
+		errors.append("The sixth Jade Queen clear did not unlock and announce Dog & Cat")
+	# Replay an older save paused at the third boss reward before clear tracking existed.
+	comp.act3_boss_beaten_heroes.erase("anteater")
+	comp.save_data()
+	rs.stats_bosses_slain = 3
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if not comp.is_hero_unlocked("duo"):
+		errors.append("A saved Act III victory did not count on Continue")
+	comp.load_data()
+	title._select_hero("duo")
+	if title._embark_btn.disabled:
+		errors.append("Dog & Cat unlock did not persist in the profile")
+	title._embark_btn.pressed.emit()
+	var prompt = main.find_children("*", "ConfirmationDialog", false, false)
+	if prompt.is_empty() or not rs.has_saved_run() or rs.hero_id == "duo":
+		errors.append("Embark did not protect the previous save")
+		return
+	prompt.back().confirmed.emit()
+	prompt.back().hide()
+	if rs.hero_id != "duo" or rs.hp != 76 or rs.deck.size() != 10 or not rs.has_relic("trail_bond"):
+		errors.append("Dog & Cat could not embark with their starter deck")
+		return
+
+	cs.start_combat(["lioness_scout"], "combat")
+	var enemy = cs.enemies[0]
+	var guard: Dictionary = gd.make_card_instance("bramble_guard")
+	var crossing: Dictionary = gd.make_card_instance("crossing_paths")
+	var pounce: Dictionary = gd.make_card_instance("darting_pounce")
+	var shield: Dictionary = gd.make_card_instance("shielding_dash")
+	cs.energy = 4
+	cs.hand.assign([guard, crossing, pounce, shield])
+	if cs._calc_hit_damage(pounce, enemy) != 7:
+		errors.append("Cat follow-up triggered without a previous Dog card")
+	cs._play_card(guard, null)
+	cs._play_card(crossing, null)
+	var enemy_hp: int = enemy.hp
+	cs._play_card(pounce, enemy)
+	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 19:
+		errors.append("Shared cards broke the relay or Trail Bond failed to grant 7 Block")
+	cs._play_card(shield, null)
+	if cs.player_view.block != 31:
+		errors.append("Dog follow-up Block failed or repeat switch bonus failed")
+
+	cs._start_player_turn()
+	var step: Dictionary = gd.make_card_instance("rooftop_step")
+	cs.hand.assign([step])
+	cs.draw_pile.assign([guard])
+	cs._play_card(step, null)
+	if cs.hand.size() != 1 or not cs.hand.has(guard) or cs.player_view.block != 10:
+		errors.append("Partner or once-per-turn relay did not carry over correctly")
+	cs.start_combat(["lioness_scout"], "combat")
+	if not cs.last_partner.is_empty():
+		errors.append("Partner relay persisted into a new fight")
+
+func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
+	print("   Checking difficulty selection, rewards, card changes and legacy saves...")
+	var title = main._title_screen
+	var cs = main._combat_screen
+	for level in range(4):
+		main._return_to_title()
+		title._level_choices[level].pressed.emit()
+		main._on_hero_chosen("eagle")
+		if rs.difficulty != level:
+			errors.append("Selected difficulty lost on embark")
+		rs.act_index = 4
+		var boss = rs.encounter_data("boss_lion_emperor")
+		if boss.second_phase.hp != [205, 256, 303, 369][level] or boss.moves[0].damage != [22, 27, 31, 35][level]:
+			errors.append("Wrong Emperor stats for " + rs.LEVELS[level])
+		if gd.ENEMIES.boss_lion_emperor.second_phase.hp != 205:
+			errors.append("Campaign scaling mutated base enemies")
+		cs.start_combat(["boss_lion_emperor"], "boss")
+		cs.player_view.add_status("soar", 3)
+		if cs._calc_card_damage(gd.CARDS.wind_feather) != 7 or cs._calc_card_damage({"damage": 4}) != 10:
+			errors.append("Wind Feather should get half the normal Soar bonus")
+		cs.stop_combat()
+		rs.add_relic("cursed_fang")
+		var offered = rs.get_random_boss_relics()
+		if offered.size() != 3 or (level and offered.any(func(id): return id in rs.ENERGY_RELICS)):
+			errors.append("Invalid boss relic replacements")
+		rs.add_relic("obsidian_crown")
+		if rs.base_energy != (5 if level == 0 else 4):
+			errors.append("Incorrect recurring energy")
+		rs.save_run({"screen":"map"})
+		rs.difficulty = (level + 1) % 4
+		if rs.get_saved_run_info().difficulty != level or rs.load_saved_run().is_empty() or rs.difficulty != level:
+			errors.append("Difficulty was lost on reload")
+	if gd.CARDS.anteater_beetle_feast.damage != 5 or gd.make_card_instance("anteater_beetle_feast", true).damage != 7 or gd.make_card_instance("darting_pounce", true).relay_damage != 8:
+		errors.append("Adjusted card stats changed")
+	if rs._run_save_path().begins_with("res://isolated_saves/"):
+		var path = rs._run_save_path()
+		var legacy = JSON.parse_string(FileAccess.get_file_as_string(path))
+		legacy.erase("difficulty")
+		var file = FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(legacy))
+		file.close()
+		if rs.load_saved_run().is_empty() or rs.difficulty != 0:
+			errors.append("Old saves should load on Explorer")
+	rs.delete_saved_run()
+	title._select_level(0)
+
+func _check_interface(main, rs, errors: Array[String]) -> void:
+	print("   Checking hero layout, previews, deck filters, reward saves and encounter restart...")
+	main._return_to_title()
+	var title = main._title_screen
+	var embark_x := -1.0
+	for hero in root.get_node("GameData").HEROES:
+		title._select_hero(hero)
+		await process_frame
+		await process_frame
+		var rect: Rect2 = title._embark_btn.get_global_rect()
+		if embark_x < 0:
+			embark_x = rect.position.x
+		if rect.position.x != embark_x or rect.end.x > title.size.x:
+			errors.append("Embark moved outside the roster layout for " + str(hero))
+	main._on_hero_chosen("anteater")
+	var combat = main._combat_screen
+	main._show_screen(combat)
+	combat.start_combat(["boss_lion_emperor"], "boss")
+	var boss = combat.enemies[0]
+	boss.hp = 10
+	boss.block = 30
+	var attack := {"damage": 13, "hits": 3}
+	if combat._attack_preview(attack, boss) != "13 × 3":
+		errors.append("Multi-hit preview should ignore Block and remaining health")
+	boss.block = 0
+	boss.add_status("vulnerable", 1)
+	attack.hits = 1
+	if combat._attack_preview(attack, boss) != "19":
+		errors.append("Preview should show modified damage without predicting defeat")
+	combat.turn_number = 5
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if combat.turn_number != 1 or combat.enemies[0].hp != combat.enemies[0].max_hp:
+		errors.append("Saved encounter should restart at turn one")
+	var deck = main._deck_modal
+	deck.show_cards("Master Deck", rs.deck)
+	deck._filters[3].select(1)
+	deck._render()
+	if deck._grid.get_child_count() == 0 or deck._grid.get_child_count() >= rs.deck.size():
+		errors.append("Deck type filter failed")
+	deck.hide()
+	var reward = main._reward_screen
+	main._show_screen(reward)
+	reward.setup_rewards("elite")
+	await process_frame
+	var original_gold = rs.gold
+	var first_id = reward.offer.cards[0].id
+	reward._rewards_vbox.get_child(0).pressed.emit()
+	var relic_count = rs.relics.size()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	await process_frame
+	if reward.offer.cards[0].id != first_id or reward.offer.kind != "elite" or rs.gold != original_gold:
+		errors.append("Save changed reward choices or paid gold twice")
+	if not reward._rewards_vbox.get_child(0).disabled or rs.relics.size() != relic_count:
+		errors.append("Claimed relic did not stay claimed")
+	var widget = reward._cards_row.get_child(0)
+	var before = rs.max_hp
+	widget.card_hovered.emit(widget, true)
+	if rs.max_hp != before or widget.card_data.upgraded:
+		errors.append("Upgrade or HP preview changed the run")
+	widget.card_clicked.emit(widget)
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if rs.max_hp != before + 6 or reward._card_section.visible or rs.gold != original_gold:
+		errors.append("Claimed card was lost or offered twice")
+	rs.delete_saved_run()
+	reward.setup_rewards("boss")
+	await process_frame
+	var choice = reward._boss_relic_row.get_child(1)
+	var rid = choice.get_meta("relic_id")
+	choice.pressed.emit()
+	if not rs.has_relic(rid) or reward.offer.has("boss") or not reward._card_section.visible:
+		errors.append("Boss relic selection did not preserve the remaining card choice")

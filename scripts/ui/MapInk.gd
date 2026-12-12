@@ -1,0 +1,120 @@
+extends Control
+
+# Points use map coordinates so marks follow the route while scrolling.
+var mode := ""
+var drawing := false
+var buttons := {}
+const RADIUS := 10.0
+var last_point := Vector2.ZERO
+var hovering := false
+var hint := Label.new()
+
+func setup(map_panel: Control) -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	map_panel.add_child(bar)
+	var tips := {"pen":"Draw on the map", "eraser":"Erase under the cursor", "paper":"Clear all drawings"}
+	for tool in tips:
+		var btn := Button.new()
+		btn.name = tool.capitalize()
+		btn.custom_minimum_size = Vector2(44, 40)
+		btn.tooltip_text = tips[tool]
+		btn.focus_mode = FOCUS_NONE
+		btn.icon = load("res://assets/art/icons/ui/map_" + tool + ".svg")
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.add_theme_constant_override("icon_max_width", 24)
+		btn.pressed.connect(select.bind(tool))
+		buttons[tool] = btn
+		bar.add_child(btn)
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
+	bar.add_child(hint)
+	mouse_entered.connect(func():
+		hovering = true
+		queue_redraw())
+	mouse_exited.connect(func():
+		hovering = false
+		queue_redraw())
+	reset()
+
+func reset() -> void:
+	select("")
+	queue_redraw()
+
+func select(tool: String) -> void:
+	drawing = false
+	if tool == "paper":
+		RunState.map_marks.clear()
+		mode = ""
+	else:
+		mode = "" if mode == tool else tool
+	queue_redraw()
+	var marking := mode in ["pen","eraser"]
+	mouse_filter = MOUSE_FILTER_STOP if marking else MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = CURSOR_CROSS
+	hint.text = "" if mode == "" else "Esc to choose a room"
+	for key in buttons:
+		UITheme.style_button(buttons[key], UITheme.COL_GOLD if key == mode else UITheme.COL_GOLD_DIM,
+			Color("775221") if key == mode else Color("281d1a"))
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or mode.is_empty():
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		reset()
+		get_viewport().set_input_as_handled()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		drawing = event.pressed
+		last_point = event.position
+		if drawing and mode == "pen":
+			RunState.map_marks.append(PackedVector2Array([last_point]))
+	elif not event is InputEventMouseMotion:
+		return
+	if mode == "eraser":
+		queue_redraw()
+	if not drawing:
+		return
+	var point: Vector2 = event.position.clamp(Vector2.ZERO, size)
+	if mode == "pen":
+		# Sample even quick flicks closely so a small eraser can split the line.
+		var stroke: PackedVector2Array = RunState.map_marks.back()
+		var start := stroke[-1]
+		var steps := ceili(start.distance_to(point) / 2.0)
+		for step in range(1, steps + 1):
+			stroke.append(start.lerp(point, float(step) / steps))
+	elif mode == "eraser":
+		_erase(last_point, point)
+	last_point = point
+	queue_redraw()
+	accept_event()
+
+func _erase(start: Vector2, end: Vector2) -> void:
+	# Sweep the circle between pointer events and keep each surviving fragment.
+	var fragments: Array[PackedVector2Array] = []
+	for stroke in RunState.map_marks:
+		var first := 0
+		for i in stroke.size():
+			var nearest := start if start == end else Geometry2D.get_closest_point_to_segment(stroke[i], start, end)
+			if stroke[i].distance_squared_to(nearest) <= RADIUS * RADIUS:
+				if i > first:
+					fragments.append(stroke.slice(first, i))
+				first = i + 1
+		if first < stroke.size():
+			fragments.append(stroke if first == 0 else stroke.slice(first))
+	RunState.map_marks = fragments
+
+func _draw() -> void:
+	for stroke in RunState.map_marks:
+		if stroke.size() > 1:
+			draw_polyline(stroke, Color("391d12"), 6, true)
+			draw_polyline(stroke, Color("ffdf6e"), 3, true)
+		elif stroke.size() == 1:
+			draw_circle(stroke[0], 3, Color("ffdf6e"))
+
+	if mode == "eraser" and hovering:
+		var cursor := get_local_mouse_position()
+		draw_circle(cursor, RADIUS, Color(1, 0.93, 0.78, 0.25))
+		draw_circle(cursor, RADIUS, Color.WHITE, false, 1.5, true)

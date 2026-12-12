@@ -138,11 +138,25 @@ func _build_ui() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
+var shared_event := ""
+
+func pick_coop_event() -> String:
+	# Independent choices must never start a solo combat or kill one player.
+	var safe := ["ancient_whetstone", "oasis_spring", "fallen_hunter", "cursed_vault", "whispering_idol", "starlit_library"]
+	safe.erase(_last_event_id)
+	return safe[RunState.rng.randi() % safe.size()]
+
 func open_random_event() -> void:
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
 	var ev: Dictionary = GameData.EVENTS[RunState.rng.randi() % GameData.EVENTS.size()]
 	if GameData.EVENTS.size() > 1 and str(ev["id"]) == _last_event_id:
 		ev = GameData.EVENTS[(RunState.rng.randi() % (GameData.EVENTS.size() - 1) + 1 + GameData.EVENTS.find(ev)) % GameData.EVENTS.size()]
+	if shared_event != "":
+		for candidate in GameData.EVENTS:
+			if candidate.id == shared_event:
+				ev = candidate
+				break
+		shared_event = ""
 	_last_event_id = str(ev["id"])
 	_event_art.texture = UITheme.load_tex(str(ev.get("art", "")))
 	_title_label.text = ev["title"]
@@ -211,7 +225,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"transform_card":
 			return "Transforms 1 basic starter card in your deck into a random card for your hero."
 		"remove_card":
-			return "Spend %d Gold to permanently remove a starter card from your deck." % int(ch.get("gold_cost", 40))
+			return "Spend %d Gold to permanently remove a starter card from your deck." % int(ch.get("gold_cost", 40)) + _removal_hint()
 		"heal_oasis":
 			var amt := maxi(18, int(float(RunState.max_hp - RunState.hp) * 0.5))
 			return "Restores %d HP right now." % amt
@@ -238,13 +252,13 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"gold_and_curse":
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
-			return "Adds an exact copy of a random card from your deck."
+			return "Adds an exact copy of a random card from your deck." + (" Playable cards add 6 HP and Max HP." if RunState.hero_id == "anteater" else "")
 		"hurt_remove_card":
-			return "Take %d damage to permanently remove a basic starter card from your deck." % int(ch.get("hp_cost", 6))
+			return "Take %d damage to permanently remove a basic starter card from your deck." % int(ch.get("hp_cost", 6)) + _removal_hint()
 		"gamble_gold":
 			return "50% chance to win 120 Gold; 50% chance to lose 10 HP."
 		"gamble_relic":
-			return "Spend %d Gold for a 60% chance to win a random Relic." % int(ch.get("gold_cost", 35))
+			return "Spend %d Gold for a 60%% chance to win a random Relic." % int(ch.get("gold_cost", 35))
 		"maxhp_for_relic":
 			return "Permanently lose %d Max HP to claim a random unowned Relic." % int(ch.get("max_hp_cost", 6))
 		"gold_for_maxhp":
@@ -331,9 +345,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 				var pool := GameData.get_reward_card_pool(RunState.hero_id, "")
 				var new_id: String = pool[RunState.rng.randi() % pool.size()]
 				var new_card := GameData.make_card_instance(new_id, false)
-				RunState.deck[tf_idx] = new_card
-				Compendium.mark_card(new_id)
-				RunState.state_changed.emit()
+				RunState.replace_card_in_deck(tf_idx, new_card)
 				AudioManager.play("buff")
 				_body_label.text = "The incense swirls violet! Your %s transforms into %s!" % [old_name, GameData.get_card_display_name(new_card)]
 		"remove_card":
@@ -516,7 +528,7 @@ func _show_next_card_reward() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)
@@ -537,3 +549,6 @@ func _upgrade_random_card() -> String:
 	var pick: int = cands[RunState.rng.randi() % cands.size()]
 	RunState.upgrade_card_in_deck(pick)
 	return GameData.get_card_display_name(RunState.deck[pick])
+
+func _removal_hint() -> String:
+	return " Removing a playable card also costs 6 Max HP and up to 6 HP." if RunState.hero_id == "anteater" else ""

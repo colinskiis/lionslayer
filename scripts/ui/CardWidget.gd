@@ -143,11 +143,13 @@ func _build_ui() -> void:
 	_desc_rtl.custom_minimum_size = Vector2(122, 0)
 	_desc_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_desc_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_desc_rtl.add_theme_font_size_override("normal_font_size", 11)
-	_desc_rtl.add_theme_font_size_override("bold_font_size", 11)
+	_desc_rtl.add_theme_font_size_override("normal_font_size", 12)
+	_desc_rtl.add_theme_font_size_override("bold_font_size", 12)
 	_desc_rtl.add_theme_color_override("default_color", UITheme.COL_TEXT)
 	_desc_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desc_bg.add_child(_desc_rtl)
+	_desc_rtl.resized.connect(_fit_description)
+	_title_label.resized.connect(_fit_title)
 
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
@@ -171,6 +173,10 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 	var ctype: String = ctype_raw.to_upper()
 	var rarity: String = str(card_data.get("rarity", "common")).to_upper()
 	_type_label.text = "%s  •  %s" % [ctype, rarity]
+	var tags := GameData.mechanic_tags(card_data)
+	if not tags.is_empty():
+		_type_label.text = "%s · %s" % [ctype, tags[0]]
+		_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
 
 	# Distinct art frame silhouettes by card type
 	match ctype_raw:
@@ -189,6 +195,27 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 
 	_desc_rtl.text = "[center]" + GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk) + "[/center]"
 	_apply_frame_glow(false)
+	_fit_title()
+	_fit_description()
+
+func _fit_title() -> void:
+	if _title_label.size.x <= 0:
+		return
+	var font := _title_label.get_theme_font("font")
+	var points := 13
+	while points > 10 and font.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > _title_label.size.x:
+		points -= 1
+	if _title_label.get_theme_font_size("font_size") != points:
+		_title_label.add_theme_font_size_override("font_size", points)
+
+func _fit_description() -> void:
+	if _desc_rtl.size.x < 100:
+		return
+	# Give longer rules more of the fixed card height.
+	var height := clampi(144 - _desc_rtl.get_content_height(), 38, 84)
+	if _art_panel.custom_minimum_size.y != height:
+		_art_panel.custom_minimum_size.y = height
+		_art_rect.custom_minimum_size.y = height - 4
 
 func _apply_frame_glow(hovered: bool) -> void:
 	if _frame_style == null:
@@ -242,7 +269,7 @@ func _on_mouse_entered() -> void:
 		z_index = 35
 		_apply_frame_glow(true)
 		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(self, "scale", base_scale * 1.12, 0.10)
+		tw.tween_property(self, "scale", base_scale * 1.22, 0.10)
 	elif in_combat_hand:
 		_apply_frame_glow(true)
 

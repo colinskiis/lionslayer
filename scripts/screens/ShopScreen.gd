@@ -193,7 +193,7 @@ func open_shop() -> void:
 		cw.card_clicked.connect(func(_w): if not pbtn.disabled: buy_fn.call())
 		cw.card_hovered.connect(func(w, hov):
 			if hov and not pbtn.disabled:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)
@@ -306,7 +306,7 @@ func _on_open_remove() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, -1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)

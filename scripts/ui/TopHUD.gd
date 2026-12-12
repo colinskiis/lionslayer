@@ -1,6 +1,8 @@
 class_name TopHUD
 extends PanelContainer
 
+var partner_label := Label.new()
+
 signal deck_clicked
 signal potion_clicked(idx: int, origin_global: Vector2)
 signal map_toggled
@@ -131,7 +133,7 @@ func _ready() -> void:
 	_music_btn = Button.new()
 	_music_btn.text = ""
 	UITheme.set_btn_icon(_music_btn, "ui", "music", 20)
-	_music_btn.tooltip_text = "Toggle Ambient Music"
+	_music_btn.tooltip_text = "Toggle music"
 	_music_btn.custom_minimum_size = Vector2(36, 34)
 	UITheme.style_button(_music_btn, UITheme.COL_GOLD_DIM)
 	_music_btn.pressed.connect(func():
@@ -156,7 +158,7 @@ func _ready() -> void:
 	var settings_btn := Button.new()
 	settings_btn.text = ""
 	UITheme.set_btn_icon(settings_btn, "ui", "settings", 20)
-	settings_btn.tooltip_text = "Audio Settings (SFX, Music, Ambience)"
+	settings_btn.tooltip_text = "Settings and controls"
 	settings_btn.custom_minimum_size = Vector2(36, 34)
 	UITheme.style_button(settings_btn, UITheme.COL_GOLD)
 	settings_btn.pressed.connect(func():
@@ -192,6 +194,10 @@ func _ready() -> void:
 	rel_scroll.custom_minimum_size = Vector2(0, 34)
 	rel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rel_row_wrap.add_child(rel_scroll)
+	partner_label.add_theme_color_override("font_color", UITheme.COL_EMERALD)
+	partner_label.add_theme_font_size_override("font_size", 15)
+	partner_label.hide()
+	rel_row_wrap.add_child(partner_label)
 
 	_relics_box = HBoxContainer.new()
 	_relics_box.add_theme_constant_override("separation", 6)
@@ -224,6 +230,7 @@ func refresh() -> void:
 	_cub_label.text = "Cub %d/%d" % [RunState.cub_hp, RunState.cub_max_hp] if RunState.cub_hp > 0 else "Cub fallen"
 	_cub_label.tooltip_text = "The cub takes combat damage for you, ignoring your Block." if RunState.cub_hp > 0 else "Revive your cub at a campfire."
 	_deck_btn.text = "Deck (%d)" % RunState.deck.size()
+	_deck_btn.tooltip_text = "Each playable card in your permanent deck contributes %d Max HP." % int(h["deck_card_hp"]) if h.has("deck_card_hp") else "View your deck"
 
 	for c in _potions_box.get_children():
 		c.queue_free()
@@ -235,7 +242,7 @@ func refresh() -> void:
 			var pdata: Dictionary = GameData.POTIONS[pid]
 			btn.text = ""
 			UITheme.set_btn_icon(btn, "potions", pid, 22)
-			btn.tooltip_text = "%s: %s\n(Left-click to Use, Right-click to Discard)" % [pdata["name"], pdata["desc"]]
+			btn.tooltip_text = "%s: %s\n(Left-click to Use, Right-click for options)" % [pdata["name"], pdata["desc"]]
 			UITheme.style_button(btn, pdata["color"], (pdata["color"] as Color).darkened(0.65))
 			var idx := i
 			var b_ref := btn
@@ -299,6 +306,10 @@ func _on_relic_triggered(relic_id: String) -> void:
 	var badge: PanelContainer = _relic_badges[relic_id]
 	if not is_instance_valid(badge):
 		return
+	var glow := badge.get_theme_stylebox("panel") as StyleBoxFlat
+	glow.shadow_color = UITheme.COL_GOLD
+	glow.shadow_size = 12
+	badge.create_tween().tween_property(glow, "shadow_size", 0, 0.5)
 	badge.scale = Vector2(1.45, 1.45)
 	badge.modulate = Color(1.6, 1.45, 0.85)
 	var tw := create_tween().set_parallel(true)

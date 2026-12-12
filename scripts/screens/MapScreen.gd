@@ -4,6 +4,7 @@ extends Control
 signal node_selected(node_data: Dictionary)
 signal peek_closed
 
+var can_choose := true
 var _peek_mode: bool = false
 var _close_peek_btn: Button
 var _boss_preview_box: VBoxContainer
@@ -25,6 +26,7 @@ var _title_label: Label
 var _sub_label: Label
 var _scroll: ScrollContainer
 var _canvas: Control
+var ink := preload("res://scripts/ui/MapInk.gd").new()
 
 class MapCanvas extends Control:
 	var node_positions: Dictionary = {}
@@ -99,11 +101,19 @@ func _build_ui() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_panel.add_child(_scroll)
+	var stack := VBoxContainer.new()
+	map_panel.add_child(stack)
+	stack.add_child(_scroll)
 
 	_canvas = MapCanvas.new()
 	_canvas.custom_minimum_size = Vector2(860, 1180)
 	_scroll.add_child(_canvas)
+	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_canvas.add_child(ink)
+	ink.setup(stack)
+	visibility_changed.connect(func():
+		if not visible:
+			ink.reset())
 
 	# Legend sidebar
 	var legend := PanelContainer.new()
@@ -187,7 +197,7 @@ func refresh_map(is_peek: bool = false) -> void:
 	var act := RunState.get_current_act()
 	_bg_rect.texture = UITheme.load_tex(act["bg"])
 	_title_label.text = act["name"] + ("  (Viewing Map)" if is_peek else "")
-	_sub_label.text = act["subtitle"]
+	_sub_label.text = act["subtitle"] + "   ·   " + RunState.LEVELS[RunState.difficulty]
 
 	# Update Act Boss preview portrait
 	var boss_enc_key: String = str(act.get("boss_encounter", "act1_boss"))
@@ -197,8 +207,10 @@ func refresh_map(is_peek: bool = false) -> void:
 		_boss_portrait.texture = UITheme.load_tex(bdata["sprite"])
 		_boss_name_lbl.text = bdata["name"]
 
+	ink.reset()
 	for c in _canvas.get_children():
-		c.queue_free()
+		if c != ink:
+			c.queue_free()
 
 	var mc := _canvas as MapCanvas
 	mc.node_positions.clear()
@@ -237,7 +249,7 @@ func refresh_map(is_peek: bool = false) -> void:
 			UITheme.set_btn_icon(btn, "map", ntype, 34 if ntype == "boss" else 26)
 			btn.add_theme_font_size_override("font_size", 14)
 			btn.tooltip_text = "%s (Row %d)" % [meta["label"], r + 1]
-			btn.disabled = (not is_avail) or _peek_mode
+			btn.disabled = (not is_avail) or _peek_mode or not can_choose
 
 			var col: Color = meta["color"]
 			if is_avail:
@@ -254,11 +266,20 @@ func refresh_map(is_peek: bool = false) -> void:
 			var nid: String = n["id"]
 			btn.pressed.connect(func():
 				AudioManager.play("click")
+				if not can_choose or _peek_mode or ink.mode != "":
+					return
 				var visited := RunState.visit_node(nid)
 				node_selected.emit(visited)
 			)
 			mc.add_child(btn)
+			if is_avail or is_cur:
+				btn.pivot_offset = btn.size * 0.5
+				btn.scale = Vector2(0.65, 0.65)
+				var reveal := btn.create_tween()
+				reveal.tween_interval(0.12 if is_avail else 0.0)
+				reveal.tween_property(btn, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+	mc.move_child(ink, -1)
 	mc.queue_redraw()
 	# Scroll smoothly near the player's next available row
 	await get_tree().process_frame

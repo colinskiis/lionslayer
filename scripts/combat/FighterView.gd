@@ -3,6 +3,7 @@ extends Control
 
 signal fighter_hovered(fighter: FighterView, hovered: bool)
 signal defeated
+signal ascended
 
 var is_player: bool = false
 var fighter_id: String = ""
@@ -17,6 +18,8 @@ var move_index: int = 0
 var current_intent: Dictionary = {}
 var dead: bool = false
 var targetable: bool = false
+var _second_phase: Dictionary = {}
+var _phase_name: String = ""
 
 var _rig: FighterRig
 var _intent_panel: PanelContainer
@@ -50,9 +53,11 @@ const STATUS_INFO := {
 	"noxious": {"icon": "☁", "color": Color(0.35, 0.88, 0.48), "desc": "Applies X Poison to all enemies at start of turn."},
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": "Chance to dodge incoming enemy attacks. Lasts X turns."},
-	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Increases Attack damage by +2 per stack. Decreases by 1 at end of turn."},
+	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
+	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Lose 1 at end of turn."},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
-	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 50% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
+	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 40% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
 	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": "At the end of your turn, each stack deals 3 damage to a random enemy."},
 }
 
@@ -66,6 +71,8 @@ func setup_player(hero_data: Dictionary, cur_hp: int, cur_max_hp: int, sprite_sc
 	statuses.clear()
 	climb_dodge_pct = 0
 	dead = false
+	_second_phase = {}
+	_phase_name = ""
 	_build_ui(hero_data["sprite"], sprite_scale, mirror_sprite)
 	_intent_panel.visible = false
 	update_ui()
@@ -81,6 +88,8 @@ func setup_enemy(enemy_data: Dictionary, rng: RandomNumberGenerator) -> void:
 	moves = enemy_data["moves"].duplicate(true)
 	move_index = 0
 	dead = false
+	_second_phase = enemy_data.get("second_phase", {})
+	_phase_name = ""
 	_build_ui(enemy_data["sprite"], float(enemy_data.get("scale", 1.0)))
 	pick_next_intent()
 	update_ui()
@@ -91,7 +100,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 
 	var sprite_h: float = 205.0 * sprite_scale
 	var sprite_w: float = 205.0 * sprite_scale
-	custom_minimum_size = Vector2(maxf(205.0, sprite_w + 14.0), sprite_h + 110.0)
+	# Let the transparent space above large portraits sit behind the intent.
+	var frame_height := minf(sprite_h, 196.0 if not is_player else 232.0)
+	custom_minimum_size = Vector2(maxf(205.0, sprite_w + 14.0), frame_height + (130.0 if not is_player else 90.0))
 	size_flags_vertical = Control.SIZE_SHRINK_END
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_breath_time = randf() * TAU
@@ -140,13 +151,13 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 
 	# Sprite container grounded directly above name/HP bar with subtle ground shadow
 	var sprite_wrap := Control.new()
-	sprite_wrap.custom_minimum_size = Vector2(sprite_w, sprite_h)
+	sprite_wrap.custom_minimum_size = Vector2(sprite_w, frame_height)
 	sprite_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(sprite_wrap)
 
 	var shadow := Panel.new()
 	shadow.size = Vector2(sprite_w * 0.72, 22.0)
-	shadow.position = Vector2(sprite_w * 0.14, sprite_h - 18.0)
+	shadow.position = Vector2(sprite_w * 0.14, frame_height - 18.0)
 	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh_sb := StyleBoxFlat.new()
 	sh_sb.bg_color = Color(0.03, 0.02, 0.02, 0.45)
@@ -157,6 +168,8 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_rig = FighterRig.new()
 	_rig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sprite_wrap.add_child(_rig)
+	_rig.offset_top = frame_height - sprite_h
+	intent_wrap.z_index = 1
 	_rig.setup(UITheme.load_tex(sprite_path), sprite_w, sprite_h, is_player, mirror_sprite)
 
 	# Name
@@ -204,7 +217,8 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_block_badge.add_child(blk_row)
 
 	var bar_wrap := Control.new()
-	bar_wrap.custom_minimum_size = Vector2(165, 22)
+	var boss: bool = GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false)
+	bar_wrap.custom_minimum_size = Vector2(225, 26) if boss else Vector2(165, 22)
 	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_row.add_child(bar_wrap)
 
@@ -327,6 +341,10 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 				ftw.tween_property(_hp_bar_fill_style, "bg_color", base_c, 0.28)
 			update_ui()
 			return 0
+	if remaining >= hp and not _second_phase.is_empty():
+		var dealt := hp
+		_enter_second_phase()
+		return dealt
 	hp = maxi(0, hp - remaining)
 	spawn_floating_text("-%d" % remaining, Color(1.0, 0.28, 0.22))
 	play_hit_flash()
@@ -345,6 +363,25 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 		defeated.emit()
 	return remaining
 
+func get_reserve_hp() -> int:
+	return int(_second_phase.get("hp", 0))
+
+func _enter_second_phase() -> void:
+	var phase := _second_phase
+	_second_phase = {}
+	_phase_name = phase["name"]
+	max_hp = int(phase["hp"])
+	hp = max_hp
+	block = 0
+	moves = phase["moves"]
+	move_index = 0
+	# Keep the current telegraphed intent. The new moves start on the next enemy turn.
+	add_status("strength", int(phase["strength"]))
+	gain_block(int(phase["block"]))
+	spawn_floating_text(_phase_name, UITheme.COL_GOLD)
+	play_roar_anim()
+	ascended.emit()
+
 func heal_hp(amount: int) -> void:
 	if dead or amount <= 0:
 		return
@@ -360,17 +397,31 @@ func pick_next_intent() -> void:
 	current_intent = moves[move_index % moves.size()]
 	move_index += 1
 
-func calc_intent_damage(player_vuln: bool) -> int:
+func calc_intent_damage(player_vuln: bool, extra_strength: int = 0) -> int:
 	if not current_intent.has("damage"):
 		return 0
-	var dmg: float = float(int(current_intent["damage"]) + get_status("strength"))
+	var dmg: float = float(int(current_intent["damage"]) + get_status("strength") + extra_strength)
 	if get_status("weak") > 0:
 		dmg *= 0.75
 	if player_vuln:
 		dmg *= 1.5
 	return maxi(0, int(floor(dmg)))
 
-func update_intent_display(player_vuln: bool, cub_hp: int = 0) -> void:
+static func submerged_damage(hit: int) -> int:
+	return maxi(1, floori(hit * 0.6)) if hit > 0 else 0
+
+func announced_hit(vulnerable: bool, submerged: bool) -> int:
+	if not current_intent.has("damage"):
+		return 0
+	var strength := get_status("ritual") + int(current_intent.get("buffs", {}).get("strength", 0))
+	if get_status("poison") >= hp:
+		if _second_phase.is_empty():
+			return 0
+		strength += int(_second_phase.strength)
+	var hit := calc_intent_damage(vulnerable, strength)
+	return submerged_damage(hit) if submerged else hit
+
+func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool = false) -> void:
 	if is_player or _intent_row == null:
 		return
 	for c in _intent_row.get_children():
@@ -385,12 +436,12 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0) -> void:
 	var icons_to_add: Array[String] = []
 
 	if current_intent.has("damage"):
-		var d := calc_intent_damage(player_vuln)
+		var d := announced_hit(player_vuln, submerged)
 		var hits := int(current_intent.get("hits", 1))
 		var cub_hits := 0
 		var cub_damage := 0
 		if cub_hp > 0:
-			cub_damage = calc_intent_damage(false)
+			cub_damage = announced_hit(false, false)
 			cub_hits = hits if cub_damage == 0 else mini(hits, ceili(float(cub_hp) / cub_damage))
 		var hero_hits := hits - cub_hits
 		var total_d := d * hits
@@ -440,6 +491,8 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0) -> void:
 		lbl.add_theme_font_size_override("font_size", 15)
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
 		_intent_row.add_child(lbl)
+	if get_reserve_hp() > 0:
+		tip += "%s rises with %d HP when this health bar is depleted." % [_second_phase["name"], get_reserve_hp()]
 	_intent_panel.tooltip_text = tip
 	var sb := _intent_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb:
@@ -460,10 +513,18 @@ func update_ui() -> void:
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = hp
 	_hp_label.text = "%d / %d" % [hp, max_hp]
+	if get_reserve_hp() > 0:
+		_hp_label.text = "I · " + _hp_label.text
+	elif not _phase_name.is_empty():
+		_hp_label.text = "II · " + _hp_label.text
 	_block_badge.visible = block > 0
 	_block_label.text = "%d" % block
 	if _hp_bar_bg_style != null:
-		if block > 0:
+		if GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false):
+			_hp_bar_bg_style.border_color = UITheme.COL_BLOCK if block > 0 else UITheme.COL_GOLD
+			_hp_bar_bg_style.set_border_width_all(3)
+			_hp_bar_fill_style.bg_color = Color("b12351") if not _phase_name.is_empty() else Color("97351b")
+		elif block > 0:
 			_hp_bar_bg_style.border_color = Color(0.38, 0.78, 1.0)
 			_hp_bar_bg_style.set_border_width_all(2)
 		else:
@@ -481,7 +542,7 @@ func update_ui() -> void:
 		if k == "climb":
 			pill.tooltip_text = "Climb (%d turns): %d%% chance to dodge incoming enemy attacks!" % [val, climb_dodge_pct]
 		else:
-			pill.tooltip_text = "%s (%d): %s" % [k.capitalize(), val, info["desc"]]
+			pill.tooltip_text = "%s (%d): %s" % [info.get("label", k.capitalize()), val, info["desc"]]
 		var psb := StyleBoxFlat.new()
 		psb.bg_color = (info["color"] as Color).darkened(0.62)
 		psb.border_color = info["color"]
@@ -496,7 +557,7 @@ func update_ui() -> void:
 		var prow := HBoxContainer.new()
 		prow.alignment = BoxContainer.ALIGNMENT_CENTER
 		prow.add_theme_constant_override("separation", 3)
-		prow.add_child(UITheme.make_icon("statuses", k, 16))
+		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 16))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
 		lbl.add_theme_font_size_override("font_size", 12)
@@ -565,4 +626,3 @@ func spawn_floating_text(txt: String, col: Color) -> void:
 	tw.tween_property(lbl, "position:y", lbl.position.y - 55.0, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.25)
 	tw.chain().tween_callback(lbl.queue_free)
-

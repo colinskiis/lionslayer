@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+HEROES = ("tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo")
 
 
 def edit(project, filename, transform):
@@ -104,10 +105,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New JSON Lines file for completed runs")
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--hero", choices=("tiger", "chimp", "eagle", "shark", "wolf"))
-    parser.add_argument("--runs-per-hero", type=int, choices=range(1, 21), default=20,
-                        metavar="1..20")
+    parser.add_argument("--difficulty", choices=["Explorer", "Hunter", "Slayer", "Legend"], default="Explorer")
+    parser.add_argument("--hero", choices=HEROES)
+    parser.add_argument("--runs-per-hero", type=int, choices=range(1, 101), default=20,
+                        metavar="1..100")
+    parser.add_argument("--start-index", type=int, default=0,
+                        help="Index of the first seed and draft style (default 0)")
     args = parser.parse_args()
+    if args.start_index < 0:
+        parser.error("--start-index must be nonnegative")
     output = args.output.resolve()
     if output.exists():
         parser.error(f"Output already exists: {output}")
@@ -121,15 +127,18 @@ def main():
             shutil.copytree(ROOT / "assets", project / "assets")
             subprocess.run([*command, "--editor", "--import"], check=True)
         environment = dict(os.environ, LION_PLAYTEST_OUTPUT=str(output),
+                           LION_PLAYTEST_DIFFICULTY=args.difficulty,
                            LION_PLAYTEST_COUNT=str(args.runs_per_hero),
+                           LION_PLAYTEST_START=str(args.start_index),
                            LION_PLAYTEST_HERO=args.hero or "")
+        expected_runs = args.runs_per_hero * (1 if args.hero else len(HEROES))
         subprocess.run([*command, "--disable-render-loop", "--fixed-fps", "1000", "--script",
-                        "res://tools/playtest_campaign.gd"], env=environment, check=True, timeout=600)
+                        "res://tools/playtest_campaign.gd"], env=environment, check=True,
+                       timeout=max(600, expected_runs * 30))
         if not output.is_file():
             raise RuntimeError("Godot did not produce playtest results")
         with output.open() as stream:
             runs = [json.loads(line) for line in stream]
-        expected_runs = args.runs_per_hero * (1 if args.hero else 5)
         if len(runs) != expected_runs or any(
             run["outcome"] not in {"victory", "defeat"} for run in runs
         ):

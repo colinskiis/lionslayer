@@ -1,5 +1,10 @@
 extends Control
 
+var coop
+var _quit_detail := Label.new()
+var _leave := Button.new()
+var _abandon := Button.new()
+
 var _profile_screen: ProfileSelectScreen
 var _title_screen: TitleScreen
 var _compendium_screen: CompendiumScreen
@@ -17,7 +22,7 @@ var _abandon_modal: ColorRect
 var _keep_playing_btn: Button
 var _end_modal: ColorRect
 var _end_title: Label
-var _end_body: Label
+var _end_body: RichTextLabel
 
 var _current_screen: Control = null
 var _screen_before_map_peek: Control = null
@@ -26,6 +31,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = _build_global_theme()
 	_build_screens()
+	coop = preload("res://scripts/coop/Coop.gd").new()
+	add_child(coop)
+	_title_screen.coop_requested.connect(coop.open)
 	_show_screen(_profile_screen)
 	_profile_screen.refresh_profiles()
 	_top_hud.visible = false
@@ -46,7 +54,8 @@ func _build_screens() -> void:
 	add_child(_profile_screen)
 
 	_title_screen = TitleScreen.new()
-	_title_screen.hero_chosen.connect(_on_hero_chosen)
+	_title_screen.history_pressed.connect(_open_history)
+	_title_screen.hero_chosen.connect(_confirm_start)
 	_title_screen.continue_run_pressed.connect(_on_continue_run)
 	_title_screen.compendium_pressed.connect(_open_compendium)
 	_title_screen.settings_pressed.connect(func(): _settings_modal.open_settings())
@@ -67,6 +76,7 @@ func _build_screens() -> void:
 	add_child(_map_screen)
 
 	_combat_screen = CombatScreen.new()
+	_combat_screen.log_requested.connect(func(entries): _show_journal("Combat log", entries))
 	_combat_screen.combat_won.connect(_on_combat_won)
 	_combat_screen.combat_lost.connect(_on_combat_lost)
 	_combat_screen.request_pile_view.connect(func(t, cards): _deck_modal.show_cards(t, cards))
@@ -141,7 +151,7 @@ func _build_abandon_modal() -> void:
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	content.add_child(title)
 
-	var detail := Label.new()
+	var detail := _quit_detail
 	detail.text = "Save & Quit to resume this run later, or Abandon Run to end it."
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(detail)
@@ -161,7 +171,7 @@ func _build_abandon_modal() -> void:
 	)
 	buttons.add_child(_keep_playing_btn)
 
-	var save_quit_btn := Button.new()
+	var save_quit_btn := _leave
 	save_quit_btn.text = "Save & Quit"
 	save_quit_btn.custom_minimum_size = Vector2(156, 44)
 	UITheme.style_button(save_quit_btn, UITheme.COL_EMERALD, Color(0.12, 0.28, 0.16))
@@ -171,7 +181,7 @@ func _build_abandon_modal() -> void:
 	)
 	buttons.add_child(save_quit_btn)
 
-	var abandon_btn := Button.new()
+	var abandon_btn := _abandon
 	abandon_btn.text = "Abandon Run"
 	abandon_btn.custom_minimum_size = Vector2(148, 44)
 	UITheme.style_button(abandon_btn, UITheme.COL_CRIMSON)
@@ -183,6 +193,9 @@ func _build_abandon_modal() -> void:
 	buttons.add_child(abandon_btn)
 
 func _ask_to_abandon_run() -> void:
+	_abandon.visible = not coop.active
+	_leave.text = "Leave Co-op" if coop.active else "Save & Quit"
+	_quit_detail.text = "Both players leave. Resume from the last shared map." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
 	_abandon_modal.show()
 	_keep_playing_btn.grab_focus()
 
@@ -215,7 +228,7 @@ func _build_end_modal() -> void:
 	_end_modal.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 320)
+	panel.custom_minimum_size = Vector2(810, 610)
 	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 16, 3))
 	center.add_child(panel)
 
@@ -230,10 +243,11 @@ func _build_end_modal() -> void:
 	_end_title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	v.add_child(_end_title)
 
-	_end_body = Label.new()
-	_end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_body = RichTextLabel.new()
+	_end_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_end_body.bbcode_enabled = true
 	_end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_body.add_theme_font_size_override("font_size", 16)
+	_end_body.add_theme_font_size_override("normal_font_size", 16)
 	_end_body.add_theme_color_override("font_color", UITheme.COL_TEXT)
 	v.add_child(_end_body)
 
@@ -274,9 +288,27 @@ func _open_compendium() -> void:
 	_show_screen(_compendium_screen)
 	_compendium_screen.open_compendium()
 
-func _on_hero_chosen(hero_id: String) -> void:
+func _confirm_start(hero_id: String) -> void:
+	if not RunState.has_saved_run():
+		_on_hero_chosen(hero_id)
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Replace saved run?"
+	dialog.dialog_text = "Embarking will permanently erase this profile’s saved run. Continue?"
+	dialog.ok_button_text = "Replace run"
+	dialog.cancel_button_text = "Keep save"
+	add_child(dialog)
+	dialog.confirmed.connect(_on_hero_chosen.bind(hero_id))
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible:
+			dialog.queue_free()
+	)
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()
+
+func _on_hero_chosen(hero_id: String, level: int = -1) -> void:
 	RunState.delete_saved_run()
-	RunState.start_new_run(hero_id)
+	RunState.start_new_run(hero_id, _title_screen.difficulty if level < 0 else level)
 	_screen_before_map_peek = null
 	_top_hud.visible = true
 	_top_hud.refresh()
@@ -297,11 +329,11 @@ func _capture_resume_info() -> Dictionary:
 	elif active_scr == _event_screen:
 		return {"screen": "event"}
 	elif active_scr == _reward_screen:
-		return {"screen": "reward", "was_boss": _reward_screen._was_boss}
+		return {"screen": "reward", "was_boss": _reward_screen._was_boss, "offer": _reward_screen.offer}
 	return {"screen": "map"}
 
 func _save_and_quit_to_title() -> void:
-	if RunState.active:
+	if RunState.active and not coop.active:
 		RunState.save_run(_capture_resume_info())
 	_return_to_title()
 
@@ -337,16 +369,26 @@ func _on_continue_run() -> void:
 			_event_screen.open_random_event()
 		"reward":
 			_show_screen(_reward_screen)
-			_reward_screen.setup_rewards("boss" if bool(resume.get("was_boss", false)) else "combat")
+			var was_boss := bool(resume.get("was_boss", false))
+			var unlocked_hero := ""
+			# A save may be paused after defeating the third boss.
+			if was_boss and RunState.act_index == 2 and RunState.stats_bosses_slain >= 3:
+				if Compendium.record_act3_boss_clear(RunState.hero_id):
+					unlocked_hero = "duo"
+			_reward_screen.setup_rewards("boss" if was_boss else "combat", false, unlocked_hero, resume.get("offer", {}), not resume.has("offer"))
 		_:
 			_open_map()
 
 func _open_map() -> void:
 	_screen_before_map_peek = null
 	_show_screen(_map_screen)
+	if coop.active:
+		coop.arrive()
 	_map_screen.refresh_map(false)
 
 func _on_hud_map_toggled() -> void:
+	if coop.active and _current_screen == _blessing_screen:
+		return
 	if _current_screen == _map_screen and _screen_before_map_peek != null:
 		_close_map_peek()
 	elif _current_screen != _map_screen and _current_screen != _title_screen and _current_screen != _compendium_screen:
@@ -362,6 +404,11 @@ func _close_map_peek() -> void:
 
 func _on_map_node_selected(node_data: Dictionary) -> void:
 	var ntype: String = str(node_data.get("type", "combat"))
+	if coop.active:
+		if coop.hosting:
+			coop.choose(node_data)
+		if ntype in ["combat", "elite", "boss"]:
+			return
 	var act_num := RunState.act_index + 1
 	match ntype:
 		"combat":
@@ -392,13 +439,21 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 			_event_screen.open_random_event()
 
 func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void:
+	if coop.active:
+		coop.finish_fight(true)
 	var unlocked_hero := ""
 	if encounter_kind == "boss" and RunState.act_index == 0:
 		if Compendium.record_act1_boss_clear(RunState.hero_id):
 			unlocked_hero = "shark"
 	elif encounter_kind == "boss" and RunState.act_index == 1:
+		var anteater_was_unlocked := Compendium.is_anteater_unlocked()
 		if Compendium.record_act2_boss_clear(RunState.hero_id):
 			unlocked_hero = "wolf"
+		if not anteater_was_unlocked and Compendium.is_anteater_unlocked():
+			unlocked_hero = "anteater"
+	elif encounter_kind == "boss" and RunState.act_index == 2:
+		if Compendium.record_act3_boss_clear(RunState.hero_id):
+			unlocked_hero = "duo"
 	_show_screen(_reward_screen)
 	_reward_screen.setup_rewards(encounter_kind, recruited_cub, unlocked_hero)
 
@@ -416,9 +471,13 @@ func _on_reward_finished(was_boss: bool) -> void:
 		_open_map()
 
 func _on_combat_lost() -> void:
+	if coop.active:
+		coop.finish_fight(false)
 	_show_end_screen(false)
 
 func _on_hud_potion_clicked(idx: int, origin_global: Vector2) -> void:
+	if coop.active and coop.at_map:
+		return
 	if idx < 0 or idx >= RunState.potions.size():
 		return
 	var pid: String = RunState.potions[idx]
@@ -436,22 +495,68 @@ func _show_end_screen(victory: bool) -> void:
 	RunState.delete_saved_run()
 	_abandon_modal.hide()
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
-	var stats := "\n\nAct Reached: %d   •   Floor: %d\nEnemies Slain: %d   •   Bosses Slain: %d\nDamage Dealt: %d   •   Cards Played: %d\nFinal Deck: %d Cards   •   Relics: %d" % [
-		RunState.act_index + 1, RunState.floor_num,
-		RunState.stats_enemies_slain, RunState.stats_bosses_slain,
-		RunState.stats_damage_dealt, RunState.stats_cards_played,
-		RunState.deck.size(), RunState.relics.size()
-	]
+	var stats := RunState.report
+	var plays: Dictionary = stats.plays
+	var favorite := "—"
+	for card in plays:
+		if plays[card] > plays.get(favorite, 0):
+			favorite = card
+	if plays.has(favorite):
+		favorite += "  ×%d" % plays[favorite]
+	var deck := PackedStringArray()
+	var builds := {}
+	for card in RunState.deck:
+		deck.append(GameData.get_card_display_name(card))
+		for tag in GameData.mechanic_tags(card):
+			builds[tag] = builds.get(tag, 0) + 1
+	var tags := builds.keys()
+	tags.sort_custom(func(a,b): return builds[a] > builds[b])
+	var breakdown := PackedStringArray()
+	for tag in tags:
+		breakdown.append("%s %d" % [tag, builds[tag]])
+	var relics := PackedStringArray()
+	for id in RunState.relics:
+		relics.append(GameData.RELICS[id].name)
+	var unlocks := PackedStringArray()
+	for id in ["shark", "wolf", "anteater", "duo"]:
+		unlocks.append("%s %s" % [GameData.HEROES[id].species, _title_screen._unlock_requirement(id).progress])
+	var seconds := int(RunState.elapsed_ms() / 1000.0)
+	var headline := "%s   ·   %s   ·   Act %d / Floor %d   ·   %d:%02d" % [
+		h.name, "Victory" if victory else "Defeat", RunState.act_index + 1, RunState.floor_num, int(seconds / 60.0), seconds % 60]
+	if coop.active:
+		headline = "Co-op  ·  " + headline
+	var lines := PackedStringArray()
+	if not victory:
+		lines.append("Fell to  ·  " + (str(stats.cause) if stats.cause else "Event damage"))
+	lines.append("Enemies slain  %d     •     Turns  %d     •     Cards played  %d" % [RunState.stats_enemies_slain, RunState.stats_turns_taken, RunState.stats_cards_played])
+	lines.append("Damage dealt  %d     •     Best attack hit  %d     •     Damage blocked  %d" % [RunState.stats_damage_dealt, stats.best, stats.blocked])
+	lines.append("Most played  ·  " + favorite)
+	lines.append("Bosses defeated  ·  " + (", ".join(stats.bosses) if stats.bosses else "None"))
+	lines.append("Unlock progress  ·  " + "   /   ".join(unlocks))
+	lines.append("Difficulty  ·  %s     •     Seed  ·  %s" % [RunState.LEVELS[RunState.difficulty], stats.seed])
+	lines.append("\n[color=#efc479]DECK MECHANICS[/color]\n" + "   ·   ".join(breakdown))
+	lines.append("\n[color=#efc479]RELICS  ·  %d[/color]\n%s" % [relics.size(), ", ".join(relics)])
+	lines.append("\n[color=#efc479]FINAL DECK  ·  %d[/color]\n%s" % [deck.size(), ", ".join(deck)])
+	var summary := "[color=#efc479]" + headline + "[/color]\n\n" + "\n".join(lines)
+	Compendium.history.push_front(summary)
+	if Compendium.history.size() > 50:
+		Compendium.history.pop_back()
+	Compendium.save_data()
+	AudioManager.finish_run(victory)
+	_end_title.text = "THE LION EMPEROR FALLS!" if victory else "FALLEN IN THE SAVANNA"
+	_end_title.add_theme_color_override("font_color", UITheme.COL_GOLD if victory else UITheme.COL_CRIMSON)
+	_end_body.text = "[center]" + summary + "[/center]"
+	_end_body.scroll_to_line(0)
 	if victory:
-		AudioManager.play("victory")
-		_end_title.text = "THE LION EMPEROR FALLS!"
-		_end_title.add_theme_color_override("font_color", UITheme.COL_GOLD)
-		_end_body.text = "Victory! As the %s, you conquered all 3 Acts of the Savanna!" % h["name"] + stats
+		_end_modal.modulate.a = 0.0
+		_end_modal.create_tween().tween_property(_end_modal, "modulate:a", 1.0, 0.55)
+		_end_title.pivot_offset = _end_title.size * 0.5
+		_end_title.scale = Vector2(0.75, 0.75)
+		_end_title.create_tween().tween_property(_end_title, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		for x in [0.16, 0.84]:
+			CombatVFX.spawn_on(_end_modal, _end_modal.size * Vector2(x, 0.18), "roar", UITheme.COL_GOLD)
 	else:
-		AudioManager.play("defeat")
-		_end_title.text = "FALLEN IN THE SAVANNA"
-		_end_title.add_theme_color_override("font_color", UITheme.COL_CRIMSON)
-		_end_body.text = "Your %s fell in battle. Sharpen your claws and challenge the pride again!" % h["name"] + stats
+		_end_modal.modulate.a = 1.0
 	_end_modal.visible = true
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -491,6 +596,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _return_to_title() -> void:
+	if coop.active:
+		coop.close()
 	if RunState.active:
 		_combat_screen.stop_combat()
 	RunState.active = false
@@ -501,3 +608,33 @@ func _return_to_title() -> void:
 	_title_screen.refresh_unlocks()
 	_show_screen(_title_screen)
 	AudioManager.set_title_music()
+
+func _open_history() -> void:
+	var entries := Compendium.history
+	_show_journal("Run history", "\n\n─────────────────────────────────────────────\n\n".join(entries) if entries else "Complete a run to see it here.")
+
+func _show_journal(heading: String, content: String) -> void:
+	var journal := AcceptDialog.new()
+	journal.title = heading
+	var style := UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD_DIM, 10, 2)
+	journal.add_theme_stylebox_override("panel", style)
+	var border := style.duplicate() as StyleBoxFlat
+	border.expand_margin_top = 32
+	journal.add_theme_stylebox_override("embedded_border", border)
+	UITheme.style_button(journal.get_ok_button(), UITheme.COL_GOLD)
+	journal.ok_button_text = "Close"
+	var body := RichTextLabel.new()
+	body.bbcode_enabled = true
+	body.add_theme_color_override("default_color", UITheme.COL_TEXT)
+	body.add_theme_font_size_override("normal_font_size", AudioManager.reading_size + 2)
+	body.text = content
+	body.custom_minimum_size = Vector2(730, 450)
+	journal.add_child(body)
+	add_child(journal)
+	_combat_screen.input_blocked = true
+	journal.visibility_changed.connect(func():
+		if not journal.visible:
+			_update_modal_input()
+			journal.queue_free()
+	)
+	journal.popup_centered()

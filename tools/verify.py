@@ -1,0 +1,27 @@
+"""Run gameplay checks using the same save isolation as the LAN tests."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from verify_coop import ROOT, prepare
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="lion-verify-") as temp:
+        project = Path(temp) / "game"
+        prepare(project)
+        for test in ("verify_game.gd", "verify_expansion.gd", "verify_routes.gd"):
+            shutil.copy2(ROOT / "tools" / test, project / "tools")
+            result = subprocess.run(
+                ["godot", "--headless", "--path", project, "--script", "res://tools/" + test],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120,
+            )
+            print(result.stdout)
+            result.check_returncode()
+            if "SCRIPT ERROR" in result.stdout or "ERROR:" in result.stdout:
+                raise RuntimeError(test + " reported errors")
+
+
+if __name__ == "__main__":
+    main()

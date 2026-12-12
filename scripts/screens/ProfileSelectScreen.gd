@@ -80,7 +80,7 @@ func _build_ui() -> void:
 
 	var set_btn := Button.new()
 	set_btn.text = ""
-	set_btn.tooltip_text = "Audio Settings"
+	set_btn.tooltip_text = "Settings and controls"
 	UITheme.set_btn_icon(set_btn, "ui", "settings", 20)
 	set_btn.custom_minimum_size = Vector2(40, 38)
 	UITheme.style_button(set_btn, UITheme.COL_GOLD_DIM, Color(0.14, 0.10, 0.10, 0.86))

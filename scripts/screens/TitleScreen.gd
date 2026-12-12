@@ -1,12 +1,25 @@
 class_name TitleScreen
 extends Control
 
+signal history_pressed
 signal hero_chosen(hero_id: String)
 signal continue_run_pressed
 signal compendium_pressed
 signal settings_pressed
 signal switch_profile_pressed
 
+signal coop_requested(hero: String)
+var difficulty := 0
+var _level_button := Button.new()
+var _level_picker := PopupPanel.new()
+var _level_choices: Array[Button] = []
+const LEVEL_COLORS := [Color("76dbb3"), Color("ffcf70"), Color("ff9166"), Color("df9aff")]
+const LEVEL_HINTS := [
+	"Original challenge. Energy relics can stack freely.",
+	"Four base energy at most. Tougher bosses from Act III.",
+	"Four base energy at most. Stronger bosses and enemies.",
+	"Four base energy at most. The fiercest enemies in every act."
+]
 var _selected_hero: String = "tiger"
 
 var _bg_rect: TextureRect
@@ -94,6 +107,12 @@ func _build_ui() -> void:
 		switch_profile_pressed.emit()
 	)
 	left_box.add_child(_profile_btn)
+	var coop := Button.new()
+	coop.text = "Co-op"
+	coop.custom_minimum_size = Vector2(76, 38)
+	UITheme.style_button(coop, UITheme.COL_EMERALD)
+	coop.pressed.connect(func(): coop_requested.emit(_selected_hero))
+	left_box.add_child(coop)
 
 	var title_col := VBoxContainer.new()
 	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -110,7 +129,7 @@ func _build_ui() -> void:
 	title_col.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Ascend the Three Acts of the Savanna and Overthrow the Lion Emperor"
+	sub.text = "Survive Five Acts and Overthrow the Lion Emperor"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", Color(0.92, 0.86, 0.78))
@@ -124,6 +143,12 @@ func _build_ui() -> void:
 	top_btns.add_theme_constant_override("separation", 10)
 	top_bar.add_child(top_btns)
 
+	var history := Button.new()
+	history.text = "Run History"
+	history.add_theme_font_size_override("font_size", 13)
+	UITheme.style_button(history, UITheme.COL_GOLD_DIM)
+	history.pressed.connect(history_pressed.emit)
+	top_btns.add_child(history)
 	var comp_btn := Button.new()
 	comp_btn.text = "Compendium"
 	UITheme.set_btn_icon(comp_btn, "ui", "compendium", 20)
@@ -138,7 +163,7 @@ func _build_ui() -> void:
 
 	var set_btn := Button.new()
 	set_btn.text = ""
-	set_btn.tooltip_text = "Audio Settings"
+	set_btn.tooltip_text = "Settings and controls"
 	UITheme.set_btn_icon(set_btn, "ui", "settings", 20)
 	set_btn.custom_minimum_size = Vector2(40, 38)
 	UITheme.style_button(set_btn, UITheme.COL_GOLD_DIM, Color(0.14, 0.10, 0.10, 0.86))
@@ -231,6 +256,7 @@ func _build_ui() -> void:
 	rel_row.add_child(_relic_icon)
 
 	var rel_txt := VBoxContainer.new()
+	rel_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rel_txt.add_theme_constant_override("separation", 2)
 	rel_row.add_child(rel_txt)
 
@@ -242,6 +268,7 @@ func _build_ui() -> void:
 	rel_txt.add_child(_relic_name_lbl)
 
 	_relic_desc_lbl = Label.new()
+	_relic_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_relic_desc_lbl.add_theme_font_size_override("font_size", 14)
 	_relic_desc_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78))
 	_relic_desc_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
@@ -314,9 +341,7 @@ func _build_ui() -> void:
 	bottom_bar.add_theme_constant_override("separation", 20)
 	root_vbox.add_child(bottom_bar)
 
-	var bal_spacer := Control.new()
-	bal_spacer.custom_minimum_size = Vector2(180, 10)
-	bottom_bar.add_child(bal_spacer)
+	_build_level_picker(bottom_bar)
 
 	var roster_row := HBoxContainer.new()
 	roster_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -324,10 +349,10 @@ func _build_ui() -> void:
 	roster_row.add_theme_constant_override("separation", 14)
 	bottom_bar.add_child(roster_row)
 
-	for hid in ["tiger", "chimp", "eagle", "shark", "wolf"]:
+	for hid in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[hid]
 		var pbtn := Button.new()
-		pbtn.custom_minimum_size = Vector2(108, 94)
+		pbtn.custom_minimum_size = Vector2(100, 94)
 		pbtn.tooltip_text = "%s — %s" % [h["name"], h["title"]]
 		pbtn.text = h["species"]
 		pbtn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -359,6 +384,57 @@ func refresh_unlocks() -> void:
 	_refresh_profile_btn()
 	_select_hero(_selected_hero)
 
+func _build_level_picker(bar: HBoxContainer) -> void:
+	_level_button.custom_minimum_size = Vector2(132, 62)
+	_level_button.add_theme_font_size_override("font_size", 15)
+	bar.add_child(_level_button)
+	add_child(_level_picker)
+	_level_picker.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color("21191c"), UITheme.COL_GOLD_DIM, 14, 2))
+	var margin := MarginContainer.new()
+	for side in ["top", "bottom", "left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 22)
+	_level_picker.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	margin.add_child(column)
+	var heading := Label.new()
+	heading.text = "Choose difficulty"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 24)
+	heading.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	column.add_child(heading)
+	for level in RunState.LEVELS.size():
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(532, 64)
+		btn.add_theme_font_size_override("font_size", 16)
+		btn.pressed.connect(_select_level.bind(level))
+		column.add_child(btn)
+		_level_choices.append(btn)
+	var note := Label.new()
+	note.text = "Cards can always grant extra energy. Saved runs keep their difficulty."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", UITheme.COL_GOLD_DIM)
+	column.add_child(note)
+	_level_button.pressed.connect(func():
+		_level_picker.popup_centered()
+		_level_choices[difficulty].grab_focus()
+	)
+	_select_level(0)
+
+func _select_level(level: int) -> void:
+	difficulty = level
+	_level_button.text = "DIFFICULTY\n%s  ▾" % RunState.LEVELS[level]
+	_level_button.tooltip_text = LEVEL_HINTS[level]
+	UITheme.style_button(_level_button, LEVEL_COLORS[level])
+	for i in _level_choices.size():
+		var btn := _level_choices[i]
+		btn.text = ("✓  " if i == level else "") + RunState.LEVELS[i] + "\n" + LEVEL_HINTS[i]
+		UITheme.style_button(btn, LEVEL_COLORS[i], LEVEL_COLORS[i].darkened(0.73) if i == level else Color("261e20"))
+	if _level_picker.visible:
+		_level_picker.hide()
+		_level_button.grab_focus()
+
 func _refresh_profile_btn() -> void:
 	if _profile_btn == null:
 		return
@@ -377,7 +453,7 @@ func _refresh_profile_btn() -> void:
 			var cur_hp := int(info.get("hp", 0))
 			var max_h := int(info.get("max_hp", 0))
 			_continue_btn.icon = UITheme.load_tex(GameData.HEROES[hid]["sprite"]) if GameData.HEROES.has(hid) else null
-			_continue_btn.text = "  CONTINUE RUN  •  %s  (Act %d, Floor %d  •  %d/%d HP)  →" % [sp, act_num, flr, cur_hp, max_h]
+			_continue_btn.text = "  CONTINUE RUN  •  %s  •  %s  (Act %d, Floor %d  •  %d/%d HP)  →" % [sp, RunState.LEVELS[info.difficulty], act_num, flr, cur_hp, max_h]
 
 func _select_hero(hid: String) -> void:
 	_selected_hero = hid
@@ -416,19 +492,10 @@ func _select_hero(hid: String) -> void:
 		_hp_lbl.text = "?? / ?? HP"
 		_gold_lbl.text = "?? Gold"
 		_energy_lbl.text = "? Energy"
-		if hid == "wolf":
-			var wprog := Compendium.get_wolf_unlock_count()
-			var wt := "✓" if Compendium.has_beaten_act2_boss("tiger") else "○"
-			var wc := "✓" if Compendium.has_beaten_act2_boss("chimp") else "○"
-			var we := "✓" if Compendium.has_beaten_act2_boss("eagle") else "○"
-			var ws := "✓" if Compendium.has_beaten_act2_boss("shark") else "○"
-			_desc_lbl.text = "Defeat the Act II Boss with Tiger, Chimpanzee, Eagle, and Shark to unlock this hero!\n\nAct II Boss Progress (%d / 4):   %s Tiger   •   %s Chimp   •   %s Eagle   •   %s Shark" % [wprog, wt, wc, we, ws]
-		else:
-			var prog := Compendium.get_shark_unlock_count()
-			var t_mark := "✓" if Compendium.has_beaten_act1_boss("tiger") else "○"
-			var c_mark := "✓" if Compendium.has_beaten_act1_boss("chimp") else "○"
-			var e_mark := "✓" if Compendium.has_beaten_act1_boss("eagle") else "○"
-			_desc_lbl.text = "Defeat the Act I Boss with Tiger, Chimpanzee, and Eagle to unlock this hero!\n\nAct I Boss Progress (%d / 3):   %s Tiger   •   %s Chimp   •   %s Eagle" % [prog, t_mark, c_mark, e_mark]
+		var requirement := _unlock_requirement(hid)
+		_desc_lbl.text = "%s\n\nProgress (%s)  •  %s" % [
+			requirement["description"], requirement["progress"], requirement["checklist"],
+		]
 		_relic_icon.texture = UITheme.icon("relics", h["starter_relic"])
 		_relic_icon.modulate = Color(0.05, 0.05, 0.06, 0.95)
 		_relic_name_lbl.text = "Starter Relic: ???"
@@ -460,18 +527,46 @@ func _select_hero(hid: String) -> void:
 			pb.icon = null
 			pb.text = "?"
 			pb.add_theme_font_size_override("font_size", 44)
-			if str(key) == "wolf":
-				pb.tooltip_text = "Locked — Defeat Act II Boss with Tiger, Chimp, Eagle & Shark (%d/4)" % Compendium.get_wolf_unlock_count()
-			else:
-				pb.tooltip_text = "Locked — Defeat Act I Boss with Tiger, Chimp & Eagle (%d/3)" % Compendium.get_shark_unlock_count()
+			var requirement := _unlock_requirement(str(key))
+			pb.tooltip_text = "%s (%s)" % [requirement["description"], requirement["progress"]]
 			UITheme.style_button(pb, Color(1.0, 0.88, 0.30) if is_sel else Color(0.34, 0.36, 0.40), Color(0.02, 0.02, 0.03, 0.98))
 			pb.modulate = Color.WHITE if is_sel else Color(0.82, 0.82, 0.86)
 
 	_embark_btn.disabled = not unlocked
 	if unlocked:
 		_embark_btn.text = "EMBARK  →"
-	elif hid == "wolf":
-		_embark_btn.text = "LOCKED (%d/4)" % Compendium.get_wolf_unlock_count()
 	else:
-		_embark_btn.text = "LOCKED (%d/3)" % Compendium.get_shark_unlock_count()
+		_embark_btn.text = "LOCKED (%s)" % _unlock_requirement(hid)["progress"]
 	UITheme.style_button(_embark_btn, Color(1.0, 0.88, 0.32) if unlocked else Color(0.42, 0.46, 0.52), accent.darkened(0.55) if unlocked else Color(0.14, 0.14, 0.18))
+
+
+func _unlock_requirement(hero_id: String) -> Dictionary:
+	var act := "I" if hero_id == "shark" else "II"
+	var required := Compendium.SHARK_UNLOCK_HEROES
+	if hero_id == "wolf":
+		required = Compendium.WOLF_UNLOCK_HEROES
+	elif hero_id == "anteater":
+		required = Compendium.ANTEATER_UNLOCK_HEROES
+	elif hero_id == "duo":
+		act = "III"
+		required = Compendium.DUO_UNLOCK_HEROES
+	var names := PackedStringArray()
+	var checklist := PackedStringArray()
+	var count := 0
+	for hero in required:
+		var cleared: bool
+		match act:
+			"I": cleared = Compendium.has_beaten_act1_boss(hero)
+			"II": cleared = Compendium.has_beaten_act2_boss(hero)
+			_: cleared = Compendium.has_beaten_act3_boss(hero)
+		var species: String = GameData.HEROES[hero]["species"]
+		names.append(species)
+		checklist.append(("%s %s" % ["✓" if cleared else "○", species]))
+		if cleared:
+			count += 1
+	var boss := "the Jade Queen (Act III)" if act == "III" else "the Act %s boss" % act
+	return {
+		"description": "Defeat %s with %s to unlock this hero." % [boss, ", ".join(names)],
+		"progress": "%d/%d" % [count, required.size()],
+		"checklist": "  •  ".join(checklist),
+	}

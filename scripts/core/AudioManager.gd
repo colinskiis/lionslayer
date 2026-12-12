@@ -10,12 +10,22 @@ var _pools: Dictionary = {} # sfx_name -> Array[AudioStream] (multi-sample CC0 F
 var _last_pool_idx: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
-var _music_player: AudioStreamPlayer
-var _ambience_player: AudioStreamPlayer
-var _music_tracks: Dictionary = {}
-var _ambience_stream: AudioStreamWAV
-var _current_music_act: int = -1 # -1 = none, 0..2 = Acts 1..3, 99 = Title Screen jungle drums
+const ACTS := ["savanna", "canyon", "savanna", "canyon", "citadel"]
+const BOSSES := ["warden", "jaguar", "warden", "jaguar", "emperor"]
+const MUSIC := "Lion Music"
+const AIR := "Lion Ambience"
 
+# Crossfading voices share a bus so user volume changes never fight a fade.
+var _voices: Dictionary = {}
+var _cue := ""
+var _air := ""
+var _combat := false
+var _stinger: AudioStreamPlayer
+var _stem_fade: Tween
+var _duck: Tween
+
+var reading_size := 14
+var fullscreen := false
 var master_vol: float = 0.85
 var sfx_vol: float = 0.85
 var music_vol: float = 0.75
@@ -29,13 +39,14 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
-	_music_player = AudioStreamPlayer.new()
-	add_child(_music_player)
-	_ambience_player = AudioStreamPlayer.new()
-	add_child(_ambience_player)
+	for bus in [MUSIC, AIR]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	_stinger = AudioStreamPlayer.new()
+	_stinger.bus = MUSIC
+	add_child(_stinger)
 	_build_sounds()
-	_build_ambient_music()
-	_ambience_stream = _make_savanna_ambience()
 	_apply_volumes()
 
 func set_master_vol(v: float) -> void:
@@ -66,25 +77,19 @@ func _apply_volumes() -> void:
 
 	for p in _players:
 		p.volume_db = sfx_db
-	if _music_player:
-		_music_player.volume_db = mus_db
-		if mus_lin <= 0.001:
-			_music_player.stop()
-		elif _current_music_act >= 0 and not _music_player.playing and _music_tracks.has(_current_music_act):
-			_music_player.stream = _music_tracks[_current_music_act]
-			_music_player.play()
-	if _ambience_player:
-		_ambience_player.volume_db = amb_db
-		if amb_lin <= 0.001:
-			_ambience_player.stop()
-		elif _current_music_act >= 0 and not _ambience_player.playing and _ambience_stream != null:
-			_ambience_player.stream = _ambience_stream
-			_ambience_player.play()
+	if _stinger:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC), mus_db)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(AIR), amb_db)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(MUSIC), mus_lin <= 0.001)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(AIR), amb_lin <= 0.001)
 
 func save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({
+			"reading_size": reading_size,
+			"speed": Engine.time_scale,
+			"fullscreen": fullscreen,
 			"master_vol": master_vol,
 			"sfx_vol": sfx_vol,
 			"music_vol": music_vol,
@@ -101,170 +106,163 @@ func load_settings() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	f.close()
 	if typeof(parsed) == TYPE_DICTIONARY:
+		reading_size = clampi(int(parsed.get("reading_size", 14)), 14, 18)
+		Engine.time_scale = clampf(float(parsed.get("speed", 1.0)), 0.75, 2.0)
+		if parsed.get("fullscreen", false):
+			set_fullscreen(true)
 		master_vol = clampf(float(parsed.get("master_vol", 0.85)), 0.0, 1.0)
 		sfx_vol = clampf(float(parsed.get("sfx_vol", 0.85)), 0.0, 1.0)
 		music_vol = clampf(float(parsed.get("music_vol", 0.75)), 0.0, 1.0)
 		ambience_vol = clampf(float(parsed.get("ambience_vol", 0.70)), 0.0, 1.0)
 
+func set_fullscreen(enabled: bool) -> void:
+	fullscreen = enabled
+	if DisplayServer.get_name() != "headless":
+		get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
+
+func stop_score() -> void:
+	if _duck:
+		_duck.kill()
+	if _stem_fade:
+		_stem_fade.kill()
+	for voice in _voices.values():
+		voice.player.stop()
+		voice.player.queue_free()
+	_voices.clear()
+	_cue = ""
+	_air = ""
+	_combat = false
+	if _stinger:
+		_stinger.stop()
+
+func _track(key: String, looping: bool = true) -> AudioStreamOggVorbis:
+	var track := load("res://assets/music/%s.ogg" % key) as AudioStreamOggVorbis
+	track.loop = looping
+	return track
+
+func _start_voice(key: String, bus: String) -> AudioStreamPlayer:
+	if _voices.has(key):
+		return _voices[key].player
+	var player := AudioStreamPlayer.new()
+	player.bus = bus
+	player.volume_db = -80
+	if key in ACTS:
+		# One playback clock keeps the percussion on the same beat as the orchestra.
+		var layers := AudioStreamSynchronized.new()
+		layers.stream_count = 2
+		layers.set_sync_stream(0, _track(key))
+		layers.set_sync_stream(1, _track(key + "_combat"))
+		layers.set_sync_stream_volume(1, -80)
+		player.stream = layers
+	else:
+		player.stream = _track(key)
+	add_child(player)
+	_voices[key] = {"player": player, "fade": null}
+	player.play()
+	return player
+
+func _fade(key: String, gain: float, seconds: float) -> void:
+	if not _voices.has(key):
+		return
+	var voice: Dictionary = _voices[key]
+	var player: AudioStreamPlayer = voice.player
+	if voice.fade:
+		voice.fade.kill()
+	var fade := player.create_tween().set_ignore_time_scale(true)
+	voice.fade = fade
+	var initial := db_to_linear(player.volume_db)
+	# Interpolate squared amplitudes for a constant-power transition.
+	fade.tween_method(func(power: float):
+		player.volume_db = linear_to_db(maxf(0.0001, sqrt(power)))
+	, initial * initial, gain * gain, seconds)
+	if gain == 0.0:
+		fade.tween_callback(func():
+			_voices.erase(key)
+			player.stop()
+			player.queue_free()
+		)
+
+func _switch(key: String, air: String, seconds := 1.65) -> void:
+	if not _stinger:
+		return # Accelerated campaign tests omit audio initialization.
+	if _air != air:
+		_fade(_air, 0, 2.0)
+		_air = air
+		_start_voice(air, AIR)
+		_fade(air, 1, 2.0)
+	if _cue == key:
+		return
+	if _stem_fade:
+		_stem_fade.kill()
+	if _duck:
+		_duck.kill()
+	_stinger.stop()
+	# A victory or a new scene can interrupt an earlier crossfade.
+	for old in _voices.keys():
+		if old != key and _voices[old].player.bus == MUSIC:
+			_fade(old, 0.0, seconds if old == _cue else minf(0.24, seconds))
+	_cue = key
+	_combat = false
+	if key != "":
+		var player := _start_voice(key, MUSIC)
+		if player.stream is AudioStreamSynchronized:
+			(player.stream as AudioStreamSynchronized).set_sync_stream_volume(1, -80)
+		_fade(key, 1, seconds)
+
 func set_title_music() -> void:
-	_current_music_act = 99
-	if _music_player and not muted and not music_muted and master_vol * music_vol > 0.001:
-		if _music_tracks.has(99):
-			if _music_player.stream != _music_tracks[99] or not _music_player.playing:
-				_music_player.stream = _music_tracks[99]
-				_music_player.play()
-	if _ambience_player and not muted and master_vol * ambience_vol > 0.001:
-		if _ambience_stream != null and not _ambience_player.playing:
-			_ambience_player.stream = _ambience_stream
-			_ambience_player.play()
-	_apply_volumes()
+	_switch("title", "savanna_air")
 
 func set_act_music(act_idx: int) -> void:
-	_current_music_act = clampi(act_idx, 0, 2)
-	if _music_player and not muted and not music_muted and master_vol * music_vol > 0.001:
-		if _music_tracks.has(_current_music_act):
-			_music_player.stream = _music_tracks[_current_music_act]
-			_music_player.play()
-	if _ambience_player and not muted and master_vol * ambience_vol > 0.001:
-		if _ambience_stream != null and not _ambience_player.playing:
-			_ambience_player.stream = _ambience_stream
-			_ambience_player.play()
-	_apply_volumes()
+	_switch(ACTS[act_idx], ACTS[act_idx] + "_air")
+	_set_combat(false)
+
+func start_encounter(act_idx: int, boss: bool) -> void:
+	if boss:
+		_switch(BOSSES[act_idx], ACTS[act_idx] + "_air", 0.8)
+	else:
+		_switch(ACTS[act_idx], ACTS[act_idx] + "_air")
+		_set_combat(true)
+
+func _set_combat(enabled: bool) -> void:
+	if _combat == enabled or _cue not in ACTS:
+		return
+	_combat = enabled
+	var layers := _voices[_cue].player.stream as AudioStreamSynchronized
+	if _stem_fade:
+		_stem_fade.kill()
+	_stem_fade = create_tween().set_ignore_time_scale(true)
+	_stem_fade.tween_method(func(gain: float):
+		layers.set_sync_stream_volume(1, linear_to_db(gain))
+	, db_to_linear(layers.get_sync_stream_volume(1)), 1.0 if enabled else 0.0001, 1.25)
+
+func bloodmoon() -> void:
+	_switch("bloodmoon", "citadel_air", 0.38)
+
+func finish_run(victory: bool) -> void:
+	if not _stinger:
+		return
+	_switch("", _air, 0.45)
+	_play_stinger("victory" if victory else "defeat")
+
+func celebrate_unlock() -> void:
+	if not _stinger:
+		return
+	_play_stinger("unlock")
+	_fade(_cue, 0.18, 0.3)
+	if _duck:
+		_duck.kill()
+	_duck = create_tween().set_ignore_time_scale(true)
+	_duck.tween_interval(5.5)
+	_duck.tween_callback(_fade.bind(_cue, 1.0, 1.8))
+
+func _play_stinger(key: String) -> void:
+	_stinger.stream = _track(key, false)
+	_stinger.play()
 
 func toggle_music() -> bool:
 	music_muted = not music_muted
 	_apply_volumes()
 	return not music_muted
-
-func _make_savanna_ambience() -> AudioStreamWAV:
-	# Soft looping savanna wind breeze + subtle distant night crickets/embers
-	var dur := 4.0
-	var n := int(SAMPLE_RATE * dur)
-	var data := PackedByteArray(); data.resize(n * 2)
-	var lp1 := 0.0
-	var lp2 := 0.0
-	var ph_c := 0.0
-	for i in range(n):
-		var t := float(i) / float(n)
-		var sec := t * dur
-		var raw := randf_range(-1.0, 1.0)
-		var swell := 0.55 + 0.45 * sin(t * TAU)
-		lp1 = lerpf(lp1, raw, 0.018)
-		lp2 = lerpf(lp2, lp1, 0.04)
-		var wind := lp2 * 1.45 * swell
-		# Gentle distant cricket pulse
-		var chirp_gate := maxf(0.0, sin(sec * 3.14159 * 2.0) - 0.65) * 2.8
-		ph_c += TAU * 3850.0 / float(SAMPLE_RATE)
-		var cricket := sin(ph_c) * (0.5 + 0.5 * sin(sec * 72.0)) * chirp_gate * 0.04
-		_write_sample(data, i, clampf((wind + cricket) * 0.45, -1.0, 1.0))
-	var wav := _pack_wav(data)
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = n
-	return wav
-
-func _build_ambient_music() -> void:
-	# Opening Title Screen: evocative looping jungle drums (djembe bass + syncopated congas + shaker + kalimba motif)
-	_music_tracks[99] = _make_jungle_drums_loop()
-	# 3 looping procedural dark-fantasy savanna ambient loops (4s each, seamless)
-	_music_tracks[0] = _make_ambient_loop(110.0, [110.0, 146.83, 164.81, 130.81], 4.0, 1.0) # Act 1: warm savanna pentatonic pulse
-	_music_tracks[1] = _make_ambient_loop(92.5, [92.5, 110.0, 123.47, 87.31], 4.0, 1.25)   # Act 2: tense twilight canyon
-	_music_tracks[2] = _make_ambient_loop(73.42, [73.42, 87.31, 77.78, 65.41], 4.0, 1.6)   # Act 3: bloodmoon citadel heartbeat
-
-func _make_jungle_drums_loop() -> AudioStreamWAV:
-	# 4-second seamless 120 BPM (8-beat, 16-sixteenth-note) African jungle djembe & conga groove
-	var dur := 4.0
-	var n := int(SAMPLE_RATE * dur)
-	var data := PackedByteArray(); data.resize(n * 2)
-	# 16 sixteenth-note steps (each 0.25s)
-	var bass_pat  := [1.0, 0.0, 0.0, 0.55, 0.0, 0.0, 0.85, 0.0, 1.0, 0.0, 0.45, 0.0, 0.0, 0.70, 0.0, 0.0]
-	var mid_pat   := [0.0, 0.0, 0.75, 0.0, 0.90, 0.0, 0.0, 0.65, 0.0, 0.60, 0.0, 0.85, 0.80, 0.0, 0.65, 0.0]
-	var slap_pat  := [0.0, 0.35, 0.0, 0.0, 0.0, 0.40, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.45, 0.55]
-	var kalimba_f := [220.0, 0.0, 261.63, 0.0, 293.66, 0.0, 329.63, 0.0, 293.66, 0.0, 261.63, 0.0, 220.0, 0.0, 196.0, 0.0]
-
-	var ph_drone := 0.0
-	var lp_shaker := 0.0
-	for i in range(n):
-		var sec := float(i) / float(SAMPLE_RATE)
-		var step_f := sec / 0.25
-		var step := int(step_f) % 16
-		var dt := fmod(sec, 0.25)
-
-		# Deep djembe bass
-		var s := 0.0
-		var b_amp := float(bass_pat[step])
-		if b_amp > 0.0:
-			var f_b := lerpf(118.0, 56.0, minf(1.0, dt * 11.0))
-			s += tanh(sin(TAU * f_b * dt) * 1.5) * exp(-dt * 12.0) * 0.62 * b_amp
-
-		# Mid conga / djembe tone
-		var m_amp := float(mid_pat[step])
-		if m_amp > 0.0:
-			var f_m := lerpf(245.0, 168.0, minf(1.0, dt * 15.0))
-			s += (sin(TAU * f_m * dt) * 0.7 + sin(TAU * f_m * 1.52 * dt) * 0.22) * exp(-dt * 18.0) * 0.46 * m_amp
-
-		# High djembe slap
-		var sl_amp := float(slap_pat[step])
-		if sl_amp > 0.0:
-			var f_s := lerpf(480.0, 310.0, minf(1.0, dt * 22.0))
-			s += (sin(TAU * f_s * dt) * 0.45 + randf_range(-0.5, 0.5) * exp(-dt * 42.0)) * exp(-dt * 24.0) * 0.36 * sl_amp
-
-		# Subtle rhythmic savanna shaker on every 16th note
-		var raw := randf_range(-1.0, 1.0)
-		lp_shaker = lerpf(lp_shaker, raw, 0.35)
-		var sh_env := exp(-dt * 28.0) * (0.16 if (step % 2 == 0) else 0.09)
-		s += (raw - lp_shaker) * sh_env
-
-		# Warm wooden kalimba / marimba pentatonic motif
-		var kf := float(kalimba_f[step])
-		if kf > 0.0:
-			s += (sin(TAU * kf * dt) * 0.75 + sin(TAU * kf * 2.0 * dt) * 0.18) * exp(-dt * 7.5) * 0.22
-
-		# Subtle deep savanna drone bed
-		ph_drone += TAU * 110.0 / float(SAMPLE_RATE)
-		s += sin(ph_drone) * 0.12
-
-		_write_sample(data, i, clampf(s * 0.68, -1.0, 1.0))
-	var wav := _pack_wav(data)
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = n
-	return wav
-
-func _make_ambient_loop(drone_f: float, notes: Array, dur: float, pulse_rate: float) -> AudioStreamWAV:
-	var n := int(SAMPLE_RATE * dur)
-	var data := PackedByteArray(); data.resize(n * 2)
-	var ph_d := 0.0
-	var ph_m := 0.0
-	var ph_p := 0.0
-	var lp := 0.0
-	for i in range(n):
-		var t := float(i) / float(n)
-		var sec := t * dur
-		# Warm low drone
-		ph_d += TAU * drone_f / float(SAMPLE_RATE)
-		var drone := (sin(ph_d) * 0.55 + sin(ph_d * 1.5) * 0.22) * (0.65 + 0.35 * sin(t * TAU))
-		# Slow evolving melody note per second
-		var note_idx := int(sec) % notes.size()
-		var local_t := fmod(sec, 1.0)
-		var mf := float(notes[note_idx]) * 2.0
-		ph_m += TAU * mf / float(SAMPLE_RATE)
-		var m_env := sin(local_t * PI) * exp(-local_t * 1.6)
-		var mel := sin(ph_m) * m_env * 0.24
-		# Soft tribal drum / heartbeat pulse
-		var beat := fmod(sec * pulse_rate, 1.0)
-		ph_p += TAU * lerpf(92.0, 46.0, minf(1.0, beat * 5.0)) / float(SAMPLE_RATE)
-		var drum := sin(ph_p) * exp(-beat * 14.0) * 0.32
-		# Subtle wind hush
-		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.025)
-		var wind := lp * 0.14
-		var sample := (drone * 0.42 + mel * 1.15 + drum * 1.10 + wind) * 0.58
-		_write_sample(data, i, sample)
-	var wav := _pack_wav(data)
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = n
-	return wav
 
 func play(sfx_name: String, pitch_jitter: float = 0.05) -> void:
 	if muted:
@@ -303,8 +301,6 @@ func _build_sounds() -> void:
 	_streams["heal"] = _make_chord_shimmer([523.25, 659.25, 783.99, 1046.5], 0.42)
 	_streams["gold"] = _make_coin_clink()
 	_streams["potion"] = _make_potion_glug()
-	_streams["victory"] = _make_victory_drum_roll()
-	_streams["defeat"] = _make_fanfare([293.66, 261.63, 233.08, 174.61], 0.20, 0.42)
 	_streams["smith"] = _make_shield_clang()
 
 	# Load real recorded CC0 Foley multi-sample pools from res://assets/sfx/ (e.g. slash_1.ogg..slash_3.ogg or slash.ogg)
@@ -516,56 +512,6 @@ func _make_chord_shimmer(freqs: Array, dur: float) -> AudioStreamWAV:
 			phs[k] += TAU * float(freqs[k]) / float(SAMPLE_RATE)
 			s += (sin(phs[k]) * 0.7 + sin(phs[k] * 2.0) * 0.22) * env
 		_write_sample(data, i, s * 0.26)
-	return _pack_wav(data)
-
-func _make_victory_drum_roll() -> AudioStreamWAV:
-	# Authentic Slay-the-Spire style battle victory drum roll -> deep timpani boom + subtle bronze cymbal wash
-	var dur := 1.05
-	var n := int(SAMPLE_RATE * dur)
-	var data := PackedByteArray(); data.resize(n * 2)
-	# 10 accelerating snare/tom roll hits from 0.00s..0.56s, then big timpani slam at 0.60s
-	var hit_times := [0.00, 0.08, 0.15, 0.21, 0.27, 0.32, 0.37, 0.42, 0.47, 0.52, 0.60]
-	var hit_amps  := [0.28, 0.34, 0.40, 0.46, 0.52, 0.58, 0.64, 0.72, 0.80, 0.88, 1.00]
-	var lp := 0.0
-	for i in range(n):
-		var sec := float(i) / float(SAMPLE_RATE)
-		var s := 0.0
-		for h in range(hit_times.size()):
-			var dt := sec - float(hit_times[h])
-			if dt < 0.0 or dt > 0.45:
-				continue
-			var is_final := (h == hit_times.size() - 1)
-			var amp := float(hit_amps[h])
-			if is_final:
-				# Deep resonant war-drum boom + metallic bronze shimmer
-				var f_boom := lerpf(118.0, 52.0, minf(1.0, dt * 4.5))
-				var boom := tanh(sin(TAU * f_boom * dt) * 1.6) * exp(-dt * 5.2) * 0.82
-				var snap := randf_range(-1.0, 1.0) * exp(-dt * 32.0) * 0.35
-				var shimmer := (sin(TAU * 620.0 * dt) * 0.12 + sin(TAU * 945.0 * dt) * 0.09 + randf_range(-0.18, 0.18)) * exp(-dt * 4.2) * 0.35
-				s += (boom + snap + shimmer) * amp
-			else:
-				# Crisp tight snare/tom roll hit
-				var f_tom := lerpf(185.0, 115.0, minf(1.0, dt * 14.0))
-				var body := sin(TAU * f_tom * dt) * exp(-dt * 24.0) * 0.55
-				var snare := randf_range(-1.0, 1.0) * exp(-dt * 36.0) * 0.42
-				s += (body + snare) * amp
-		lp = lerpf(lp, s, 0.65)
-		_write_sample(data, i, clampf(lp * 0.72, -1.0, 1.0))
-	return _pack_wav(data)
-
-func _make_fanfare(freqs: Array, note_dur: float, amp: float) -> AudioStreamWAV:
-	var note_n := int(SAMPLE_RATE * note_dur)
-	var total_n := note_n * freqs.size() + int(SAMPLE_RATE * 0.18)
-	var data := PackedByteArray(); data.resize(total_n * 2)
-	var ph := 0.0
-	for i in range(total_n):
-		var ni := mini(freqs.size() - 1, i / note_n)
-		var local_t := float(i - ni * note_n) / float(note_n if ni < freqs.size() - 1 else (total_n - ni * note_n))
-		var freq := float(freqs[ni])
-		ph += TAU * freq / float(SAMPLE_RATE)
-		var env := exp(-local_t * 2.8) * minf(1.0, local_t * 28.0)
-		var s := (sin(ph) * 0.65 + sin(ph * 2.0) * 0.25 + sin(ph * 3.0) * 0.10) * env * amp
-		_write_sample(data, i, s)
 	return _pack_wav(data)
 
 func _write_sample(data: PackedByteArray, idx: int, val: float) -> void:

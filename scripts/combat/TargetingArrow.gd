@@ -108,6 +108,8 @@ func _draw() -> void:
 		var fsize := 16
 		var txt_size := font.get_string_size(preview_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
 		var box_pos := p2 + Vector2(18, -28)
+		if box_pos.x + txt_size.x + 10 > get_viewport_rect().size.x:
+			box_pos.x = p2.x - txt_size.x - 20
 		var rect := Rect2(box_pos - Vector2(8, txt_size.y + 4), txt_size + Vector2(16, 10))
 		draw_rect(rect, Color(0.10, 0.04, 0.04, 0.92), true)
 		draw_rect(rect, Color(1.0, 0.78, 0.28, 0.95), false, 2.0)

@@ -11,12 +11,16 @@ const PROFILES_META_PATH := "user://profiles.json"
 const PROFILE_COUNT := 5
 const SHARK_UNLOCK_HEROES := ["tiger", "chimp", "eagle"]
 const WOLF_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark"]
+const ANTEATER_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf"]
+const DUO_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater"]
 
 const PROFILE_ICON_OPTIONS := [
 	{"key": "hero:tiger", "label": "Tiger"},
 	{"key": "hero:chimp", "label": "Chimp"},
 	{"key": "hero:eagle", "label": "Eagle"},
 	{"key": "hero:shark", "label": "Shark"},
+	{"key": "hero:anteater", "label": "Anteater"},
+	{"key": "hero:duo", "label": "Dog & Cat"},
 	{"key": "relics:savage_fang", "label": "Fang"},
 	{"key": "relics:jungle_charm", "label": "Charm"},
 	{"key": "relics:storm_plume", "label": "Plume"},
@@ -29,6 +33,7 @@ const PROFILE_ICON_OPTIONS := [
 
 const DEFAULT_ICONS := ["hero:tiger", "hero:chimp", "hero:eagle", "relics:savage_fang", "relics:golden_mane"]
 
+var history: Array = []
 var active_profile_idx: int = 0
 var profiles: Array = []
 
@@ -38,6 +43,7 @@ var seen_relics: Dictionary = {}
 var seen_potions: Dictionary = {}
 var act1_boss_beaten_heroes: Dictionary = {}
 var act2_boss_beaten_heroes: Dictionary = {}
+var act3_boss_beaten_heroes: Dictionary = {}
 
 func _ready() -> void:
 	_load_profiles_meta()
@@ -147,7 +153,10 @@ func get_profile_summary(idx: int) -> Dictionary:
 			"bosses": get_shark_unlock_count(),
 			"shark_unlocked": is_shark_unlocked(),
 			"wolf_unlocked": is_wolf_unlocked(),
-			"has_data": seen_cards.size() > 0 or act1_boss_beaten_heroes.size() > 0 or act2_boss_beaten_heroes.size() > 0,
+			"has_data": not (
+				seen_cards.is_empty() and act1_boss_beaten_heroes.is_empty()
+				and act2_boss_beaten_heroes.is_empty() and act3_boss_beaten_heroes.is_empty()
+			),
 		}
 	var path := _profile_save_path(i)
 	if not FileAccess.file_exists(path):
@@ -162,6 +171,7 @@ func get_profile_summary(idx: int) -> Dictionary:
 	var c_arr: Array = parsed.get("cards", [])
 	var b_arr: Array = parsed.get("act1_boss_beaten", [])
 	var b2_arr: Array = parsed.get("act2_boss_beaten", [])
+	var b3_arr: Array = parsed.get("act3_boss_beaten", [])
 	var b_count := 0
 	for hid in SHARK_UNLOCK_HEROES:
 		if b_arr.has(hid):
@@ -175,7 +185,7 @@ func get_profile_summary(idx: int) -> Dictionary:
 		"bosses": b_count,
 		"shark_unlocked": b_count >= SHARK_UNLOCK_HEROES.size(),
 		"wolf_unlocked": b2_count >= WOLF_UNLOCK_HEROES.size(),
-		"has_data": c_arr.size() > 0 or b_arr.size() > 0 or b2_arr.size() > 0,
+		"has_data": not (c_arr.is_empty() and b_arr.is_empty() and b2_arr.is_empty() and b3_arr.is_empty()),
 	}
 
 func mark_card(card_id: String) -> void:
@@ -248,11 +258,30 @@ func get_wolf_unlock_count() -> int:
 func is_wolf_unlocked() -> bool:
 	return get_wolf_unlock_count() >= WOLF_UNLOCK_HEROES.size()
 
+func is_anteater_unlocked() -> bool:
+	for hero in ANTEATER_UNLOCK_HEROES:
+		if not has_beaten_act2_boss(hero):
+			return false
+	return true
+
 func is_hero_unlocked(hero_id: String) -> bool:
 	if hero_id == "shark":
 		return is_shark_unlocked()
 	if hero_id == "wolf":
 		return is_wolf_unlocked()
+	if hero_id == "anteater":
+		return is_anteater_unlocked()
+	if hero_id == "duo":
+		return is_duo_unlocked()
+	return true
+
+func has_beaten_act3_boss(hero_id: String) -> bool:
+	return act3_boss_beaten_heroes.has(hero_id)
+
+func is_duo_unlocked() -> bool:
+	for hero in DUO_UNLOCK_HEROES:
+		if not has_beaten_act3_boss(hero):
+			return false
 	return true
 
 func record_act1_boss_clear(hero_id: String) -> bool:
@@ -271,6 +300,15 @@ func record_act2_boss_clear(hero_id: String) -> bool:
 		updated.emit()
 	return (not was_unlocked) and is_wolf_unlocked()
 
+func record_act3_boss_clear(hero_id: String) -> bool:
+	if not GameData.HEROES.has(hero_id) or has_beaten_act3_boss(hero_id):
+		return false
+	var was_unlocked := is_duo_unlocked()
+	act3_boss_beaten_heroes[hero_id] = true
+	save_data()
+	updated.emit()
+	return not was_unlocked and is_duo_unlocked()
+
 func save_data() -> void:
 	var payload := {
 		"cards": seen_cards.keys(),
@@ -279,6 +317,8 @@ func save_data() -> void:
 		"potions": seen_potions.keys(),
 		"act1_boss_beaten": act1_boss_beaten_heroes.keys(),
 		"act2_boss_beaten": act2_boss_beaten_heroes.keys(),
+		"act3_boss_beaten": act3_boss_beaten_heroes.keys(),
+		"history": history,
 	}
 	var f := FileAccess.open(_profile_save_path(active_profile_idx), FileAccess.WRITE)
 	if f:
@@ -292,6 +332,8 @@ func load_data() -> void:
 	seen_potions.clear()
 	act1_boss_beaten_heroes.clear()
 	act2_boss_beaten_heroes.clear()
+	act3_boss_beaten_heroes.clear()
+	history = []
 	var path := _profile_save_path(active_profile_idx)
 	if not FileAccess.file_exists(path):
 		return
@@ -314,3 +356,6 @@ func load_data() -> void:
 		act1_boss_beaten_heroes[str(id)] = true
 	for id in parsed.get("act2_boss_beaten", []):
 		act2_boss_beaten_heroes[str(id)] = true
+	history = parsed.get("history", [])
+	for id in parsed.get("act3_boss_beaten", []):
+		act3_boss_beaten_heroes[str(id)] = true

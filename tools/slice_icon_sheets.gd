@@ -1,13 +1,17 @@
 extends SceneTree
 
-# Run with: godot --headless --path /Users/colin/projects/lionslayer --script res://tools/slice_icon_sheets.gd
+# Run with: godot --headless --path . --script res://tools/slice_icon_sheets.gd
 # Slices generated 4x4 / 3x3 painterly icon sprite sheets into clean 64x64 transparent PNGs
 # under res://assets/art/icons/{relics,potions,statuses,intents,map,ui}/.
 
-const BRAIN_DIR := "/Users/colin/.gemini/antigravity-cli/brain/9ded517c-9a4f-437a-8a31-5aa2f510b589/"
-const OUT_BASE := "/Users/colin/projects/lionslayer/assets/art/icons/"
+var SOURCE_DIR := OS.get_environment("LION_ART_SOURCE")
+const OUT_BASE := "res://assets/art/icons/"
 
 func _init() -> void:
+	if OS.get_environment("LION_ART_SOURCE").is_empty() or not DirAccess.dir_exists_absolute(SOURCE_DIR):
+		push_error("Set LION_ART_SOURCE to the original art directory before regenerating artwork.")
+		quit(2)
+		return
 	call_deferred("_run")
 
 func _run() -> void:
@@ -63,7 +67,7 @@ func _run() -> void:
 
 func _find_sheets() -> Dictionary:
 	var res: Dictionary = {}
-	var dir := DirAccess.open(BRAIN_DIR)
+	var dir := DirAccess.open(SOURCE_DIR)
 	if dir == null:
 		return res
 	var prefixes := ["sheet_relics_1", "sheet_relics_2_potions", "sheet_statuses", "sheet_map_intents", "sheet_ui_misc"]
@@ -73,7 +77,7 @@ func _find_sheets() -> Dictionary:
 		if fn.ends_with(".jpg") or fn.ends_with(".png"):
 			for p in prefixes:
 				if fn.begins_with(p):
-					res[p] = BRAIN_DIR + fn
+					res[p] = SOURCE_DIR.path_join(fn)
 		fn = dir.get_next()
 	dir.list_dir_end()
 	return res

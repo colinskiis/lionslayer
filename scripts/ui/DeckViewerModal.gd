@@ -3,6 +3,10 @@ extends ColorRect
 
 var _title_label: Label
 var _grid: GridContainer
+var _cards: Array
+var _filters: Array[OptionButton] = []
+var _tooltip: KeywordTooltip
+var _heading: String
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,7 +46,21 @@ func _ready() -> void:
 	)
 	hdr.add_child(close_btn)
 
+	var filters := HBoxContainer.new()
+	vbox.add_child(filters)
+	for caption in ["Sort", "Mechanic", "Cost", "Type"]:
+		var label := Label.new()
+		label.text = caption
+		filters.add_child(label)
+		var choice := OptionButton.new()
+		choice.custom_minimum_size.x = 160
+		choice.item_selected.connect(func(_i): _render())
+		filters.add_child(choice)
+		_filters.append(choice)
+	_tooltip = KeywordTooltip.new()
+	add_child(_tooltip)
 	var scroll := ScrollContainer.new()
+	scroll.get_v_scroll_bar().value_changed.connect(func(_v): _tooltip.hide_tooltip())
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(scroll)
 
@@ -53,12 +71,64 @@ func _ready() -> void:
 	scroll.add_child(_grid)
 
 func show_cards(title: String, cards: Array) -> void:
-	_title_label.text = "%s (%d Cards)" % [title, cards.size()]
+	_cards = cards.duplicate()
+	_heading = title
+	var options := [["Original", "Name", "Cost", "Type", "Mechanic"], [], [], []]
+	for card in _cards:
+		for tag in GameData.mechanic_tags(card):
+			if not options[1].has(tag):
+				options[1].append(tag)
+		for i in [2, 3]:
+			var value := _value(card, i)
+			if not options[i].has(value):
+				options[i].append(value)
+	for i in range(4):
+		_filters[i].clear()
+		if i > 0:
+			options[i].sort()
+			_filters[i].add_item("All")
+		for item in options[i]:
+			_filters[i].add_item(item)
+		_filters[i].select(0)
+	_render()
+	visible = true
+
+func _value(card: Dictionary, i: int) -> String:
+	if i == 2:
+		return "Unplayable" if int(card.cost) < 0 else str(int(card.cost))
+	return str(card.type).capitalize()
+
+func _matches(card: Dictionary) -> bool:
+	if _filters[1].selected > 0 and not GameData.mechanic_tags(card).has(_filters[1].text):
+		return false
+	for i in [2, 3]:
+		if _filters[i].selected > 0 and _value(card, i) != _filters[i].text:
+			return false
+	return true
+
+func _sort_key(card: Dictionary) -> String:
+	match _filters[0].selected:
+		2, 3: return _value(card, _filters[0].selected)
+		4: return ", ".join(GameData.mechanic_tags(card))
+	return GameData.get_card_display_name(card)
+
+func _render() -> void:
+	_tooltip.hide_tooltip()
 	for c in _grid.get_children():
+		_grid.remove_child(c)
 		c.queue_free()
-	for card in cards:
+	var shown := _cards.filter(_matches)
+	if _filters[0].selected > 0:
+		shown.sort_custom(func(a, b): return _sort_key(a) < _sort_key(b))
+	_title_label.text = "%s   ·   %d of %d cards" % [_heading, shown.size(), _cards.size()]
+	for card in shown:
 		var cw := CardWidget.new()
 		cw.hover_lift = false
-		cw.setup(card, -1, -1, true)
+		cw.setup(card)
+		cw.card_hovered.connect(func(w, hovered):
+			if hovered:
+				_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+			else:
+				_tooltip.hide_tooltip()
+		)
 		_grid.add_child(cw)
-	visible = true

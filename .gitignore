@@ -9,3 +9,11 @@
 *.pck
 *.dmg
 *.app/
+
+# Local test reports, packaging output and editor credentials
+/playtest/
+/build/
+export_credentials.cfg
+.godot_editor/
+__pycache__/
+.env

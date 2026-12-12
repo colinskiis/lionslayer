@@ -20,6 +20,7 @@ func _ready() -> void:
 	_init_acts()
 	_init_heroes()
 	_init_cards()
+	preload("res://scripts/core/CardExpansion.gd").register(CARDS)
 	_init_enemies()
 	_init_encounters()
 	_init_relics()
@@ -46,11 +47,27 @@ func _init_acts() -> void:
 		},
 		{
 			"index": 2,
-			"name": "Act III: Pride Citadel",
+			"name": "Act III: Moonlit Mangroves",
+			"subtitle": "Drowned Trails of the Emerald Court",
+			"bg": ART_BG + "mangroves.png",
+			"accent": Color("59d8ae"),
+			"boss_encounter": "act3_boss",
+		},
+		{
+			"index": 3,
+			"name": "Act IV: The Ashen Stair",
+			"subtitle": "The Climb to the Ember Gate",
+			"bg": ART_BG + "ashen_stair.png",
+			"accent": Color("ff9870"),
+			"boss_encounter": "act4_boss",
+		},
+		{
+			"index": 4,
+			"name": "Act V: Pride Citadel",
 			"subtitle": "Bloodmoon Throne of the Lion Emperor",
 			"bg": ART_BG + "act3_citadel.png",
 			"accent": Color(0.88, 0.24, 0.22),
-			"boss_encounter": "act3_boss",
+			"boss_encounter": "act5_boss",
 		},
 	]
 
@@ -145,7 +162,44 @@ func _init_heroes() -> void:
 				"wolf_defend", "wolf_defend", "wolf_defend", "wolf_defend",
 				"call_the_pack", "moonlit_lunge"
 			]
-		}
+		},
+		"anteater": {
+			"id": "anteater",
+			"name": "Moundwarden",
+			"species": "Anteater",
+			"title": "Living Deck",
+			"max_hp": 66,
+			"deck_card_hp": 6,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "living_deck",
+			"sprite": ART_HERO + "hero_anteater.png",
+			"accent": Color(0.84, 0.59, 0.33),
+			"description": "Your deck is your life. Each playable card in it adds 6 Max HP. Forage for healing, brace behind earthen armor, or spend HP to power attacks.",
+			"starter_deck": [
+				"anteater_strike", "anteater_strike", "anteater_strike", "anteater_strike",
+				"anteater_defend", "anteater_defend", "anteater_defend", "anteater_defend",
+				"mound_rake", "root_supper", "clay_wall"
+			],
+		},
+		"duo": {
+			"id": "duo",
+			"name": "Bramble & Ember",
+			"species": "Dog & Cat",
+			"title": "Trail Companions",
+			"max_hp": 76,
+			"energy": 3,
+			"gold": 99,
+			"starter_relic": "trail_bond",
+			"sprite": ART_HERO + "hero_duo.png",
+			"accent": Color(0.87, 0.67, 0.36),
+			"description": "Bramble the dog holds the line while Ember the cat finds an opening. They share one deck and one health bar. Alternate Dog and Cat cards to activate follow-up effects.",
+			"starter_deck": [
+				"ember_swipe", "ember_swipe", "ember_swipe", "ember_swipe",
+				"bramble_guard", "bramble_guard", "bramble_guard", "bramble_guard",
+				"warning_bark", "darting_pounce",
+			],
+		},
 	}
 
 func _init_cards() -> void:
@@ -202,8 +256,8 @@ func _init_cards() -> void:
 		{
 			"id": "blood_scent", "name": "Scent of Blood", "hero": "tiger", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_bleed.png",
-			"debuffs": {"vulnerable": 2, "bleed": 4},
-			"upgrade": {"debuffs": {"vulnerable": 3, "bleed": 6}}
+			"block": 4, "debuffs": {"vulnerable": 2, "bleed": 4},
+			"upgrade": {"block": 6, "debuffs": {"vulnerable": 3, "bleed": 6}}
 		},
 		{
 			"id": "savage_bite", "name": "Crushing Jaws", "hero": "tiger", "type": "attack", "rarity": "common",
@@ -214,8 +268,8 @@ func _init_cards() -> void:
 		{
 			"id": "predator_stance", "name": "Predator Stance", "hero": "tiger", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
-			"block": 6, "buffs": {"strength": 1},
-			"upgrade": {"block": 9, "buffs": {"strength": 2}}
+			"block": 6, "buffs": {"strength": 2},
+			"upgrade": {"block": 9, "buffs": {"strength": 3}}
 		},
 		{
 			"id": "crimson_frenzy", "name": "Crimson Frenzy", "hero": "tiger", "type": "attack", "rarity": "uncommon",
@@ -366,7 +420,7 @@ func _init_cards() -> void:
 		{
 			"id": "bramble_perch", "name": "Bramble Perch", "hero": "chimp", "type": "skill", "rarity": "uncommon",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
-			"block": 5, "buffs": {"thorns": 3}, "climb": 2,
+			"block": 5, "buffs": {"thorns": 3}, "climb": 2, "special": "climb_counter",
 			"upgrade": {"block": 8, "buffs": {"thorns": 5}, "climb": 2}
 		},
 		{
@@ -506,8 +560,8 @@ func _init_cards() -> void:
 		{
 			"id": "feather_barrage", "name": "Feather Barrage", "hero": "eagle", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
-			"damage": 3, "hits": 3,
-			"upgrade": {"damage": 4, "hits": 3}
+			"damage": 2, "hits": 3, "add_cards": ["wind_feather"],
+			"upgrade": {"damage": 3, "add_cards": ["wind_feather", "wind_feather"]}
 		},
 		{
 			"id": "wind_wall", "name": "Wind Wall", "hero": "eagle", "type": "skill", "rarity": "common",
@@ -572,8 +626,8 @@ func _init_cards() -> void:
 		{
 			"id": "sky_sovereign", "name": "Sky Sovereign", "hero": "eagle", "type": "power", "rarity": "uncommon",
 			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
-			"buffs": {"metallicize": 4, "dexterity": 1},
-			"upgrade": {"buffs": {"metallicize": 6, "dexterity": 2}}
+			"buffs": {"metallicize": 4, "dexterity": 1, "feather_guard": 3},
+			"upgrade": {"buffs": {"metallicize": 6, "dexterity": 2, "feather_guard": 5}}
 		},
 		{
 			"id": "hurricane_fury", "name": "Hurricane Fury", "hero": "eagle", "type": "attack", "rarity": "rare",
@@ -738,8 +792,8 @@ func _init_cards() -> void:
 		{
 			"id": "lone_howl", "name": "Lone Howl", "hero": "wolf", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_roar.png",
-			"buffs": {"pack": 2}, "draw": 1,
-			"upgrade": {"buffs": {"pack": 3}, "draw": 1}
+			"block": 4, "buffs": {"pack": 2}, "draw": 1,
+			"upgrade": {"block": 6, "buffs": {"pack": 3}, "draw": 1}
 		},
 		{
 			"id": "frost_bite", "name": "Frost Bite", "hero": "wolf", "type": "attack", "rarity": "common",
@@ -826,6 +880,203 @@ func _init_cards() -> void:
 			"upgrade": {"cost": 1}
 		},
 
+		# ==================== ANTEATER CARDS ====================
+		{
+			"id": "anteater_strike", "name": "Hook Claw", "hero": "anteater", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_anteater_strike.png",
+			"damage": 6, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "anteater_defend", "name": "Tuck In", "hero": "anteater", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_anteater_defend.png",
+			"block": 5, "upgrade": {"block": 8},
+		},
+		{
+			"id": "mound_rake", "name": "Mound Rake", "hero": "anteater", "type": "attack", "rarity": "starter",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_mound_rake.png",
+			"health_cost": 3, "damage": 13, "upgrade": {"damage": 17},
+		},
+		{
+			"id": "root_supper", "name": "Root Supper", "hero": "anteater", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_root_supper.png",
+			"heal": 4, "block": 4, "exhaust": true, "upgrade": {"heal": 6, "block": 6},
+		},
+		{
+			"id": "clay_wall", "name": "Clay Wall", "hero": "anteater", "type": "skill", "rarity": "starter",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_clay_wall.png",
+			"block": 7, "buffs": {"thorns": 1}, "upgrade": {"block": 9, "buffs": {"thorns": 2}},
+		},
+		{
+			"id": "split_the_mound", "name": "Split the Mound", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_split_the_mound.png",
+			"damage": 7, "upgrade": {"damage": 10},
+		},
+		{
+			"id": "grub_hunt", "name": "Grub Hunt", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_grub_hunt.png",
+			"damage": 8, "heal": 4, "exhaust": true, "upgrade": {"damage": 11, "heal": 6},
+		},
+		{
+			"id": "hollow_log", "name": "Hollow Log", "hero": "anteater", "type": "skill", "rarity": "common",
+			"cost": 0, "target": "self", "art": ART_CARD + "moundwarden_hollow_log.png",
+			"draw": 2, "exhaust": true, "upgrade": {"draw": 3},
+		},
+		{
+			"id": "bramble_clay", "name": "Bramble Clay", "hero": "anteater", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_bramble_clay.png",
+			"block": 6, "buffs": {"thorns": 3}, "upgrade": {"block": 9, "buffs": {"thorns": 4}},
+		},
+		{
+			"id": "bloodied_hooks", "name": "Bloodied Hooks", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_bloodied_hooks.png",
+			"health_cost": 3, "damage": 6, "hits": 2, "debuffs": {"vulnerable": 1},
+			"upgrade": {"damage": 8, "debuffs": {"vulnerable": 2}},
+		},
+		{
+			"id": "red_dust", "name": "Red Dust", "hero": "anteater", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_red_dust.png",
+			"block": 5, "debuffs": {"weak": 2}, "upgrade": {"block": 8, "debuffs": {"weak": 3}},
+		},
+		{
+			"id": "deep_forage", "name": "Deep Forage", "hero": "anteater", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_deep_forage.png",
+			"block": 5, "special": "heal_from_exhaust", "special_val": 10, "exhaust": true,
+			"upgrade": {"block": 8, "special_val": 14},
+		},
+		{
+			"id": "earthen_armor", "name": "Earthen Armor", "hero": "anteater", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_earthen_armor.png",
+			"buffs": {"metallicize": 4}, "upgrade": {"buffs": {"metallicize": 6}},
+		},
+		{
+			"id": "dig_in", "name": "Dig In", "hero": "anteater", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_dig_in.png",
+			"block": 10, "draw": 1, "upgrade": {"block": 13, "draw": 1},
+		},
+		{
+			"id": "pay_in_blood", "name": "Pay in Blood", "hero": "anteater", "type": "skill", "rarity": "uncommon",
+			"cost": 0, "target": "self", "art": ART_CARD + "moundwarden_pay_in_blood.png",
+			"health_cost": 5, "gain_energy": 1, "draw": 2, "exhaust": true,
+			"upgrade": {"health_cost": 4, "gain_energy": 2},
+		},
+		{
+			"id": "feast_below", "name": "Feast Below", "hero": "anteater", "type": "skill", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_feast_below.png",
+			"heal": 8, "draw": 2, "exhaust": true, "upgrade": {"heal": 11, "draw": 3},
+		},
+		{
+			"id": "thorn_bastion", "name": "Thorn Bastion", "hero": "anteater", "type": "power", "rarity": "rare",
+			"cost": 2, "target": "self", "art": ART_CARD + "moundwarden_thorn_bastion.png",
+			"buffs": {"thorns": 5, "metallicize": 3}, "upgrade": {"buffs": {"thorns": 7, "metallicize": 4}},
+		},
+		{
+			"id": "last_reserves", "name": "Last Reserves", "hero": "anteater", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "moundwarden_last_reserves.png",
+			"health_cost": 6, "damage": 22, "block": 6,
+			"upgrade": {"health_cost": 5, "damage": 28, "block": 8},
+		},
+
+		# ==================== DOG & CAT CARDS ====================
+		{
+			"id": "ember_swipe", "name": "Ember's Swipe", "hero": "duo", "partner": "cat",
+			"type": "attack", "rarity": "starter", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_cat.png", "damage": 6, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "bramble_guard", "name": "Bramble's Guard", "hero": "duo", "partner": "dog",
+			"type": "skill", "rarity": "starter", "cost": 1, "target": "self",
+			"art": ART_CARD + "duo_dog.png", "block": 5, "upgrade": {"block": 8},
+		},
+		{
+			"id": "warning_bark", "name": "Warning Bark", "hero": "duo", "partner": "dog",
+			"type": "skill", "rarity": "starter", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_dog.png", "block": 5, "debuffs": {"weak": 1},
+			"upgrade": {"block": 7, "debuffs": {"weak": 2}},
+		},
+		{
+			"id": "darting_pounce", "name": "Darting Pounce", "hero": "duo", "partner": "cat",
+			"type": "attack", "rarity": "starter", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_cat.png", "damage": 7, "relay_damage": 6,
+			"upgrade": {"damage": 9, "relay_damage": 8},
+		},
+		{
+			"id": "shielding_dash", "name": "Shielding Dash", "hero": "duo", "partner": "dog",
+			"type": "skill", "rarity": "common", "cost": 1, "target": "self",
+			"art": ART_CARD + "duo_dog.png", "block": 6, "relay_block": 4,
+			"upgrade": {"block": 8, "relay_block": 5},
+		},
+		{
+			"id": "rake_and_run", "name": "Rake and Run", "hero": "duo", "partner": "cat",
+			"type": "attack", "rarity": "common", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_cat.png", "damage": 7, "debuffs": {"bleed": 3},
+			"upgrade": {"damage": 9, "debuffs": {"bleed": 5}},
+		},
+		{
+			"id": "heel_guard", "name": "Heel Guard", "hero": "duo", "partner": "dog",
+			"type": "skill", "rarity": "common", "cost": 1, "target": "self",
+			"art": ART_CARD + "duo_dog.png", "block": 6, "buffs": {"thorns": 2},
+			"upgrade": {"block": 9, "buffs": {"thorns": 3}},
+		},
+		{
+			"id": "rooftop_step", "name": "Rooftop Step", "hero": "duo", "partner": "cat",
+			"type": "skill", "rarity": "common", "cost": 0, "target": "self",
+			"art": ART_CARD + "duo_cat.png", "block": 3, "exhaust": true, "relay_draw": 1,
+			"upgrade": {"block": 5, "relay_draw": 2},
+		},
+		{
+			"id": "bay_and_bite", "name": "Bay and Bite", "hero": "duo", "partner": "dog",
+			"type": "attack", "rarity": "common", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_dog.png", "damage": 7, "debuffs": {"vulnerable": 2},
+			"upgrade": {"damage": 10, "debuffs": {"vulnerable": 3}},
+		},
+		{
+			"id": "tandem_charge", "name": "Tandem Charge", "hero": "duo",
+			"type": "attack", "rarity": "common", "cost": 1, "target": "all_enemies",
+			"art": ART_CARD + "duo_tandem.png", "damage": 7, "upgrade": {"damage": 10},
+		},
+		{
+			"id": "sentinel_bark", "name": "Sentinel Bark", "hero": "duo", "partner": "dog",
+			"type": "power", "rarity": "uncommon", "cost": 1, "target": "self",
+			"art": ART_CARD + "duo_dog.png", "buffs": {"metallicize": 4},
+			"upgrade": {"buffs": {"metallicize": 6}},
+		},
+		{
+			"id": "strike_from_cover", "name": "Strike from Cover", "hero": "duo", "partner": "cat",
+			"type": "attack", "rarity": "uncommon", "cost": 1, "target": "enemy",
+			"art": ART_CARD + "duo_cat.png", "damage": 10, "relay_damage": 8,
+			"upgrade": {"damage": 13, "relay_damage": 10},
+		},
+		{
+			"id": "crossing_paths", "name": "Crossing Paths", "hero": "duo",
+			"type": "skill", "rarity": "uncommon", "cost": 1, "target": "self",
+			"art": ART_CARD + "duo_tandem.png", "block": 7, "draw": 2,
+			"upgrade": {"block": 10, "draw": 2},
+		},
+		{
+			"id": "scent_of_trouble", "name": "Scent of Trouble", "hero": "duo", "partner": "dog",
+			"type": "skill", "rarity": "uncommon", "cost": 1, "target": "all_enemies",
+			"art": ART_CARD + "duo_dog.png", "block": 5, "debuffs": {"weak": 2, "vulnerable": 1},
+			"upgrade": {"block": 8, "debuffs": {"weak": 2, "vulnerable": 2}},
+		},
+		{
+			"id": "claim_the_den", "name": "Claim the Den", "hero": "duo",
+			"type": "power", "rarity": "rare", "cost": 2, "target": "self",
+			"art": ART_CARD + "duo_den.png", "buffs": {"thorns": 4, "regen": 3, "metallicize": 3},
+			"upgrade": {"buffs": {"thorns": 6, "regen": 4, "metallicize": 5}},
+		},
+		{
+			"id": "two_against_the_pride", "name": "Two Against the Pride", "hero": "duo",
+			"type": "attack", "rarity": "rare", "cost": 2, "target": "all_enemies",
+			"art": ART_CARD + "duo_tandem.png", "damage": 17, "block": 9,
+			"upgrade": {"damage": 23, "block": 12},
+		},
+		{
+			"id": "ember_ambush", "name": "Ember's Ambush", "hero": "duo", "partner": "cat",
+			"type": "attack", "rarity": "rare", "cost": 2, "target": "enemy",
+			"art": ART_CARD + "duo_cat.png", "damage": 19, "relay_damage": 11, "debuffs": {"bleed": 4},
+			"upgrade": {"damage": 24, "relay_damage": 14, "debuffs": {"bleed": 6}},
+		},
+
 		# ==================== NEUTRAL / COLORLESS CARDS ====================
 		{
 			"id": "quick_slash", "name": "Flash Strike", "hero": "neutral", "type": "attack", "rarity": "uncommon",
@@ -899,7 +1150,8 @@ func _init_cards() -> void:
 		},
 	]
 	for c in list:
-		c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
+		if c["hero"] not in ["anteater", "duo"]:
+			c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
 		CARDS[c["id"]] = c
 
 func make_card_instance(card_id: String, upgraded: bool = false) -> Dictionary:
@@ -926,10 +1178,20 @@ func upgrade_card_instance(card: Dictionary) -> void:
 func get_card_display_name(card: Dictionary) -> String:
 	return card["name"] + ("+" if card.get("upgraded", false) else "")
 
+func _bonus_text(card: Dictionary) -> String:
+	var condition := str(card.bonus_if)
+	var amount := int(card.bonus_damage)
+	match condition:
+		"rapid": return "+%d damage after another Attack this turn." % amount
+		"weak", "poison", "bleed": return "+%d damage if the enemy has %s." % [amount, condition.capitalize()]
+		_: return "+%d damage if you have %s." % [amount, condition.capitalize()]
+
 func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
 		parts.append("[color=#b8a8a0]Unplayable.[/color]")
+	if card.has("health_cost"):
+		parts.append("Spend %d HP (keep 1)." % int(card["health_cost"]))
 	if card.has("damage"):
 		var base_dmg := int(card["damage"])
 		var dmg := preview_dmg if preview_dmg >= 0 else base_dmg
@@ -956,7 +1218,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
-		parts.append("[color=#4dff9e]Climb[/color] (%d turns)." % int(card["climb"]))
+		parts.append("[color=#4dff9e]Climb[/color] (%d %s)." % [card.climb, "turn" if card.climb == 1 else "turns"])
 	if card.has("debuffs"):
 		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
 		for k in card["debuffs"].keys():
@@ -973,6 +1235,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 					parts.append("Whenever you play a card, deal %d dmg to ALL." % val)
 				"aerie":
 					parts.append("At start of turn, gain %d [color=#5cd6ff]Soar[/color]." % val)
+				"feather_guard":
+					parts.append("Gain %d Block before each Wind Feather hits." % val)
 				"soar":
 					parts.append("Gain %d [color=#5cd6ff]Soar[/color]." % val)
 				"submerge":
@@ -990,6 +1254,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("Gain %d Energy." % int(card["gain_energy"]))
 	if card.has("add_cards"):
 		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
+		if card["add_cards"].size() == 1:
+			add_name = add_name.trim_suffix("s")
 		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
 	if card.has("special"):
 		match card["special"]:
@@ -1019,18 +1285,27 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				parts.append("If you have Pack, gain 1 Energy.")
 			"double_pack":
 				parts.append("Double your Pack.")
+			"climb_counter":
+				parts.append("First Climb dodge each turn hits back for 4. No stacking.")
+			"heal_from_exhaust":
+				parts.append("Heal 2 HP per card already Exhausted this combat, up to %d HP." % int(card["special_val"]))
 	if card.has("end_turn_damage"):
 		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
 	if card.get("ethereal", false):
 		parts.append("[color=#9bb2ff]Ethereal.[/color]")
 	if card.get("exhaust", false):
 		parts.append("[color=#d4b48c]Exhaust.[/color]")
+	if card.has("bonus_if"):
+		parts.append(_bonus_text(card))
+	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
 func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
 		parts.append("Unplayable.")
+	if card.has("health_cost"):
+		parts.append("Spend %d HP. Requires at least 1 HP left." % int(card["health_cost"]))
 	if card.has("damage"):
 		var dmg := preview_dmg if preview_dmg >= 0 else int(card["damage"])
 		var hits := int(card.get("hits", 1))
@@ -1045,7 +1320,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
-		parts.append("Climb (%d turns)." % int(card["climb"]))
+		parts.append("Climb (%d %s)." % [card.climb, "turn" if card.climb == 1 else "turns"])
 	if card.has("debuffs"):
 		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
 		for k in card["debuffs"].keys():
@@ -1062,6 +1337,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 					parts.append("Whenever you play a card, deal %d dmg to ALL." % val)
 				"aerie":
 					parts.append("At start of turn, gain %d Soar." % val)
+				"feather_guard":
+					parts.append("Gain %d Block before each Wind Feather hits." % val)
 				"soar":
 					parts.append("Gain %d Soar." % val)
 				"submerge":
@@ -1079,6 +1356,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("Gain %d Energy." % int(card["gain_energy"]))
 	if card.has("add_cards"):
 		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
+		if card["add_cards"].size() == 1:
+			add_name = add_name.trim_suffix("s")
 		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
 	if card.has("special"):
 		match card["special"]:
@@ -1108,13 +1387,38 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				parts.append("If you have Pack, gain 1 Energy.")
 			"double_pack":
 				parts.append("Double your Pack.")
+			"climb_counter":
+				parts.append("For this combat, your first Climb dodge each turn deals 4 damage to the attacker. Does not stack.")
+			"heal_from_exhaust":
+				parts.append("Heal 2 HP per card already Exhausted this combat, up to %d HP." % int(card["special_val"]))
 	if card.has("end_turn_damage"):
 		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
 	if card.get("ethereal", false):
 		parts.append("Ethereal.")
 	if card.get("exhaust", false):
 		parts.append("Exhaust.")
+	if card.has("bonus_if"):
+		parts.append(_bonus_text(card))
+	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
+
+func _describe_partner(card: Dictionary) -> Array[String]:
+	var parts: Array[String] = []
+	if card.get("hero") != "duo":
+		return parts
+	var partner: String = card.get("partner", "")
+	if partner.is_empty():
+		parts.append("Shared card.")
+		return parts
+	parts.append("%s card." % partner.capitalize())
+	var previous := "Cat" if partner == "dog" else "Dog"
+	if card.has("relay_damage"):
+		parts.append("After %s: +%d damage per hit." % [previous, int(card["relay_damage"])])
+	if card.has("relay_block"):
+		parts.append("After %s: +%d Block." % [previous, int(card["relay_block"])])
+	if card.has("relay_draw"):
+		parts.append("After %s: Draw %d." % [previous, int(card["relay_draw"])])
+	return parts
 
 func get_reward_card_pool(hero_id: String, rarity_filter: String = "") -> Array:
 	var pool: Array = []
@@ -1237,7 +1541,46 @@ func _init_enemies() -> void:
 			]
 		},
 
-		# Act 3
+		# Mangroves and the stair
+		"reed_stalker": {
+			"id":"reed_stalker", "name":"Reed Stalker", "hp_min":78, "hp_max":88,
+			"sprite":ART_ENEMY + "enemy_panther.png", "scale":1.08,
+			"moves":[
+				{"type":"attack_debuff", "damage":13, "debuffs":{"bleed":2}, "label":"Reed Cuts"},
+				{"type":"defend_buff", "block":14, "buffs":{"strength":3}, "label":"Slip Below"},
+				{"type":"attack", "damage":8, "hits":2, "label":"Ambush"},
+			]
+		},
+		"boss_jade_queen": {
+			"id":"boss_jade_queen", "name":"The Jade Queen", "hp_min":280, "hp_max":295,
+			"sprite":ART_ENEMY + "jade_queen.png", "scale":1.4, "is_boss":true,
+			"moves":[
+				{"type":"attack_debuff", "damage":16, "debuffs":{"bleed":3}, "label":"Briar Wake"},
+				{"type":"defend_buff", "block":22, "buffs":{"ritual":2}, "label":"Rising Tide"},
+				{"type":"attack_status", "damage":19, "status_card":"dazed", "label":"Marsh Mist"},
+				{"type":"attack", "damage":8, "hits":3, "label":"Riptide"},
+			]
+		},
+		"ember_sentinel": {
+			"id":"ember_sentinel", "name":"Ember Sentinel", "hp_min":96, "hp_max":110,
+			"sprite":ART_ENEMY + "enemy_lion_guard.png", "scale":1.12,
+			"moves":[
+				{"type":"attack_status", "damage":15, "status_card":"burn", "label":"Coal Rain"},
+				{"type":"defend_buff", "block":18, "buffs":{"thorns":3}, "label":"Molten Shell"},
+				{"type":"attack", "damage":11, "hits":2, "label":"Twin Sparks"},
+			]
+		},
+		"boss_ash_marshal": {
+			"id":"boss_ash_marshal", "name":"The Ash Marshal", "hp_min":400, "hp_max":415,
+			"sprite":ART_ENEMY + "ash_marshal.png", "scale":1.4, "is_boss":true,
+			"moves":[
+				{"type":"attack_status", "damage":22, "status_card":"burn", "label":"Ashfall"},
+				{"type":"attack_debuff", "damage":19, "debuffs":{"frail":2}, "label":"Crushing Heat"},
+				{"type":"attack", "damage":10, "hits":3, "label":"Eruption"},
+				{"type":"defend_buff", "block":28, "buffs":{"strength":4}, "label":"Rekindle"},
+			]
+		},
+		# Pride Citadel
 		"royal_lion_guard": {
 			"id": "royal_lion_guard", "name": "Royal Lion Guard", "hp_min": 84, "hp_max": 94,
 			"sprite": ART_ENEMY + "enemy_lion_guard.png", "scale": 1.12,
@@ -1267,15 +1610,22 @@ func _init_enemies() -> void:
 			]
 		},
 		"boss_lion_emperor": {
-			"id": "boss_lion_emperor", "name": "The Lion Emperor", "hp_min": 290, "hp_max": 305,
+			"id": "boss_lion_emperor", "name": "The Lion Emperor", "hp_min": 360, "hp_max": 375,
 			"sprite": ART_ENEMY + "boss_lion_emperor.png", "scale": 1.42, "is_boss": true,
 			"moves": [
-				{"type": "debuff_buff", "debuffs": {"vulnerable": 2, "weak": 2}, "buffs": {"strength": 3, "ritual": 1}, "label": "Imperial Roar"},
-				{"type": "attack", "damage": 22, "label": "Crown Breaker"},
+				{"type": "attack_debuff", "damage": 22, "debuffs": {"weak": 1}, "label": "Imperial Roar"},
+				{"type": "attack_debuff", "damage": 28, "debuffs": {"vulnerable": 2}, "label": "Crown Breaker"},
 				{"type": "defend_buff", "block": 24, "buffs": {"thorns": 3}, "label": "Bloodmoon Mantle"},
-				{"type": "attack", "damage": 10, "hits": 3, "label": "Sovereign Rampage"},
-				{"type": "attack_status", "damage": 18, "status_card": "burn", "label": "Emperor's Decree"},
-			]
+				{"type": "attack", "damage": 11, "hits": 3, "label": "Sovereign Rampage"},
+			],
+			"second_phase": {
+				"name": "Bloodmoon Ascendant", "hp": 205, "block": 24, "strength": 2,
+				"moves": [
+					{"type": "attack", "damage": 13, "hits": 3, "label": "Bloodmoon Rampage"},
+					{"type": "attack_status", "damage": 32, "status_card": "burn", "label": "Emperor's Decree"},
+					{"type": "defend_buff", "block": 28, "buffs": {"strength": 2}, "label": "Unbroken Crown"},
+				],
+			},
 		},
 	}
 
@@ -1306,25 +1656,39 @@ func _init_encounters() -> void:
 		"act2_boss": ["boss_obsidian_jaguar"],
 
 		"act3_normal": [
-			["royal_lion_guard"],
-			["snow_leopard_mystic"],
+			["reed_stalker"], ["obsidian_jaguar", "caracal_leaper"],
+			["reed_stalker", "cheetah_sprinter"], ["black_panther", "lioness_scout"],
+		],
+		"act3_elite": [["reed_stalker", "reed_stalker"], ["shadow_panther_assassin", "caracal_leaper"]],
+		"act3_boss": ["boss_jade_queen"],
+		"act4_normal": [
+			["ember_sentinel"], ["snow_leopard_mystic", "caracal_leaper"],
+			["ember_sentinel", "lioness_scout"], ["royal_lion_guard", "cheetah_sprinter"],
+		],
+		"act4_elite": [["frost_leopard_elder", "cheetah_sprinter"], ["ember_sentinel", "royal_lion_guard"]],
+		"act4_boss": ["boss_ash_marshal"],
+		"act5_normal": [
+			["royal_lion_guard", "reed_stalker"],
+			["snow_leopard_mystic", "ember_sentinel"],
 			["royal_lion_guard", "cheetah_sprinter"],
 			["black_panther", "snow_leopard_mystic"],
 		],
-		"act3_elite": [
-			["frost_leopard_elder"],
-			["royal_lion_guard", "royal_lion_guard"],
+		"act5_elite": [
+			["frost_leopard_elder", "royal_lion_guard"],
+			["ember_sentinel", "shadow_panther_assassin"],
 		],
-		"act3_boss": ["boss_lion_emperor"],
+		"act5_boss": ["boss_lion_emperor"],
 	}
 
 func _init_relics() -> void:
 	var list := [
-		{"id": "savage_fang", "name": "Savage Fang", "rarity": "starter", "icon": "🦷", "color": Color(0.95, 0.45, 0.2), "desc": "At the end of combat, heal 6 HP."},
+		{"id": "savage_fang", "name": "Savage Fang", "rarity": "starter", "icon": "🦷", "color": Color(0.95, 0.45, 0.2), "desc": "Heal 6 HP after combat. Each turn, gain 3 Block on first Bleed applied, 4 on first Strength gain and 3 on first attack against a Vulnerable enemy."},
 		{"id": "jungle_charm", "name": "Jungle Charm", "rarity": "starter", "icon": "🍃", "color": Color(0.3, 0.85, 0.45), "desc": "At the start of each combat, draw 2 additional cards."},
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card you play in a turn deals 4 damage to ALL enemies."},
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 2 Bleed to ALL enemies. Whenever you apply Bleed, gain 2 Block."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
+		{"id": "living_deck", "name": "Living Deck", "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent playable card gives 6 Max HP. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
+		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 2 Block per Dog/Cat switch, plus 5 on the first switch each turn. Shared cards keep the previous partner."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
 		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
 		{"id": "amber_shard", "name": "Amber Shard", "rarity": "common", "icon": "🔶", "color": Color(0.95, 0.65, 0.2), "desc": "Start each combat with 1 Dexterity."},
@@ -1341,6 +1705,17 @@ func _init_relics() -> void:
 		{"id": "war_drum", "name": "Savanna War Drum", "rarity": "rare", "icon": "🥁", "color": Color(0.9, 0.35, 0.25), "desc": "At the start of every 3rd turn, gain 2 Strength."},
 		{"id": "bone_talisman", "name": "Bone Talisman", "rarity": "rare", "icon": "💀", "color": Color(0.85, 0.8, 0.68), "desc": "Every 3rd Attack played in a turn grants 6 Block."},
 		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Gain +10 HP when entering a Rest Site and +20% Gold from fights."},
+		# Each guardian offers one of their two keepsakes alongside the three blessings.
+		{"id":"tusk_charm", "name":"Kazi’s Tusk", "guardian":0, "rarity":"guardian", "color":Color("ecd79c"), "desc":"Gain 5 Block on turns 1 and 2."},
+		{"id":"dawn_dial", "name":"Dawn Dial", "guardian":0, "rarity":"guardian", "color":Color("ffb555"), "desc":"Gain 1 extra Energy on turn 1."},
+		{"id":"oracle_eye", "name":"Oracle’s Eye", "guardian":1, "rarity":"guardian", "color":Color("bf8aff"), "desc":"Draw 1 extra card on even turns."},
+		{"id":"echo_shell", "name":"Echo Shell", "guardian":1, "rarity":"guardian", "color":Color("ff9278"), "desc":"Your first Attack each turn grants 3 Block."},
+		{"id":"moon_lily", "name":"Moon Lily", "guardian":2, "rarity":"guardian", "color":Color("98e5ea"), "desc":"Start each fight with 3 Regen."},
+		{"id":"marsh_light", "name":"Marsh Light", "guardian":2, "rarity":"guardian", "color":Color("6deca1"), "desc":"All enemies start with 2 Weak."},
+		{"id":"bronze_horns", "name":"Bronze Horns", "guardian":3, "rarity":"guardian", "color":Color("ffb965"), "desc":"Gain 2 Strength on turn 2."},
+		{"id":"ember_heart", "name":"Ember Heart", "guardian":3, "rarity":"guardian", "color":Color("fa7154"), "desc":"Gain 1 Energy every third turn."},
+		{"id":"rhino_aegis", "name":"Mbeki’s Aegis", "guardian":4, "rarity":"guardian", "color":Color("afcdf3"), "desc":"Start each fight with 12 Block and 1 Artifact."},
+		{"id":"eclipse_seal", "name":"Eclipse Seal", "guardian":4, "rarity":"guardian", "color":Color("fa637d"), "desc":"Start boss battles with 3 Strength and 2 Dexterity."},
 		# Boss Relics (High-power +1 Energy with tradeoffs, OR solid zero-downside upgrades)
 		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "boss", "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
 		{"id": "obsidian_crown", "name": "Obsidian Crown", "rarity": "boss", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
@@ -1522,3 +1897,17 @@ func _init_events() -> void:
 	]
 	for ev in EVENTS:
 		ev["art"] = "res://assets/art/events/" + str(ev["id"]) + ".png"
+
+func mechanic_tags(card: Dictionary) -> PackedStringArray:
+	var tags := PackedStringArray()
+	if card.has("build"):
+		tags.append(card.build)
+	if card.has("partner"):
+		tags.append(str(card.partner).capitalize())
+	if card.has("health_cost") and "Blood Price" not in tags:
+		tags.append("Blood Price")
+	var description := get_card_description(card).to_lower()
+	for keyword in ["Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+		if keyword not in tags and description.contains(keyword.to_lower()):
+			tags.append(keyword)
+	return tags
