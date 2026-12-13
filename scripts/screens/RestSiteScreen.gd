@@ -90,7 +90,7 @@ func _build_ui() -> void:
 	_actions_row.add_child(smith_btn)
 
 	_revive_btn = Button.new()
-	_revive_btn.text = "REVIVE CUB\nReturn your companion at full HP"
+	_revive_btn.text = "REVIVE SLASH\nReturn your companion at full HP"
 	_revive_btn.custom_minimum_size = Vector2(275, 128)
 	_revive_btn.add_theme_font_size_override("font_size", 17)
 	_revive_btn.icon = UITheme.icon("ui", "heart")
@@ -195,7 +195,7 @@ func _on_revive() -> void:
 	_used = true
 	_actions_row.hide()
 	_revive_btn.hide()
-	_status_label.text = "Your lion cub is back on its paws at %d HP." % RunState.cub_hp
+	_status_label.text = "Slash is back on its paws at %d HP." % RunState.cub_hp
 	AudioManager.play("heal")
 
 func close_card_picker() -> bool:

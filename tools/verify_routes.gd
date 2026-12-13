@@ -6,6 +6,8 @@ func go():
 	if not run._run_save_path().begins_with("res://isolated_saves/"):
 		quit(2)
 		return
+	var camps := 0
+	var events := 0
 	var elite := 0
 	var doubles := 0
 	for seed_id in 5000:
@@ -17,6 +19,12 @@ func go():
 			for node in row:
 				assert(node.row == 0 or reachable.has(node.id))
 				assert(node.row == 12 or node.next.size() > 0)
+				if node.row == 11:
+					assert(node.type == "rest")
+				elif node.type == "rest":
+					camps += 1
+				elif node.type == "event":
+					events += 1
 				if node.type == "elite":
 					elite += 1
 				var streak: int = streaks.get(node.id,0)+1 if node.type == "rest" else 0
@@ -28,6 +36,7 @@ func go():
 					assert(child.type != node.type or not node.type in ["shop","elite"])
 					reachable[next_id] = true
 					streaks[next_id] = maxi(streaks.get(next_id,0),streak)
+	print("Random camps per map ", camps/5000.0, ", mystery nodes ", events/5000.0)
 	print("5000 maps valid, average elites ",elite/5000.0, ", double campfire nodes ",doubles)
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)

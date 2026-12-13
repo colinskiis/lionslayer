@@ -80,6 +80,9 @@ func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bo
 			_rest_verts.append(Vector2(vx * draw_w, vy * draw_h))
 			_uvs.append(Vector2(1.0 - vx if mirror_texture else vx, vy))
 	_deformed_verts = _rest_verts.duplicate()
+	# Static poses never enter the animation loop. Ground the initial mesh too.
+	for i in _deformed_verts.size():
+		_deformed_verts[i] += _draw_offset
 	_triangle_indices.clear()
 	var stride := GRID_X + 1
 	for iy in range(GRID_Y):

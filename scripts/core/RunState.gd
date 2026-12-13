@@ -418,9 +418,9 @@ func _pick_node_type(row: int, num_rows: int) -> String:
 	var roll := rng.randf()
 	if row >= 3 and roll < 0.09:
 		return "elite"
-	elif roll < 0.34:
+	elif roll < 0.41:
 		return "event"
-	elif roll < 0.46:
+	elif roll < 0.53:
 		return "shop"
 	elif row >= 2 and roll < 0.60:
 		return "rest"
@@ -475,6 +475,7 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	return {
+		"party_size": int(parsed.resume.get("party_size", 2)) if parsed.get("resume") is Dictionary else 2,
 		"checkpoint": parsed.resume.get("checkpoint", "") if parsed.get("resume") is Dictionary else "",
 		"hero_id": str(parsed.get("hero_id", "tiger")),
 		"difficulty": clampi(int(parsed.get("difficulty", 0)), 0, LEVELS.size() - 1),

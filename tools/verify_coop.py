@@ -1,5 +1,6 @@
-"""Run the two-process LAN smoke test with disposable profiles."""
+"""Run the 2–4 player LAN smoke test with disposable profiles."""
 from pathlib import Path
+import argparse
 import os
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prepare(project):
+def prepare(project, ip="127.0.0.1", port=28764):
     for folder in ("scripts", "scenes"):
         shutil.copytree(ROOT / folder, project / folder)
     shutil.copy2(ROOT / "project.godot", project)
@@ -20,27 +21,41 @@ def prepare(project):
     for name in ("RunState", "Compendium", "AudioManager"):
         path = project / f"scripts/core/{name}.gd"
         path.write_text(path.read_text().replace("user://", "res://isolated_saves/"))
-    # Test on loopback alone, without advertising on the local network.
+    # Advertise only to this test machine, even for a local interface test.
     path = project / "scripts/coop/Coop.gd"
     path.write_text(path.read_text().replace('"255.255.255.255"', '"127.0.0.1"')
-                    .replace('if peer.create_server', 'peer.set_bind_ip("127.0.0.1")\n\tif peer.create_server'))
+                    .replace('peer.set_bind_ip("0.0.0.0")', f'peer.set_bind_ip("{ip}")')
+                    .replace('const PORT := 28764', f'const PORT := {port}'))
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
+    parser.add_argument("--local-ip", default="127.0.0.1")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lion-coop-") as temp:
         jobs = {}
         try:
-            for role in ("host", "guest"):
+            for slot in range(args.players):
+                role = f"guest{slot}" if slot else "host"
                 path = Path(temp) / role
-                prepare(path)
-                jobs[role] = subprocess.Popen(
-                    ["godot", "--headless", "--path", str(path), "--script", "res://tools/verify_coop.gd"],
-                    env=dict(os.environ, LS_ROLE=role), stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT, text=True)
+                prepare(path, args.local_ip, 28770 + args.players * 2)
+                with (path / "test.log").open("w") as log:
+                    jobs[role] = subprocess.Popen(
+                        ["godot", "--headless", "--path", str(path), "--script", "res://tools/verify_coop.gd"],
+                        env=dict(os.environ, LS_ROLE="guest" if slot else "host", LS_SLOT=str(slot),
+                                 LS_COUNT=str(args.players), LS_IP=args.local_ip), stdout=log,
+                        stderr=subprocess.STDOUT, text=True)
             for role, job in jobs.items():
-                output, _ = job.communicate(timeout=90)
+                try:
+                    job.wait(timeout=160)
+                finally:
+                    for name in jobs:
+                        if job.returncode is None or job.returncode:
+                            print(name, (Path(temp)/name/"test.log").read_text()[-1800:], flush=True)
+                output = (Path(temp)/role/"test.log").read_text()
                 print(role, output)
-                if job.returncode or "SCRIPT ERROR" in output or "COOP PASS" not in output:
+                if job.returncode or "ERROR:" in output or "COOP PASS" not in output:
                     raise RuntimeError(f"{role} failed")
         finally:
             for job in jobs.values():

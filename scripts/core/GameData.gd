@@ -1466,7 +1466,7 @@ func _init_enemies() -> void:
 		},
 		"lion_cub_60": {
 			"id": "lion_cub_60", "name": "Fierce Lion Cub", "hp_min": 60, "hp_max": 60,
-			"sprite": ART_ENEMY + "enemy_lioness.png", "scale": 0.78,
+			"sprite": ART_ENEMY + "lion_cub.png", "scale": 0.78,
 			"moves": [
 				{"type": "attack", "damage": 9, "label": "Cub Pounce"},
 				{"type": "attack_debuff", "damage": 6, "debuffs": {"vulnerable": 1}, "label": "Ankle Bite"},
@@ -1475,7 +1475,7 @@ func _init_enemies() -> void:
 		},
 		"lion_cub_30": {
 			"id": "lion_cub_30", "name": "Stray Lion Cub", "hp_min": 30, "hp_max": 30,
-			"sprite": ART_ENEMY + "enemy_lioness.png", "scale": 0.72,
+			"sprite": ART_ENEMY + "lion_cub.png", "scale": 0.72,
 			"moves": [
 				{"type": "attack", "damage": 7, "label": "Scrappy Swipe"},
 				{"type": "defend", "block": 7, "label": "Hunker Down"},
@@ -1810,8 +1810,8 @@ func _init_events() -> void:
 			"text": "Beneath a sun-bleached acacia ridge, two lion cubs guard a stash of stolen spoils. You could search the stash or earn a cub's trust in a sparring match. A cub that joins you takes combat damage in your place.",
 			"choices": [
 				{"label": "Loot the side stash: Choose from 3 Card Rewards", "action": "three_card_rewards"},
-				{"label": "Challenge the Fierce Cub (60 HP): Recruit on victory, gain Injury now", "action": "fight_cub_60_curse"},
-				{"label": "Challenge the Stray Cub (30 HP): Recruit on victory", "action": "fight_cub_30_relic"},
+				{"label": "Challenge the Fierce Cub (60 HP): Recruit Slash on victory, gain Injury now", "action": "fight_cub_60_curse"},
+				{"label": "Challenge the Stray Cub (30 HP): Recruit Slash on victory", "action": "fight_cub_30_relic"},
 			]
 		},
 		{

@@ -146,17 +146,27 @@ func pick_coop_event() -> String:
 	safe.erase(_last_event_id)
 	return safe[RunState.rng.randi() % safe.size()]
 
+func _pick_event() -> Dictionary:
+	var pool := []
+	for ev in GameData.EVENTS:
+		if shared_event != "" and ev.id == shared_event:
+			shared_event = ""
+			return ev
+		if ev.id == _last_event_id:
+			continue
+		# Each ordinary event has four tickets. The den has one until Slash joins.
+		if ev.id == "orphaned_lion_cub":
+			if RunState.cub_max_hp == 0:
+				pool.append(ev)
+		else:
+			for i in 4:
+				pool.append(ev)
+	shared_event = ""
+	return pool[RunState.rng.randi_range(0, pool.size() - 1)]
+
 func open_random_event() -> void:
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
-	var ev: Dictionary = GameData.EVENTS[RunState.rng.randi() % GameData.EVENTS.size()]
-	if GameData.EVENTS.size() > 1 and str(ev["id"]) == _last_event_id:
-		ev = GameData.EVENTS[(RunState.rng.randi() % (GameData.EVENTS.size() - 1) + 1 + GameData.EVENTS.find(ev)) % GameData.EVENTS.size()]
-	if shared_event != "":
-		for candidate in GameData.EVENTS:
-			if candidate.id == shared_event:
-				ev = candidate
-				break
-		shared_event = ""
+	var ev := _pick_event()
 	_last_event_id = str(ev["id"])
 	_event_art.texture = UITheme.load_tex(str(ev.get("art", "")))
 	_title_label.text = ev["title"]
@@ -236,9 +246,9 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"three_card_rewards":
 			return "Pick from 3 sequential card rewards (choose 1 of 3 cards each time, or skip)."
 		"fight_cub_60_curse":
-			return "Accept Injury, then win a fight to recruit the Fierce Cub with 60 HP. The cub takes combat damage for you and can be revived at a campfire."
+			return "Accept Injury, then win a fight to recruit Slash with 60 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at camp."
 		"fight_cub_30_relic":
-			return "Win a fight to recruit the Stray Cub with 30 HP. The cub takes combat damage for you and can be revived at a campfire."
+			return "Win a fight to recruit Slash with 30 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at camp."
 		"buy_two_potions":
 			return "Spend %d Gold to gain 2 random Potions." % int(ch.get("gold_cost", 55))
 		"mystery_brew":

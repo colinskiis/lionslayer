@@ -32,6 +32,7 @@ func _ready() -> void:
 	theme = _build_global_theme()
 	_build_screens()
 	coop = preload("res://scripts/coop/Coop.gd").new()
+	coop.name = "Coop" # RPC paths must match even when profiles build different UI trees.
 	add_child(coop)
 	_title_screen.coop_requested.connect(coop.open)
 	_show_screen(_profile_screen)
@@ -195,7 +196,7 @@ func _build_abandon_modal() -> void:
 func _ask_to_abandon_run() -> void:
 	_abandon.visible = not coop.active
 	_leave.text = "Leave Co-op" if coop.active else "Save & Quit"
-	_quit_detail.text = "Both players leave. Resume from the last shared map." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
+	_quit_detail.text = "The party disconnects. Resume from the last shared map." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
 	_abandon_modal.show()
 	_keep_playing_btn.grab_focus()
 
@@ -321,7 +322,7 @@ func _capture_resume_info() -> Dictionary:
 	if active_scr == _blessing_screen:
 		return {"screen": "blessing"}
 	elif active_scr == _combat_screen:
-		return {"screen": "combat", "kind": _combat_screen.encounter_kind, "enemies": _combat_screen.current_enemy_ids.duplicate()}
+		return {"screen": "combat", "kind": _combat_screen.encounter_kind, "enemies": _combat_screen.current_enemy_ids.duplicate(), "cub_reward": _combat_screen._cub_reward_hp}
 	elif active_scr == _rest_screen:
 		return {"screen": "rest"}
 	elif active_scr == _shop_screen:
@@ -357,7 +358,7 @@ func _on_continue_run() -> void:
 				_open_map()
 			else:
 				_show_screen(_combat_screen)
-				_combat_screen.start_combat(eids, kind)
+				_combat_screen.start_combat(eids, kind, int(resume.get("cub_reward", 0)))
 		"rest":
 			_show_screen(_rest_screen)
 			_rest_screen.open_rest_site()

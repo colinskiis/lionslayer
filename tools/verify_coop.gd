@@ -2,6 +2,9 @@ extends SceneTree
 
 # Run in two isolated test projects with LS_ROLE=host and LS_ROLE=guest.
 var host := OS.get_environment("LS_ROLE") == "host"
+var count := OS.get_environment("LS_COUNT").to_int()
+var slot := OS.get_environment("LS_SLOT").to_int()
+var ip := OS.get_environment("LS_IP")
 var main
 var net
 var run
@@ -12,10 +15,10 @@ func _initialize() -> void:
 
 func _connect_pair(again: bool) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
-	net.open("tiger" if host else "chimp")
+	net.open(["tiger", "chimp", "eagle", "tiger"][slot])
 	if host:
 		net.host_game()
-		while not net.start.visible:
+		while not net.start.visible or net.party_size != count:
 			await process_frame
 		assert(not again or net.resume.visible)
 		if again:
@@ -24,15 +27,18 @@ func _connect_pair(again: bool) -> void:
 			net.start.pressed.emit()
 	else:
 		await create_timer(0.5).timeout
-		if not again:
+		if not again and count == 2 and ip == "127.0.0.1":
 			while net.address.text.is_empty():
 				await process_frame
 			assert(net.address.text == "127.0.0.1")
 		else:
-			net.address.text = "127.0.0.1"
+			net.address.text = ip
 		net.join_game()
 	while not net.active:
+		if net.awaiting_new_run and net.start.visible:
+			net.start.pressed.emit()
 		await process_frame
+	assert(net.party_size == count)
 	if not again:
 		main._blessing_screen.finished.emit()
 	while net.status.text.contains("Waiting"):
@@ -50,7 +56,7 @@ func _test() -> void:
 		return
 	main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
-	main._on_profile_selected(0)
+	main._on_profile_selected(slot)
 	net = main.coop
 	screen = net.local
 	await _connect_pair(false)
@@ -62,14 +68,15 @@ func _test() -> void:
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
 	var turn := 0
 	if host:
-		while net.remote.run_state.stats_cards_played == 0 and net.fighting:
+		while screen.teammates.any(func(m): return m.run_state.stats_cards_played == 0) and net.fighting:
 			await process_frame
 	while net.fighting:
 		await process_frame
 		if not screen.is_player_turn or screen.combat_over or net.pending or turn == screen.turn_number:
 			continue
 		if screen.turn_number == 1 and run.potions.size() > 0:
-			screen._execute_potion(0, screen._living_enemies()[0])
+			var potion = root.get_node("GameData").POTIONS[run.potions[0]]
+			screen._execute_potion(0, screen._living_enemies()[0] if potion.target == "enemy" else null)
 			continue
 		var used := false
 		for card in screen.hand:
@@ -104,12 +111,13 @@ func _test() -> void:
 	await _connect_pair(false)
 	if host:
 		main._on_map_node_selected(run.visit_node(run.get_available_next_node_ids()[0]))
-		net.remote._receive_party_damage(10000, true, "Defeat test")
-		net.remote._check_combat_end()
+		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == "chimp").front()
+		victim._receive_party_damage(10000, true, "Defeat test")
+		victim._check_combat_end()
 	while not main._end_modal.visible:
 		await process_frame
 	assert(not run.has_saved_run() and run.stats_bosses_slain == 0)
-	assert(run.hp > 0 if host else run.hp == 0)
+	assert(run.hp == 0 if slot == 1 else run.hp > 0)
 	print("TEAM DEFEAT PASS")
 	print("COOP PASS")
 	await create_timer(0.3).timeout

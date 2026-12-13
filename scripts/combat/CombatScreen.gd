@@ -3,7 +3,8 @@ extends Control
 
 # On the host, the second hand uses its own run and the same enemy nodes.
 var run_state := RunState
-var partner: CombatScreen
+var leader: CombatScreen
+var teammates: Array[CombatScreen] = []
 var secondary := false
 var network
 
@@ -306,17 +307,19 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	if is_instance_valid(_cub_view):
 		_cub_view.queue_free()
 		_cub_view = null
-	_cub_slot.visible = run_state.cub_hp > 0
+	_cub_slot.visible = run_state.cub_max_hp > 0
 	if _cub_slot.visible:
 		_cub_view = FighterView.new()
 		_cub_slot.add_child(_cub_view)
-		var cub_data := {"id": "lion_cub", "name": "Lion Cub", "sprite": GameData.ENEMIES["lion_cub_30"]["sprite"]}
+		var cub_data := {"id": "lion_cub", "name": "Slash", "sprite": GameData.ENEMIES["lion_cub_30"]["sprite"]}
 		_cub_view.setup_player(cub_data, run_state.cub_hp, run_state.cub_max_hp, 0.70, true)
 		_cub_view.custom_minimum_size.x = 174
-		_cub_view.tooltip_text = "Takes combat damage for you while alive. Your Block does not protect the cub."
+		_cub_view.tooltip_text = "Your Block protects Slash. He heals 1 HP at the start of each turn. Excess damage reaches you."
+		if run_state.cub_hp <= 0:
+			_cub_view.show_fallen_cub()
 
 	if secondary:
-		enemies.assign(partner.enemies)
+		enemies.assign(leader.enemies)
 	else:
 		for e in enemies:
 			e.queue_free()
@@ -328,11 +331,12 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 			_enemy_box.add_child(fv)
 			fv.setup_enemy(enemy_data, run_state.rng)
 			if network:
-				fv.max_hp = ceili(fv.max_hp * 1.7)
+				var multiplier: float = 1.0 + 0.7 * (network.party_size - 1)
+				fv.max_hp = ceili(fv.max_hp * multiplier)
 				fv.hp = fv.max_hp
 				if not fv._second_phase.is_empty():
 					fv._second_phase = fv._second_phase.duplicate(true)
-					fv._second_phase.hp = ceili(fv._second_phase.hp * 1.7)
+					fv._second_phase.hp = ceili(fv._second_phase.hp * multiplier)
 			fv.ascended.connect(_bloodmoon.bind(fv))
 			fv.defeated.connect(_finisher.bind(fv))
 			if cub_reward_hp == 0:
@@ -349,14 +353,14 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 
 	if network and not network.hosting:
 		return
-	if partner and not secondary:
-		partner.start_combat(enemy_ids, kind)
+	for member in teammates:
+		member.start_combat(enemy_ids, kind)
 	_apply_start_of_combat_relics()
 	_start_player_turn()
 
 func _on_enemy_defeated(is_boss: bool) -> void:
-	if partner and not secondary:
-		partner._on_enemy_defeated(is_boss)
+	for member in teammates:
+		member._on_enemy_defeated(is_boss)
 	run_state.stats_enemies_slain += 1
 	if is_boss:
 		run_state.stats_bosses_slain += 1
@@ -457,6 +461,10 @@ func _start_player_turn() -> void:
 	if combat_over:
 		return
 	turn_number += 1
+	if is_instance_valid(_cub_view) and run_state.cub_hp > 0 and run_state.cub_hp < run_state.cub_max_hp:
+		_cub_view.heal_hp(1)
+		run_state.cub_hp = _cub_view.hp
+		run_state.state_changed.emit()
 	_entries.append("[color=#efc479]Turn %d[/color]" % turn_number)
 	run_state.stats_turns_taken += 1
 	attacks_played_this_turn = 0
@@ -620,7 +628,7 @@ func _refresh_all_ui() -> void:
 		return
 	player_view.update_ui()
 	var p_vuln := player_view.get_status("vulnerable") > 0
-	var cub_hp := run_state.cub_hp
+	var cub_hp := run_state.cub_hp + player_view.block if run_state.cub_hp > 0 else 0
 	var submerged := player_view.get_status("submerge") > 0
 	var artifact := player_view.get_status("artifact")
 	for e in _living_enemies():
@@ -1335,11 +1343,9 @@ func _on_end_turn_pressed() -> void:
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()
 	_check_combat_end()
-	if not combat_over and (not partner or not partner.is_player_turn):
-		if secondary:
-			partner._run_enemy_turns()
-		else:
-			_run_enemy_turns()
+	var host := leader if secondary else self
+	if not combat_over and not host.is_player_turn and not host.teammates.any(func(member): return member.is_player_turn):
+		host._run_enemy_turns()
 
 func _trigger_pack_attacks(times: int = 1) -> void:
 	var stacks := player_view.get_status("pack")
@@ -1358,15 +1364,26 @@ func _trigger_pack_attacks(times: int = 1) -> void:
 	_check_combat_end()
 
 func _receive_party_damage(amount: int, pierce_block: bool = false, source: String = "Attack") -> FighterView:
-	_entries.append("%s → %s  ·  %d" % [source, "Cub" if run_state.cub_hp > 0 else "Hero", amount])
+	# Spend shared Block once, then Slash's HP, then the hero's HP.
+	var absorbed := 0 if pierce_block else mini(amount, player_view.block)
+	if absorbed > 0:
+		run_state.report.blocked += absorbed
+		player_view.receive_damage(absorbed)
+		amount -= absorbed
+		_entries.append("%s · Blocked %d" % [source, absorbed])
 	if run_state.cub_hp > 0 and is_instance_valid(_cub_view):
-		_cub_view.receive_damage(amount, true)
-		run_state.cub_hp = _cub_view.hp
-		run_state.state_changed.emit()
-		return _cub_view
-	if not pierce_block:
-		run_state.report.blocked += mini(amount, player_view.block)
-	player_view.receive_damage(amount, pierce_block)
+		var taken := mini(amount, run_state.cub_hp)
+		if taken > 0:
+			_entries.append("%s → Slash · %d" % [source, taken])
+			_cub_view.receive_damage(taken, true)
+			run_state.cub_hp = _cub_view.hp
+			amount -= taken
+		if amount == 0:
+			run_state.state_changed.emit()
+			return _cub_view
+	if amount > 0:
+		_entries.append("%s → Hero · %d" % [source, amount])
+		player_view.receive_damage(amount, true)
 	if player_view.dead and not run_state.report.cause:
 		run_state.report.cause = source
 	run_state.hp = player_view.hp
@@ -1384,7 +1401,7 @@ func _counter_climb_dodge(attacker: FighterView) -> bool:
 
 func _run_enemy_turns() -> void:
 	var generation := _combat_generation
-	var partner_vulnerable := partner != null and partner.player_view.get_status("vulnerable") > 0
+	var vulnerable_members := teammates.filter(func(member): return member.player_view.get_status("vulnerable") > 0)
 	var vulnerable_at_start := player_view.get_status("vulnerable") > 0
 	_show_turn_banner("ENEMY TURN")
 	await get_tree().create_timer(0.35).timeout
@@ -1425,8 +1442,10 @@ func _run_enemy_turns() -> void:
 		await _resolve_intent(e, intent, mtype, generation)
 		if generation != _combat_generation:
 			return
-		if partner and not e.dead and not combat_over:
-			await partner._resolve_intent(e, intent, mtype, partner._combat_generation)
+		for member in teammates:
+			if e.dead or combat_over:
+				break
+			await member._resolve_intent(e, intent, mtype, member._combat_generation)
 			if generation != _combat_generation:
 				return
 
@@ -1450,18 +1469,20 @@ func _run_enemy_turns() -> void:
 			player_view.decay_debuffs(["vulnerable"])
 		player_view.decay_debuffs(["climb", "submerge"])
 		_start_player_turn()
-		if partner and not combat_over:
-			if partner_vulnerable:
-				partner.player_view.decay_debuffs(["vulnerable"])
-			partner.player_view.decay_debuffs(["climb", "submerge"])
-			partner._start_player_turn()
+		for member in teammates:
+			if combat_over:
+				break
+			if member in vulnerable_members:
+				member.player_view.decay_debuffs(["vulnerable"])
+			member.player_view.decay_debuffs(["climb", "submerge"])
+			member._start_player_turn()
 
 func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generation: int) -> void:
 	var counter_killed_attacker := false
 	if intent.has("damage"):
 		var hits: int = int(intent.get("hits", 1))
 		for _h in range(hits):
-			if combat_over or (partner and e.dead):
+			if combat_over or (network != null and e.dead):
 				break
 			e.play_attack_lunge(-1.0)
 			# Check Chimpanzee Climb dodge chance when hero is targeted!
@@ -1508,18 +1529,18 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 
 func _check_combat_end() -> void:
 	if secondary:
-		partner._check_combat_end()
+		leader._check_combat_end()
 		return
 	if combat_over:
 		return
 	var generation := _combat_generation
-	if player_view.dead or player_view.hp <= 0 or (partner and partner.player_view.hp <= 0):
-		if partner:
-			partner.combat_over = true
-			if player_view.hp > 0:
-				run_state.report.cause = "Partner fell"
-			if partner.player_view.hp > 0:
-				partner.run_state.report.cause = "Partner fell"
+	if player_view.dead or player_view.hp <= 0 or teammates.any(func(member): return member.player_view.hp <= 0):
+		for member in teammates:
+			member.combat_over = true
+			if member.player_view.hp > 0:
+				member.run_state.report.cause = "Partner fell"
+		if player_view.hp > 0:
+			run_state.report.cause = "Partner fell"
 		combat_over = true
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
@@ -1530,9 +1551,9 @@ func _check_combat_end() -> void:
 		return
 	if _living_enemies().is_empty():
 		combat_over = true
-		if partner:
-			partner.combat_over = true
-			partner._finish_victory()
+		for member in teammates:
+			member.combat_over = true
+			member._finish_victory()
 		_finish_victory()
 		AudioManager.set_act_music(run_state.act_index)
 		_show_turn_banner("VICTORY!")
@@ -1882,6 +1903,6 @@ func _finisher(enemy: FighterView) -> void:
 	AudioManager.play("heavy_hit")
 	if GameData.ENEMIES[enemy.fighter_id].get("is_boss", false):
 		run_state.report.bosses.append(enemy.display_name)
-		if partner:
-			partner.run_state.report.bosses.append(enemy.display_name)
+		for member in teammates:
+			member.run_state.report.bosses.append(enemy.display_name)
 		_shake_arena(9.0)

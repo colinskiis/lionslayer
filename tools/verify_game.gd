@@ -209,6 +209,7 @@ func _run_checks() -> void:
 		if rs.advance_to_next_act():
 			errors.append("Should return false after Act 5 victory")
 		_check_difficulty(main, rs, gd, errors)
+		_check_slash(main, rs, errors)
 
 		# Restore previous profiles & Compendium save cleanly
 		comp.history = prev_history
@@ -452,6 +453,63 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	if not cs.last_partner.is_empty():
 		errors.append("Partner relay persisted into a new fight")
+
+func _check_slash(main, rs, errors: Array[String]) -> void:
+	main._on_hero_chosen("tiger")
+	var cs = main._combat_screen
+	var events = main._event_screen
+	var dens := 0
+	rs.rng.seed = 88757
+	events._last_event_id = ""
+	for i in 30000:
+		var event = events._pick_event()
+		if event.id == events._last_event_id:
+			errors.append("Repeated event")
+			return
+		events._last_event_id = event.id
+		if event.id == "orphaned_lion_cub":
+			dens += 1
+	print("Slash dens per 30,000 solo events: ", dens)
+	if dens < 420 or dens > 740:
+		errors.append("Unexpected den frequency")
+	main._show_screen(cs)
+	cs.start_combat(["lion_cub_30"], "elite", 30)
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if cs._cub_reward_hp != 30:
+		errors.append("Continuing a den fight lost its recruitment reward")
+	rs.recruit_cub(30)
+	cs.start_combat(["lioness_scout"], "combat")
+	var hp = rs.hp
+	cs.player_view.block = 8
+	cs._receive_party_damage(6)
+	if rs.cub_hp != 30 or cs.player_view.block != 2:
+		errors.append("Block should protect Slash")
+	cs._receive_party_damage(11)
+	if rs.cub_hp != 21 or rs.hp != hp or rs.report.blocked != 8:
+		errors.append("Slash should take only unblocked damage")
+	cs._start_player_turn()
+	if rs.cub_hp != 22:
+		errors.append("Slash should recover 1 HP")
+	cs._receive_party_damage(25)
+	if rs.hp != hp - 3 or rs.cub_hp != 0 or not cs._cub_view.visible or not cs._cub_view.dead:
+		errors.append("Fallen cub or spillover damage incorrect")
+	cs._start_player_turn()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if rs.cub_hp != 0 or not cs._cub_view.dead or not cs._cub_view.visible or cs._cub_view._rig.is_processing():
+		errors.append("Fallen Slash did not stay visible and still after continuing")
+	cs._receive_party_damage(2)
+	if rs.hp != hp - 5 or not rs.revive_cub() or rs.cub_hp != 30:
+		errors.append("Fallen cub intercepted damage or camp revival failed")
+	cs.start_combat(["lioness_scout"], "combat")
+	if cs._cub_view.dead or cs._cub_view.hp != 30:
+		errors.append("Revived Slash missing from next fight")
+	for i in 1000:
+		if events._pick_event().id == "orphaned_lion_cub":
+			errors.append("Den offered after recruiting Slash")
+			break
+	rs.delete_saved_run()
 
 func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 	print("   Checking difficulty selection, rewards, card changes and legacy saves...")

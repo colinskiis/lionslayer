@@ -1,6 +1,6 @@
 # Lion Slayer
 
-A five-act roguelike deckbuilder for one player or two players on the same local network.
+A five-act roguelike deckbuilder for solo play or 2–4 players on the same local network.
 
 ## Play on Mac
 
@@ -24,7 +24,7 @@ You can also import `project.godot` in the Godot project manager and press **F5*
 
 ## Difficulty
 
-Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Continuing restores the saved difficulty. In co-op the host chooses the level for both heroes. Unlocks work on every level.
+Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Continuing restores the saved difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
 
 | Level | Recurring energy | Boss HP increase by act | Boss attack increase by act | Other enemy HP and attack increase by act |
 | --- | --- | --- | --- | --- |
@@ -37,19 +37,23 @@ Scaling applies to both Emperor phases and to base damage per hit before combat 
 
 For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Hunter` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with three rotating build preferences.
 
-## Two-player co-op on a local network
+## Local co-op for 2–4 players
 
-Use the same game build on both computers on a trusted home network. Allow local network access if macOS asks. Each person picks a profile and an unlocked hero, then clicks **Co-op**.
+1. Run the same version on every computer. Pick a profile and unlocked hero, then click **Co-op**. The lobby shows the game version.
+2. On one computer choose **Host game**. Everyone else clicks **Join game** after the host address appears, or types the host’s IPv4 address and presses Return.
+3. Wait for everyone to appear in the host’s lobby. The host chooses **Start together**. For **Resume together**, use the same profiles, host and party size.
 
-1. On one computer choose **Host game**.
-2. On the second computer wait for the address to appear or type the host's local IP, then click **Join game**.
-3. Check the guest hero and address on the host, then click **Start together**. Use **Resume together** with the same profiles and host to load the last shared map.
+If Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
 
-Both players play during the same turn. Enemies have 70% more HP, including the Emperor's second phase. After both players end their turn, enemies attack both heroes. Each player has independent cards, energy, gold, relics, potions and health. A fallen hero ends the run for both players. The host chooses the route once both partners have finished their private rewards and choices. Events use a smaller shared pool to avoid separate fights and lethal branches.
+The host chooses the route and difficulty. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
 
-Co-op checkpoints are separate from solo saves, one per profile and role. Leaving during a room returns both players to the last shared map on resume. The first checkpoint is after both opening blessings. Starting a new co-op run replaces the checkpoint for that role.
+Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Leaving a room disconnects the party. Resume from the last shared map after reconnecting. The first checkpoint follows the opening blessings. Solo combat events are excluded from shared mystery rooms.
 
-The game uses Godot ENet on UDP 28764 and discovery on UDP 28765. Use direct IP if discovery fails. This mode is for a trusted LAN without a matchmaking server. Guest Wi-Fi with device isolation may prevent connections. For a two-process smoke test, import the project in Godot first and run `python3 tools/verify_coop.py`. It uses isolated profiles, plays an opening fight, reconnects, then accelerates subsequent battles to check the campaign through victory.
+To test with disposable profiles after importing the project, run `python3 tools/verify_coop.py --players 4` with 2, 3 or 4 players. The test plays an opening fight, reconnects and accelerates subsequent encounters to check progression, victory and team defeat.
+
+## Slash the lion cub
+
+Find the rare Lion Cub’s Den in solo mystery rooms. Win a challenge to recruit Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire.
 
 ## Map tools
 

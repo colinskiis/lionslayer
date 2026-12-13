@@ -175,7 +175,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	_title_label.text = "TREASURE CHEST!" if kind == "treasure" else ("ACT BOSS SLAIN!" if _was_boss else "SPOILS OF BATTLE")
 	_continue_btn.text = "Advance to Next Act →" if (_was_boss and RunState.act_index < GameData.ACTS.size() - 1) else ("Claim Victory!" if _was_boss else "Continue to Map →")
 	_cub_label.visible = recruited_cub
-	_cub_label.text = "Lion Cub joined your party · %d HP" % RunState.cub_hp
+	_cub_label.text = "Slash joined your party · %d HP" % RunState.cub_hp
 	_unlock_label.visible = unlocked_hero != ""
 	if _unlock_label.visible:
 		var hero: Dictionary = GameData.HEROES[unlocked_hero]

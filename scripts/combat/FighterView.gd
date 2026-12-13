@@ -351,7 +351,9 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 	if hp <= 0:
 		dead = true
 		set_targetable(false)
-		if _rig != null:
+		if fighter_id == "lion_cub":
+			show_fallen_cub()
+		elif _rig != null:
 			_rig.play_death(func():
 				if is_instance_valid(self):
 					visible = false
@@ -362,6 +364,16 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 	if dead:
 		defeated.emit()
 	return remaining
+
+func show_fallen_cub() -> void:
+	dead = true
+	hp = 0
+	visible = true
+	tooltip_text = "Slash has fallen. Revive him at a campfire."
+	_rig.setup(UITheme.load_tex(GameData.ART_ENEMY + "lion_cub_fallen.png"), 150, 142, true, true)
+	_rig.set_process(false)
+	_rig.queue_redraw()
+	update_ui()
 
 func get_reserve_hp() -> int:
 	return int(_second_phase.get("hp", 0))
@@ -451,11 +463,11 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 		text = "%d" % d if hits == 1 else "%dx%d" % [d, hits]
 		tip += "Deals %d damage%s. " % [d, (" x%d" % hits) if hits > 1 else ""]
 		if cub_hits > 0:
-			text = "%d to Cub" % cub_damage if cub_hits == 1 else "%dx%d to Cub" % [cub_damage, cub_hits]
-			tip = "%s: %s. Your Block does not protect the cub. " % [label_name, text]
+			text = "%d to Slash" % cub_damage if cub_hits == 1 else "%dx%d to Slash" % [cub_damage, cub_hits]
+			tip = "%s: %s. Your Block protects Slash. Excess damage reaches you. " % [label_name, text]
 			if hero_hits > 0:
 				text += " · %dx%d to you" % [d, hero_hits]
-				tip += "If the cub falls, the remaining hits target you for %d damage each. " % d
+				tip += "If Slash falls, the remaining hits target you for %d damage each. " % d
 		border_col = Color(1.0, 0.22, 0.16) if heavy_attack else Color(0.95, 0.34, 0.22)
 		if mtype in ["attack_debuff", "attack_status"]:
 			icons_to_add.append("debuff")
