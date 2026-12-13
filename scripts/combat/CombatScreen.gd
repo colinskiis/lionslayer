@@ -34,6 +34,7 @@ var attacks_played_this_turn: int = 0
 var cards_played_this_turn: int = 0
 var last_partner: String = ""
 var _starter_triggers := {}
+var _guardian_state := {}
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var combat_over: bool = false
@@ -297,6 +298,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	turn_number = 0
 	last_partner = ""
 	_starter_triggers.clear()
+	_guardian_state.clear()
 	max_energy = run_state.base_energy
 
 	var act := run_state.get_current_act()
@@ -372,6 +374,14 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
+	if run_state.has_relic("ancient_footprints"):
+		player_view.gain_block(8)
+	if run_state.has_relic("heron_feather"):
+		player_view.add_status("artifact", 1)
+		_buff_player("dexterity", 1)
+	if run_state.has_relic("cinder_crown"):
+		_buff_player("strength", 1)
+		player_view.add_status("thorns", 2)
 	if run_state.has_relic("moon_lily"):
 		player_view.add_status("regen", 3)
 		run_state.trigger_relic("moon_lily")
@@ -484,9 +494,15 @@ func _start_player_turn() -> void:
 	# The first turn begins with Block granted by combat-start relics.
 	if turn_number > 1:
 		_starter_triggers.clear()
-		player_view.block = 0
+		player_view.block = mini(5, player_view.block) if run_state.has_relic("mangrove_roots") else 0
 	var gained := max_energy - energy
 	energy = max_energy
+	if turn_number == 2 and run_state.has_relic("moon_lantern"):
+		energy += 1
+	if turn_number == 2 and encounter_kind == "boss" and run_state.has_relic("iron_gate"):
+		player_view.gain_block(15)
+	if turn_number % 2 == 0 and run_state.has_relic("river_shell"):
+		player_view.gain_block(4)
 	if turn_number <= 2 and run_state.has_relic("tusk_charm"):
 		player_view.gain_block(5)
 		run_state.trigger_relic("tusk_charm")
@@ -530,6 +546,12 @@ func _start_player_turn() -> void:
 		run_state.trigger_relic("war_drum")
 
 	var draw_count := 5
+	if turn_number == 1 and run_state.has_relic("trail_satchel"):
+		draw_count += 2
+	if turn_number % 4 == 0 and run_state.has_relic("sands_of_time"):
+		draw_count += 2
+	if encounter_kind == "boss" and run_state.has_relic("sun_star"):
+		draw_count += 1
 	if turn_number % 2 == 0 and run_state.has_relic("oracle_eye"):
 		draw_count += 1
 		run_state.trigger_relic("oracle_eye")
@@ -610,6 +632,13 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 		damage += player_view.get_status("pack") * 2
 	elif card.get("special") == "alpha_pack_burst":
 		damage += player_view.get_status("pack") * 3
+	if card.get("special") == "soar_burst":
+		damage += player_view.get_status("soar") * 4
+	if card.get("type") == "attack":
+		if run_state.has_relic("burning_hooves") and int(_guardian_state.get("attacks", 0)) % 5 == 4:
+			damage += 6
+		if encounter_kind == "boss" and run_state.has_relic("emperors_bane"):
+			damage += floori(damage * 0.15)
 	return damage
 
 func _calc_card_block(card: Dictionary) -> int:
@@ -1012,8 +1041,6 @@ func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 	if not card.has("damage"):
 		return GameData.get_card_display_name(card)
 	var damage := _calc_hit_damage(card, enemy)
-	if card.get("special") == "soar_burst":
-		damage += player_view.get_status("soar") * 4
 	var hits := int(card.get("hits", 1))
 	return str(damage) if hits == 1 else "%d × %d" % [damage, hits]
 
@@ -1095,12 +1122,46 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 	hand.remove_at(hand_index)
 	AudioManager.play("card_play")
 	if card.has("health_cost"):
-		player_view.receive_damage(int(card["health_cost"]), true)
+		_lose_hero_hp(int(card["health_cost"]))
 		if int(card.health_cost) > 0 and run_state.has_relic("living_deck"):
 			player_view.gain_block(3)
 			run_state.trigger_relic("living_deck")
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
+	_resolve_card_effects(card, target)
+	if card.type == "skill" and run_state.has_relic("oracles_mirror") and not _guardian_state.has("mirror"):
+		_guardian_state.mirror = true
+		if not player_view.dead and not _living_enemies().is_empty():
+			run_state.trigger_relic("oracles_mirror")
+			_resolve_card_effects(card, target, true)
+	if card.type == "power" and run_state.has_relic("amethyst_quill") and not _starter_triggers.has("quill"):
+		_starter_triggers.quill = true
+		_draw_cards(1)
+
+	# Capture screen origin before removing card so discard/exhaust/power flights start right where it was played
+	var play_origin := get_viewport_rect().size * Vector2(0.5, 0.56)
+	if _drag_ghost != null and is_instance_valid(_drag_ghost):
+		play_origin = _drag_ghost.global_position + Vector2(77, 111)
+	elif selected_card_widget != null and is_instance_valid(selected_card_widget):
+		play_origin = selected_card_widget.global_position + Vector2(77, 111)
+	elif _drag_source_widget != null and is_instance_valid(_drag_source_widget):
+		play_origin = _drag_source_widget.global_position + Vector2(77, 111)
+
+	# Destination pile + flight animation
+	if card.get("type") == "power":
+		_animate_card_power(card, play_origin)
+	elif card.get("exhaust", false):
+		exhaust_pile.append(card)
+		_animate_card_exhaust(card, play_origin)
+	else:
+		discard_pile.append(card)
+		_animate_card_discard(card, play_origin)
+
+	_check_combat_end()
+	if not combat_over:
+		_refresh_all_ui()
+
+func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
 	var switched := _is_partner_switch(card)
 	if switched and run_state.has_relic("trail_bond"):
 		var first_switch := int(run_state.relic_counters.get("trail_bond", 0)) == 0
@@ -1108,7 +1169,7 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		player_view.gain_block(7 if first_switch else 2)
 		run_state.trigger_relic("trail_bond")
 
-	if run_state.has_relic("storm_plume"):
+	if not repeated and run_state.has_relic("storm_plume"):
 		run_state.set_relic_counter("storm_plume", cards_played_this_turn % 3)
 		if cards_played_this_turn % 3 == 0:
 			run_state.trigger_relic("storm_plume")
@@ -1170,10 +1231,6 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 				if is_attack and t.get_status("vulnerable") > 0:
 					_tiger_guard("vulnerable", 3)
 				var dmg := _calc_hit_damage(card, t)
-				if card.get("special") == "soar_burst":
-					var cur_soar := player_view.get_status("soar")
-					if cur_soar > 0:
-						dmg += cur_soar * 4
 				var hit := mini(t.hp, maxi(0, dmg - t.block))
 				run_state.report.best = maxi(int(run_state.report.best), hit)
 				_entries.append("Hit %s for %d" % [t.display_name, hit])
@@ -1191,6 +1248,10 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 
 	if is_attack:
 		attacks_played_this_turn += 1
+		_guardian_state.attacks = int(_guardian_state.get("attacks", 0)) + 1
+		if _guardian_state.attacks == 1 and run_state.has_relic("stampede_horn"):
+			energy += 1
+			run_state.trigger_relic("stampede_horn")
 
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
@@ -1273,29 +1334,6 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		for e in _living_enemies():
 			e.receive_damage(cut_dmg)
 
-	# Capture screen origin before removing card so discard/exhaust/power flights start right where it was played
-	var play_origin := get_viewport_rect().size * Vector2(0.5, 0.56)
-	if _drag_ghost != null and is_instance_valid(_drag_ghost):
-		play_origin = _drag_ghost.global_position + Vector2(77, 111)
-	elif selected_card_widget != null and is_instance_valid(selected_card_widget):
-		play_origin = selected_card_widget.global_position + Vector2(77, 111)
-	elif _drag_source_widget != null and is_instance_valid(_drag_source_widget):
-		play_origin = _drag_source_widget.global_position + Vector2(77, 111)
-
-	# Destination pile + flight animation
-	if card.get("type") == "power":
-		_animate_card_power(card, play_origin)
-	elif card.get("exhaust", false):
-		exhaust_pile.append(card)
-		_animate_card_exhaust(card, play_origin)
-	else:
-		discard_pile.append(card)
-		_animate_card_discard(card, play_origin)
-
-	_check_combat_end()
-	if not combat_over:
-		_refresh_all_ui()
-
 func _on_end_turn_pressed() -> void:
 	if not is_player_turn or combat_over:
 		return
@@ -1363,6 +1401,22 @@ func _trigger_pack_attacks(times: int = 1) -> void:
 	AudioManager.play("slash")
 	_check_combat_end()
 
+func _lose_hero_hp(amount: int) -> void:
+	var before := player_view.hp
+	player_view.receive_damage(amount, true)
+	if player_view.dead or player_view.hp >= before:
+		return
+	if run_state.has_relic("heart_of_the_herd"):
+		var lost := int(_guardian_state.get("lost", 0)) + before - player_view.hp
+		_guardian_state.lost = lost % 15
+		if lost >= 15:
+			_buff_player("strength", floori(lost / 15.0))
+			run_state.trigger_relic("heart_of_the_herd")
+	if run_state.has_relic("last_stand") and not _guardian_state.has("stand") and player_view.hp * 4 < player_view.max_hp:
+		_guardian_state.stand = true
+		player_view.gain_block(25)
+		run_state.trigger_relic("last_stand")
+
 func _receive_party_damage(amount: int, pierce_block: bool = false, source: String = "Attack") -> FighterView:
 	# Spend shared Block once, then Slash's HP, then the hero's HP.
 	var absorbed := 0 if pierce_block else mini(amount, player_view.block)
@@ -1383,7 +1437,7 @@ func _receive_party_damage(amount: int, pierce_block: bool = false, source: Stri
 			return _cub_view
 	if amount > 0:
 		_entries.append("%s → Hero · %d" % [source, amount])
-		player_view.receive_damage(amount, true)
+		_lose_hero_hp(amount)
 	if player_view.dead and not run_state.report.cause:
 		run_state.report.cause = source
 	run_state.hp = player_view.hp
@@ -1563,6 +1617,13 @@ func _check_combat_end() -> void:
 
 func _finish_victory() -> void:
 	# Post-combat relics
+	if run_state.has_relic("ivory_heart"):
+		run_state.max_hp += 1
+		player_view.max_hp += 1
+	if run_state.has_relic("golden_seed"):
+		run_state.add_gold(8)
+	if encounter_kind == "elite" and run_state.has_relic("moonlit_reed"):
+		player_view.heal_hp(3)
 	if run_state.has_relic("savage_fang"):
 		player_view.heal_hp(6)
 		run_state.trigger_relic("savage_fang")

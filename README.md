@@ -55,11 +55,15 @@ To test with disposable profiles after importing the project, run `python3 tools
 
 Find the rare Lion Cub’s Den in solo mystery rooms. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
 
+## Guardian blessings
+
+At each act’s start, pick one of three gifts. Each guardian has six signature relics, three other relic offers, three deck changes and three provisions. One signature relic is always free. The target mix is 20% of visits with one relic, 70% with two and 10% with three. Ineligible rewards can shift this mix. The exact relic and any cost are shown before you choose. Continuing a solo save keeps the same choices, including unfinished card drafts.
+
 ## Map tools
 
 Use the pen in the bottom left to trace a route. The eraser removes ink inside the small circle around the cursor. The paper clears all your drawings on the map. Press Escape or click the active tool again to choose rooms. Ink stays on the current act’s map and is included in saves and co-op checkpoints. Each player has their own marks.
 
-Each guardian offers one of two exclusive relics as a fourth blessing option. The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
+The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
 - **7 Playable Heroes** (3 starter + 4 unlockable):

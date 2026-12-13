@@ -320,7 +320,7 @@ func _on_hero_chosen(hero_id: String, level: int = -1) -> void:
 func _capture_resume_info() -> Dictionary:
 	var active_scr: Control = _screen_before_map_peek if (_current_screen == _map_screen and _screen_before_map_peek != null) else _current_screen
 	if active_scr == _blessing_screen:
-		return {"screen": "blessing"}
+		return _blessing_screen.resume_info()
 	elif active_scr == _combat_screen:
 		return {"screen": "combat", "kind": _combat_screen.encounter_kind, "enemies": _combat_screen.current_enemy_ids.duplicate(), "cub_reward": _combat_screen._cub_reward_hp}
 	elif active_scr == _rest_screen:
@@ -350,7 +350,7 @@ func _on_continue_run() -> void:
 	match scr:
 		"blessing":
 			_show_screen(_blessing_screen)
-			_blessing_screen.open_blessing()
+			_blessing_screen.open_blessing(resume)
 		"combat":
 			var eids: Array = resume.get("enemies", [])
 			var kind := str(resume.get("kind", "combat"))

@@ -2,10 +2,10 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-6"
+const BEACON := "LionSlayer-LAN-7"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
-const HAND := ["turn_number", "energy", "max_energy", "is_player_turn", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
+const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
 
 @onready var main = get_parent()
 @onready var local: CombatScreen = main._combat_screen

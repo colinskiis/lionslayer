@@ -38,12 +38,6 @@ const BUILDS := {
 		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
 	},
 }
-const BLESSING_VALUE := {
-	"guardian_relic": 20, "max_hp": 12, "gold_100": 17, "two_potions": 12, "rare_card": 24,
-	"common_relic": 16, "upgrade_one": 10, "remove_starter": 9, "transform_starter": 14,
-	"hp_for_rare_relic": 12, "curse_for_boss_relic": 19, "gold_for_rare_relic_card": 12,
-	"hurt_for_250_gold": 21, "maxhp_for_two_upgrades": 5,
-}
 const RELIC_VALUE := {
 	"cursed_fang": 31, "shackled_mane": 23, "obsidian_crown": 21, "bloodmoon_idol": 22,
 	"sunstone_amulet": 29, "sacred_bark_idol": 28, "war_drum": 20, "iron_bracer": 18,
@@ -156,19 +150,25 @@ func _choose_blessing() -> void:
 		if node.is_queued_for_deletion():
 			continue
 		var option: Dictionary = node.get_meta("playtest_option")
-		var score := float(BLESSING_VALUE[option.id])
-		if option.id == "hurt_for_250_gold" and run.act_index == 4:
-			score -= 9
-		if option.id == "gold_for_rare_relic_card" and run.gold < 65:
-			score += 12
-		if option.id == "two_potions" and run.potions.size() >= 2:
-			score -= 8
-		if run.has_relic("shackled_mane") and option.id in ["gold_100", "hurt_for_250_gold"]:
-			score = -100
+		var score := 0.0
+		if option.has("relic"):
+			var rarity: String = data.RELICS[option.relic].rarity
+			score = float({"guardian":20, "common":16, "uncommon":18, "rare":22, "boss":27}[rarity])
+		if option.has("draft"): score += 24 if option.draft == "rare" else 18
+		if option.has("plus"): score += 3
+		if option.has("cleanse"): score += 12
+		score += 9 * int(option.get("remove", 0)) + 14 * int(option.get("transform", 0))
+		score += 8 * int(option.get("upgrade", 0)) + 6 * int(option.get("potions", 0))
+		score += 1.2 * int(option.get("life", 0))
+		score += minf(30, int(option.get("gold", 0)) * (0.09 if run.act_index == 4 else 0.17))
+		score -= 0.1 * int(option.get("price", 0)) + 0.65 * int(option.get("hurt", 0))
+		if option.has("curse"): score -= 8
 		if score > best_score:
 			best = node
 			best_score = score
-	result.blessings.append(str(best.get_meta("playtest_option").id))
+	result.blessings.append({"picked":best.get_meta("playtest_option").id,
+		"offers":screen.offers.map(func(g): return g.id), "relics":screen.offers.filter(func(g): return g.has("relic")).size(),
+		"relic":best.get_meta("playtest_option").get("relic", "")})
 	best.pressed.emit()
 	if screen._card_pick_box.visible:
 		_pick_card(screen._card_pick_row, "blessing", -INF)

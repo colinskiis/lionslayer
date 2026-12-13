@@ -211,6 +211,7 @@ func _run_checks() -> void:
 		_check_difficulty(main, rs, gd, errors)
 		_check_slash(main, rs, errors)
 		await _check_hero_after_defeat(main, errors)
+		await _check_gifts(main, rs, gd, errors)
 
 		# Restore previous profiles & Compendium save cleanly
 		comp.history = prev_history
@@ -454,6 +455,139 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	if not cs.last_partner.is_empty():
 		errors.append("Partner relay persisted into a new fight")
+
+func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
+	var screen = main._blessing_screen
+	var gifts = load("res://scripts/core/GuardianGifts.gd")
+	var counts := [0, 0, 0, 0]
+	var seen := {}
+	for act in 5:
+		main._on_hero_chosen("tiger", 2)
+		rs.act_index = act
+		rs.rng.seed = 93571 + act
+		rs.gold = 200
+		rs.add_card_to_deck(gd.make_card_instance("injury"))
+		var ids = gifts.relic_ids("guardian")
+		if ids.size() != 6 or gifts.POOLS[act].size() != 9:
+			errors.append("Expected 15 blessings per guardian")
+		for rid in ids:
+			if not ResourceLoader.exists("res://assets/art/icons/relics/" + rid + ".png"):
+				errors.append("Missing guardian icon " + rid)
+		for i in 2000:
+			var choices = gifts.roll()
+			var relics := []
+			for g in choices:
+				seen[g.id] = true
+				if g.has("relic"):
+					if g.relic in relics or rs.has_relic(g.relic):
+						errors.append("Repeated relic")
+						return
+					relics.append(g.relic)
+			if choices.size() != 3 or relics.is_empty() or not relics[0] in ids:
+				errors.append("Invalid guardian choices")
+				return
+			counts[relics.size()] += 1
+		for spec in gifts.POOLS[act]:
+			rs.start_new_run("tiger", 2)
+			rs.act_index = act
+			rs.gold = 200
+			rs.add_card_to_deck(gd.make_card_instance("injury"))
+			var g = spec.duplicate()
+			if g.has("rarity"):
+				g.relic = gifts.relic_ids(g.rarity).front()
+			gifts.describe(g)
+			screen.open_blessing()
+			screen._apply_blessing(g)
+			if g.has("draft"):
+				if screen.draft_ids.size() != 3:
+					errors.append("Incomplete draft " + g.name)
+				screen._card_pick_row.get_child(-1).card_clicked.emit(null)
+			if not screen._continue_btn.visible or (g.has("relic") and not rs.has_relic(g.relic)):
+				errors.append("Failed blessing " + g.name)
+			await process_frame
+		rs.relics.append("shackled_mane")
+		rs.relics.append(ids[0])
+		rs.gold = 0
+		rs.potions.resize(rs.max_potions)
+		for i in 50:
+			for g in gifts.roll():
+				if g.has("gold") or g.has("potions") or g.has("price") or g.get("relic") == ids[0]:
+					errors.append("Ineligible gift")
+					return
+	print("Unique gifts ", seen.size(), " | Distribution ", counts)
+	if seen.size() != 75 or abs(counts[1]-2000)>200 or abs(counts[3]-1000)>150:
+		errors.append("Blessing variety or distribution")
+	main._on_hero_chosen("tiger")
+	var offered = screen.offers.map(func(g): return g.id)
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if screen.offers.map(func(g): return g.id) != offered:
+		errors.append("Blessings changed on continue")
+	var draft = gifts.POOLS[3][4].duplicate()
+	gifts.describe(draft)
+	screen._apply_blessing(draft)
+	var pending = screen.draft_ids.duplicate()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if rs.hp != rs.max_hp - 6 or screen.draft_ids != pending or not screen.draft_plus:
+		errors.append("Paid draft did not survive continue")
+	main._on_hero_chosen("eagle")
+	var cs = main._combat_screen
+	main._show_screen(cs)
+	rs.relics.clear()
+	for rid in ["oracles_mirror","ancient_footprints","trail_satchel","heron_feather","mangrove_roots","heart_of_the_herd","last_stand","ivory_heart","golden_seed","moonlit_reed"]:
+		rs.add_relic(rid)
+	cs.start_combat(["lioness_scout"], "elite")
+	var player = cs.player_view
+	if player.block != 8 or cs.hand.size() != 7 or player.get_status("artifact") != 1:
+		errors.append("Opening relics")
+	var guard = gd.make_card_instance("tiger_defend")
+	cs.hand.append(guard)
+	cs._play_card(guard, null)
+	if player.block != 8 + 2 * cs._calc_card_block(guard) or cs.energy != cs.max_energy - 1:
+		errors.append("Mirror should repeat the Skill for free")
+	cs._start_player_turn()
+	if player.block != 5:
+		errors.append("Roots carryover")
+	cs._lose_hero_hp(57)
+	if player.get_status("strength") != 3 or player.block != 30:
+		errors.append("HP-loss triggers")
+	var gold = rs.gold
+	cs._finish_victory()
+	if rs.gold != gold+8 or rs.max_hp != 75 or rs.hp != 20:
+		errors.append("Post-victory relics")
+	rs.relics.clear()
+	for rid in ["amethyst_quill","moon_lantern","river_shell","sands_of_time","burning_hooves","cinder_crown","stampede_horn","emperors_bane","iron_gate","sun_star"]:
+		rs.add_relic(rid)
+	cs.start_combat(["boss_lion_emperor"], "boss")
+	if cs.hand.size() != 6 or player.get_status("strength") != 1 or player.get_status("thorns") != 2:
+		errors.append("Boss opening relics")
+	var power = gd.make_card_instance("apex_fury")
+	cs.hand.append(power)
+	cs._play_card(power, null)
+	if cs.hand.size() != 7:
+		errors.append("Quill did not draw a card")
+	cs.hand.clear()
+	cs.draw_pile = rs.deck.duplicate(true)
+	cs._start_player_turn()
+	if player.block != 19 or cs.energy != cs.max_energy + 1:
+		errors.append("Turn two relics")
+	cs.turn_number = 3
+	cs.hand.clear()
+	cs.draw_pile = rs.deck.duplicate(true)
+	cs._start_player_turn()
+	if cs.hand.size() != 8:
+		errors.append("Hourglass and Sun Star should stack")
+	var strike = gd.make_card_instance("tiger_strike")
+	cs.hand.append(strike)
+	cs._play_card(strike, cs.enemies[0])
+	if cs.energy != cs.max_energy or cs._guardian_state.get("attacks") != 1:
+		errors.append("Stampede Horn energy")
+	cs._guardian_state.attacks = 4
+	var base = cs._calc_card_damage(strike, cs.enemies[0]) + 6
+	if cs._calc_hit_damage(strike, cs.enemies[0]) != base + floori(base * 0.15):
+		errors.append("Fifth hit and boss damage")
+	rs.delete_saved_run()
 
 func _check_hero_after_defeat(main, errors: Array[String]) -> void:
 	var cs = main._combat_screen

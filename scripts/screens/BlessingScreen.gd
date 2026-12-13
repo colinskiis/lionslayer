@@ -1,11 +1,10 @@
 class_name BlessingScreen
 extends Control
 
-# Floor 1 Neow-style Ancient Spirit Blessing screen at the start of every new run.
-# Kazi, The Ancient Tusker offers 3 blessings:
-#   1. Solid Boon (no drawback)
-#   2. Deck / Relic Utility (no drawback)
-#   3. High-Power Blessing with a real Drawback (risk/reward!)
+const Gifts = preload("res://scripts/core/GuardianGifts.gd")
+var offers := []
+var draft_ids := []
+var draft_plus := false
 
 signal finished
 
@@ -19,28 +18,6 @@ var _card_pick_row: HBoxContainer
 var _continue_btn: Button
 var _npc_rig: FighterRig
 var _keyword_tooltip: KeywordTooltip
-
-const BOON_POOL := [
-	{"id": "max_hp", "label": "Blessing of Vitality: Gain +10 Max HP", "icon_cat": "ui", "icon_id": "heart", "tip": "Permanently gain +10 Max HP and heal 10 HP."},
-	{"id": "gold_100", "label": "Savanna Tribute: Gain 100 Gold", "icon_cat": "ui", "icon_id": "gold", "tip": "Start your ascent with +100 extra Gold for Shops & Events."},
-	{"id": "two_potions", "label": "Alchemist's Gift: Gain 2 Random Potions", "icon_cat": "potions", "icon_id": "healing_brew", "tip": "Fill up to 2 empty potion slots with random Potions."},
-	{"id": "rare_card", "label": "Ancient Technique: Choose 1 of 3 Rare Cards", "icon_cat": "ui", "icon_id": "deck", "tip": "Pick 1 Rare card for your hero to add to your starting deck."},
-]
-
-const UTILITY_POOL := [
-	{"id": "common_relic", "label": "Ancestral Keepsake: Gain a Random Common Relic", "icon_cat": "relics", "icon_id": "acacia_bark", "tip": "Start your run with an extra Common Relic."},
-	{"id": "upgrade_one", "label": "Sharpened Instinct: Upgrade a Random Card", "icon_cat": "ui", "icon_id": "smith", "tip": "Upgrades 1 random starter card in your deck to its + version."},
-	{"id": "remove_starter", "label": "Shed the Past: Remove a Starter Card", "icon_cat": "map", "icon_id": "rest", "tip": "Permanently removes 1 basic starter card so your deck is leaner."},
-	{"id": "transform_starter", "label": "Spirit Shift: Transform a Starter Card", "icon_cat": "map", "icon_id": "event", "tip": "Transforms 1 basic starter card into a random class card."},
-]
-
-const RISK_POOL := [
-	{"id": "hp_for_rare_relic", "label": "Blood Pact: Lose 15 HP — Gain a Random Rare Relic", "icon_cat": "relics", "icon_id": "golden_mane", "tip": "Take 15 damage right now in exchange for a powerful Rare Relic."},
-	{"id": "curse_for_boss_relic", "label": "Weight of the Crown: Gain an Injury Curse — Gain a Boss Relic!", "icon_cat": "relics", "icon_id": "sunstone_amulet", "tip": "Adds an unplayable Injury Curse to your deck, but grants a run-defining Boss Relic for this run!"},
-	{"id": "gold_for_rare_relic_card", "label": "Vow of Poverty: Lose All Gold — Gain a Rare Relic & 1 Rare Card", "icon_cat": "relics", "icon_id": "war_drum", "tip": "Surrender all starting Gold to claim both a Rare Relic and a Rare Card."},
-	{"id": "hurt_for_250_gold", "label": "Trial of Thorns: Lose 12 HP — Gain 250 Gold", "icon_cat": "ui", "icon_id": "gold", "tip": "Take 12 damage to start your run with a massive 250 Gold fortune."},
-	{"id": "maxhp_for_two_upgrades", "label": "Hollow Forge: Lose 10 Max HP — Upgrade 2 Random Cards", "icon_cat": "ui", "icon_id": "smith", "tip": "Permanently lose 10 Max HP to upgrade 2 cards in your starting deck."},
-]
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -163,14 +140,21 @@ func _build_ui() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
-func open_blessing() -> void:
+func resume_info() -> Dictionary:
+	if _continue_btn.visible:
+		return {"screen":"map"}
+	return {"screen":"blessing", "offers":offers, "draft":draft_ids, "plus":draft_plus}
+
+func open_blessing(saved: Dictionary = {}) -> void:
+	draft_ids = saved.get("draft", [])
+	draft_plus = saved.get("plus", false)
 	_keyword_tooltip.hide_tooltip()
 	_card_pick_box.visible = false
 	_continue_btn.visible = false
 	_choices_box.visible = true
 
 	# Ensure full HP at the start of every act!
-	if RunState.hp < RunState.max_hp:
+	if draft_ids.is_empty() and RunState.hp < RunState.max_hp:
 		RunState.hp = RunState.max_hp
 		RunState.state_changed.emit()
 
@@ -241,31 +225,25 @@ func open_blessing() -> void:
 	for c in _choices_box.get_children():
 		c.queue_free()
 
-	var opt1: Dictionary = BOON_POOL[RunState.rng.randi() % BOON_POOL.size()]
-	var opt2: Dictionary = UTILITY_POOL[RunState.rng.randi() % UTILITY_POOL.size()]
-	var opt3: Dictionary = RISK_POOL[RunState.rng.randi() % RISK_POOL.size()]
-
-	_add_choice_btn(opt1, UITheme.COL_EMERALD)
-	_add_choice_btn(opt2, UITheme.COL_GOLD)
-	_add_choice_btn(opt3, Color(0.95, 0.36, 0.28))
-	var gifts := GameData.RELICS.values().filter(func(r):
-		return r.get("guardian", -1) == act_idx and not RunState.has_relic(r.id))
-	if not gifts.is_empty():
-		var gift: Dictionary = gifts[RunState.rng.randi() % gifts.size()]
-		_add_choice_btn({"id":"guardian_relic", "label":gift.name + "  ·  " + gift.desc,
-			"icon_cat":"relics", "icon_id":gift.id, "tip":"Guardian relic  ·  " + gift.desc}, gift.color)
+	offers = saved.get("offers", [])
+	if not draft_ids.is_empty():
+		_choices_box.hide()
+		_show_rare_card_picker()
+		return
+	if offers.is_empty():
+		offers = Gifts.roll()
+	for opt in offers:
+		var accent := UITheme.COL_GOLD if opt.has("relic") else UITheme.COL_EMERALD
+		if opt.has("curse") or opt.has("hurt") or opt.has("price"):
+			accent = Color(0.95, 0.50, 0.32)
+		_add_choice_btn(opt, accent)
 
 func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	var btn := Button.new()
 	btn.text = opt["label"]
 	btn.tooltip_text = opt["tip"]
-	if opt.id == "curse_for_boss_relic" and RunState.energy_capped():
-		btn.text = "Weight of the Crown · Take an Injury Curse for a relic"
-		btn.tooltip_text = "At the energy cap, other unowned relics can replace boss relics."
-	if RunState.hero_id == "anteater" and opt.id in ["remove_starter", "gold_for_rare_relic_card"]:
-		btn.text += "  (%s6 Max HP)" % ("−" if opt.id == "remove_starter" else "+")
 	btn.custom_minimum_size = Vector2(460, 50)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.add_theme_font_size_override("font_size", 14)
 	UITheme.set_btn_icon(btn, opt["icon_cat"], opt["icon_id"], 24)
@@ -278,104 +256,48 @@ func _apply_blessing(opt: Dictionary) -> void:
 	AudioManager.play("buff")
 	_npc_rig.play_roar()
 	_choices_box.visible = false
-	var bid: String = opt["id"]
-	match bid:
-		"guardian_relic":
-			var relic: Dictionary = GameData.RELICS[opt.icon_id]
-			RunState.add_relic(relic.id)
-			_dialogue_label.text = "Received %s. %s" % [relic.name, relic.desc]
-			_continue_btn.visible = true
-		"max_hp":
-			RunState.max_hp += 10
-			RunState.heal(10)
-			AudioManager.play("heal")
-			_dialogue_label.text = "\"May your heart beat strong against the pride.\" (+10 Max HP, healed 10 HP)"
-			_continue_btn.visible = true
-		"gold_100":
-			RunState.add_gold(100)
-			AudioManager.play("gold")
-			_dialogue_label.text = "\"Spend this tribute wisely at the savanna merchants.\" (+100 Gold)"
-			_continue_btn.visible = true
-		"two_potions":
-			var names: Array[String] = []
-			for _i in range(2):
-				var pid := RunState.get_random_potion()
-				if RunState.add_potion(pid):
-					names.append(GameData.POTIONS[pid]["name"])
-			AudioManager.play("potion")
-			_dialogue_label.text = "\"Drink these brews when the lions close in.\" (Gained: %s)" % (", ".join(names) if not names.is_empty() else "Potion belt full")
-			_continue_btn.visible = true
-		"rare_card":
-			_dialogue_label.text = "\"Study these ancient savanna techniques and choose one.\""
-			_show_rare_card_picker()
-		"common_relic":
-			var rid := RunState.get_random_unowned_relic(["common"])
-			RunState.add_relic(rid)
-			var r: Dictionary = GameData.RELICS[rid]
-			_dialogue_label.text = "\"Carry this relic with honor.\" (Gained %s — %s)" % [r["name"], r["desc"]]
-			_continue_btn.visible = true
-		"upgrade_one":
-			var cname := _upgrade_random_card()
-			AudioManager.play("smith")
-			_dialogue_label.text = "\"Your strikes now carry ancient weight.\" (Upgraded %s)" % cname
-			_continue_btn.visible = true
-		"remove_starter":
-			var rm_name := _remove_one_starter()
-			_dialogue_label.text = "\"Cast aside what slows you down.\" (Removed %s from your deck)" % rm_name
-			_continue_btn.visible = true
-		"transform_starter":
-			var res := _transform_one_starter()
-			_dialogue_label.text = "\"Change is the law of the wild.\" (%s)" % res
-			_continue_btn.visible = true
-		"hp_for_rare_relic":
-			RunState.take_damage(15)
-			var rid := RunState.get_random_unowned_relic(["rare"])
-			RunState.add_relic(rid)
-			var r: Dictionary = GameData.RELICS[rid]
-			_dialogue_label.text = "\"A steep price, repaid in ancient power.\" (-15 HP, gained %s — %s)" % [r["name"], r["desc"]]
-			_continue_btn.visible = true
-		"curse_for_boss_relic":
-			RunState.add_card_to_deck(GameData.make_card_instance("injury", false))
-			var boss_list := RunState.get_random_boss_relics(1)
-			var rid: String = boss_list[0] if not boss_list.is_empty() else "sunstone_amulet"
-			RunState.add_relic(rid)
-			var r: Dictionary = GameData.RELICS[rid]
-			_dialogue_label.text = "\"Heavy is the relic that challenges an Emperor.\" (Added Injury Curse, gained %s — %s)" % [r["name"], r["desc"]]
-			_continue_btn.visible = true
-		"gold_for_rare_relic_card":
-			RunState.gold = 0
-			RunState.state_changed.emit()
-			var rid := RunState.get_random_unowned_relic(["rare"])
-			RunState.add_relic(rid)
-			var r: Dictionary = GameData.RELICS[rid]
-			var rpool := GameData.get_reward_card_pool(RunState.hero_id, "rare")
-			var cid: String = rpool[RunState.rng.randi() % rpool.size()]
-			var card := GameData.make_card_instance(cid, false)
-			RunState.add_card_to_deck(card)
-			_dialogue_label.text = "\"Gold means nothing to the dead. Power endures.\" (Lost all Gold; gained %s & %s)" % [r["name"], card["name"]]
-			_continue_btn.visible = true
-		"hurt_for_250_gold":
-			RunState.take_damage(12)
-			RunState.add_gold(250)
-			AudioManager.play("gold")
-			_dialogue_label.text = "\"Endure the thorns, claim the hoard.\" (-12 HP, +250 Gold)"
-			_continue_btn.visible = true
-		"maxhp_for_two_upgrades":
-			RunState.max_hp = maxi(20, RunState.max_hp - 10)
-			RunState.hp = mini(RunState.hp, RunState.max_hp)
-			RunState.state_changed.emit()
-			var u1 := _upgrade_random_card()
-			var u2 := _upgrade_random_card()
-			AudioManager.play("smith")
-			_dialogue_label.text = "\"A leaner frame, sharper fangs.\" (-10 Max HP; upgraded %s%s)" % [u1, (", " + u2) if u2 != "" else ""]
-			_continue_btn.visible = true
+	var details := PackedStringArray()
+	if opt.has("price"): RunState.spend_gold(int(opt.price))
+	if opt.has("hurt"): RunState.take_damage(int(opt.hurt))
+	if opt.has("curse"): RunState.add_card_to_deck(GameData.make_card_instance("injury"))
+	if opt.has("relic"): RunState.add_relic(opt.relic)
+	if opt.has("cleanse"):
+		var idx := RunState.deck.find_custom(func(c): return c.type == "curse")
+		if idx >= 0: RunState.remove_card_from_deck(idx)
+	for i in int(opt.get("remove", 0)):
+		details.append("Removed " + _remove_one_starter())
+	if opt.has("transform"): details.append(_transform_one_starter())
+	for i in int(opt.get("upgrade", 0)):
+		details.append("Upgraded " + _upgrade_random_card())
+	if opt.has("life"):
+		RunState.max_hp += int(opt.life)
+		RunState.heal(int(opt.life))
+	if opt.has("gold"): RunState.add_gold(int(opt.gold))
+	for i in int(opt.get("potions", 0)):
+		var pid := RunState.get_random_potion()
+		RunState.add_potion(pid)
+		details.append(GameData.POTIONS[pid].name)
+	if opt.has("draft"):
+		var pool := GameData.get_reward_card_pool(RunState.hero_id, opt.draft)
+		draft_plus = opt.has("plus")
+		if draft_plus:
+			pool = pool.filter(func(cid): return GameData.CARDS[cid].has("upgrade"))
+		for i in mini(3, pool.size()):
+			draft_ids.append(pool.pop_at(RunState.rng.randi_range(0, pool.size() - 1)))
+		_show_rare_card_picker()
+		return
+	_dialogue_label.text = opt.label + ("\n" + " · ".join(details) if not details.is_empty() else "")
+	_continue_btn.visible = true
 
 func _show_rare_card_picker() -> void:
+	_dialogue_label.text = "Choose one technique to carry with you."
 	_card_pick_box.visible = true
 	for c in _card_pick_row.get_children():
 		c.queue_free()
-	var choices := RunState.get_reward_cards(3, true)
-	for card in choices:
+	var choices := []
+	for cid in draft_ids:
+		choices.append(GameData.make_card_instance(cid, draft_plus))
+	for card: Dictionary in choices:
 		Compendium.mark_card(str(card.get("id", "")))
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
