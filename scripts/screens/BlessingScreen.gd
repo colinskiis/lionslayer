@@ -34,10 +34,13 @@ func _build_ui() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.05, 0.03, 0.05, 0.56)
+	veil.color = Color(0.05, 0.03, 0.07, 0.34)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
 
+	var shade := UITheme.wash(Color(0.035,0.016,0.022,0.94), false, true)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_top = 96
@@ -69,7 +72,7 @@ func _build_ui() -> void:
 	left_col.add_child(_sub_label)
 
 	var speech_panel := PanelContainer.new()
-	speech_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.08, 0.09, 0.88), UITheme.COL_GOLD_DIM, 12, 2))
+	speech_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	left_col.add_child(speech_panel)
 
 	_dialogue_label = Label.new()
@@ -79,7 +82,7 @@ func _build_ui() -> void:
 	speech_panel.add_child(_dialogue_label)
 
 	_choices_box = VBoxContainer.new()
-	_choices_box.add_theme_constant_override("separation", 10)
+	_choices_box.add_theme_constant_override("separation", 4)
 	left_col.add_child(_choices_box)
 
 	# Optional Rare Card picker (when player selects Ancient Technique)
@@ -116,22 +119,23 @@ func _build_ui() -> void:
 
 	# Right column: Majestic breathing Kazi, The Ancient Tusker
 	var right_center := CenterContainer.new()
-	right_center.custom_minimum_size = Vector2(400, 420)
+	right_center.custom_minimum_size = Vector2(444, 442)
 	hbox.add_child(right_center)
 
 	var rig_wrap := Control.new()
-	rig_wrap.custom_minimum_size = Vector2(360, 360)
+	rig_wrap.custom_minimum_size = Vector2(436, 436)
 	right_center.add_child(rig_wrap)
 
-	var shadow := Panel.new()
-	shadow.size = Vector2(270, 28)
-	shadow.position = Vector2(45, 332)
-	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh_sb := StyleBoxFlat.new()
-	sh_sb.bg_color = Color(0.02, 0.01, 0.02, 0.52)
-	sh_sb.set_corner_radius_all(16)
-	shadow.add_theme_stylebox_override("panel", sh_sb)
+	var shadow := UITheme.wash(Color(0.02, 0.01, 0.02, 0.76))
+	shadow.size = Vector2(410, 46)
+	shadow.position = Vector2(13, 388)
 	rig_wrap.add_child(shadow)
+	var aura := UITheme.wash(Color(0.97,0.61,0.27,0.22))
+	aura.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rig_wrap.add_child(aura)
+	var glow := aura.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	glow.tween_property(aura, "modulate:a", 0.42, 2.6)
+	glow.tween_property(aura, "modulate:a", 1.0, 2.6)
 
 	_npc_rig = FighterRig.new()
 	_npc_rig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -195,7 +199,7 @@ func open_blessing(saved: Dictionary = {}) -> void:
 			"sprite": GameData.ART_HERO + "npc_buffalo.png",
 			"color": GameData.ACTS[3].accent,
 			"btn": "Climb the Ashen Stair  →",
-			"dialogue": "“The Ash Marshal guards the last gate, %s. Choose a gift to carry up the mountain.”" % h.name,
+			"dialogue": "“The Crimson Executioner guards the last gate, %s. Choose a gift to carry up the mountain.”" % h.name,
 		},
 		{
 			"name": "MBEKI, THE BLOODMOON RHINO",
@@ -217,7 +221,7 @@ func open_blessing(saved: Dictionary = {}) -> void:
 	var npc_tex := UITheme.load_tex(str(g["sprite"]))
 	if npc_tex == null:
 		npc_tex = UITheme.load_tex("res://assets/art/heroes/npc_ancient_tusker.png")
-	_npc_rig.setup(npc_tex, 360.0, 350.0, false)
+	_npc_rig.setup(npc_tex, 436.0, 426.0, false)
 	_npc_rig.play_roar()
 
 	_dialogue_label.text = str(g["dialogue"])
@@ -240,14 +244,36 @@ func open_blessing(saved: Dictionary = {}) -> void:
 
 func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	var btn := Button.new()
-	btn.text = opt["label"]
-	btn.tooltip_text = opt["tip"]
-	btn.custom_minimum_size = Vector2(460, 50)
+	btn.accessibility_name = opt.label
+	btn.custom_minimum_size = Vector2(460, 88)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	btn.add_theme_font_size_override("font_size", 14)
-	UITheme.set_btn_icon(btn, opt["icon_cat"], opt["icon_id"], 24)
-	UITheme.style_button(btn, accent, accent.darkened(0.76))
+	UITheme.style_button(btn, accent)
+	var divider := UITheme.wash(Color(UITheme.COL_GOLD, 0.54), false, true)
+	divider.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	divider.offset_bottom = 1
+	btn.add_child(divider)
+	var row := HBoxContainer.new()
+	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 8
+	row.offset_right = -10
+	row.add_theme_constant_override("separation", 18)
+	btn.add_child(row)
+	var icon := UITheme.make_icon(opt.icon_cat, opt.icon_id, 62)
+	row.add_child(icon)
+	UITheme.illuminate(btn, icon)
+	var lines := VBoxContainer.new()
+	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(lines)
+	lines.add_child(UITheme.inscription(opt.name, 19, UITheme.COL_GOLD.lightened(0.18)))
+	var detail := UITheme.inscription(str(opt.label).trim_prefix(str(opt.name) + "  ·  "), 15, UITheme.COL_TEXT)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for cost in ["Gain Injury", "Lose %d HP" % opt.get("hurt", 0), "Pay %d Gold" % opt.get("price", 0)]:
+		if detail.text.contains(cost):
+			detail.text = detail.text.replace("  ·  " + cost, "")
+			lines.add_child(UITheme.inscription(cost, 14, Color("ff9985")))
+	lines.add_child(detail)
 	var chosen: Dictionary = opt
 	btn.pressed.connect(func(): _apply_blessing(chosen))
 	_choices_box.add_child(btn)

@@ -31,7 +31,7 @@ var _hp_label: Label
 var _block_badge: PanelContainer
 var _block_label: Label
 var _status_row: HFlowContainer
-var _target_ring: Panel
+var _target_ring: TextureRect
 var _hp_bar_bg_style: StyleBoxFlat
 var _hp_bar_fill_style: StyleBoxFlat
 var _intent_pulse_tween: Tween
@@ -54,10 +54,10 @@ const STATUS_INFO := {
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": "Chance to dodge incoming enemy attacks. Lasts X turns."},
 	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
-	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Lose 1 at end of turn."},
+	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
-	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 40% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 30% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
 	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": "At the end of your turn, each stack deals 3 damage to a random enemy."},
 }
 
@@ -112,19 +112,6 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		mouse_entered.connect(_on_mouse_entered)
 		mouse_exited.connect(_on_mouse_exited)
 
-	# Target highlight ring behind fighter
-	_target_ring = Panel.new()
-	_target_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_target_ring.visible = false
-	_target_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ring_sb := StyleBoxFlat.new()
-	ring_sb.bg_color = Color(1.0, 0.78, 0.20, 0.14)
-	ring_sb.border_color = Color(1.0, 0.82, 0.25, 0.92)
-	ring_sb.set_border_width_all(3)
-	ring_sb.set_corner_radius_all(14)
-	_target_ring.add_theme_stylebox_override("panel", ring_sb)
-	add_child(_target_ring)
-
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_END
@@ -157,21 +144,27 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	sprite_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(sprite_wrap)
 
-	var shadow := Panel.new()
-	shadow.size = Vector2(sprite_w * 0.72, 22.0)
-	shadow.position = Vector2(sprite_w * 0.14, frame_height - 18.0)
-	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh_sb := StyleBoxFlat.new()
-	sh_sb.bg_color = Color(0.03, 0.02, 0.02, 0.45)
-	sh_sb.set_corner_radius_all(12)
-	shadow.add_theme_stylebox_override("panel", sh_sb)
+	var shadow := UITheme.wash(Color(0.02, 0.01, 0.02, 0.78))
+	shadow.size = Vector2(sprite_w, 28)
+	shadow.position = Vector2(0, frame_height - 20)
 	sprite_wrap.add_child(shadow)
+	_target_ring = UITheme.wash(Color(1.0,0.62,0.12,0.67))
+	_target_ring.size = Vector2(sprite_w, sprite_h) * 1.34
+	_target_ring.position = Vector2(-sprite_w * 0.17, frame_height - sprite_h * 1.17)
+	_target_ring.visible = false
+	sprite_wrap.add_child(_target_ring)
 
 	_rig = FighterRig.new()
 	_rig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sprite_wrap.add_child(_rig)
 	_rig.offset_top = frame_height - sprite_h
 	intent_wrap.z_index = 1
+	if GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false):
+		# The Emperor's crown extends above the normal sprite frame.
+		vbox.remove_child(intent_wrap)
+		sprite_wrap.add_child(intent_wrap)
+		intent_wrap.position = Vector2(-98, 4)
+		intent_wrap.size = Vector2(98, 36)
 	_rig.setup(UITheme.load_tex(sprite_path), sprite_w, sprite_h, is_player, mirror_sprite)
 
 	# Name
@@ -196,9 +189,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_block_badge.visible = false
 	_block_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = UITheme.COL_BLOCK
+	bsb.bg_color = Color.TRANSPARENT
 	bsb.border_color = Color(0.80, 0.94, 1.0)
-	bsb.set_border_width_all(2)
+	bsb.set_border_width_all(0)
 	bsb.set_corner_radius_all(8)
 	bsb.content_margin_left = 6
 	bsb.content_margin_right = 6
@@ -220,7 +213,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 
 	var bar_wrap := Control.new()
 	var boss: bool = GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false)
-	bar_wrap.custom_minimum_size = Vector2(225, 26) if boss else Vector2(165, 22)
+	bar_wrap.custom_minimum_size = Vector2(218, 18) if boss else Vector2(155, 16)
 	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_row.add_child(bar_wrap)
 
@@ -422,7 +415,7 @@ func calc_intent_damage(player_vuln: bool, extra_strength: int = 0) -> int:
 	return maxi(0, int(floor(dmg)))
 
 static func submerged_damage(hit: int) -> int:
-	return maxi(1, floori(hit * 0.6)) if hit > 0 else 0
+	return maxi(1, floori(hit * 0.7)) if hit > 0 else 0
 
 func announced_hit(vulnerable: bool, submerged: bool) -> int:
 	if not current_intent.has("damage"):
@@ -502,8 +495,10 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 	if text != "":
 		var lbl := Label.new()
 		lbl.text = text
-		lbl.add_theme_font_size_override("font_size", 15)
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_constant_override("outline_size", 4)
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
+		lbl.add_theme_color_override("font_outline_color", Color("190e11"))
 		_intent_row.add_child(lbl)
 	if get_reserve_hp() > 0:
 		tip += "%s rises with %d HP when this health bar is depleted." % [_second_phase["name"], get_reserve_hp()]
@@ -511,7 +506,9 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 	var sb := _intent_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb:
 		sb.border_color = border_col
-		sb.set_border_width_all(3 if heavy_attack else 2)
+		sb.set_border_width_all(0)
+		sb.bg_color = Color.TRANSPARENT
+		sb.shadow_size = 0
 	if _intent_pulse_tween != null and _intent_pulse_tween.is_valid():
 		_intent_pulse_tween.kill()
 		_intent_panel.scale = Vector2.ONE
@@ -536,17 +533,18 @@ func update_ui() -> void:
 	if _hp_bar_bg_style != null:
 		if GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false):
 			_hp_bar_bg_style.border_color = UITheme.COL_BLOCK if block > 0 else UITheme.COL_GOLD
-			_hp_bar_bg_style.set_border_width_all(3)
+			_hp_bar_bg_style.set_border_width_all(1)
 			_hp_bar_fill_style.bg_color = Color("b12351") if not _phase_name.is_empty() else Color("97351b")
 		elif block > 0:
 			_hp_bar_bg_style.border_color = Color(0.38, 0.78, 1.0)
-			_hp_bar_bg_style.set_border_width_all(2)
+			_hp_bar_bg_style.set_border_width_all(1)
 		else:
 			_hp_bar_bg_style.border_color = Color(0.38, 0.30, 0.24)
 			_hp_bar_bg_style.set_border_width_all(1)
 
 	for c in _status_row.get_children():
 		c.queue_free()
+	_status_row.visible = false
 	for k in statuses.keys():
 		var val: int = int(statuses[k])
 		if val == 0:
@@ -557,51 +555,38 @@ func update_ui() -> void:
 			pill.tooltip_text = "Climb (%d turns): %d%% chance to dodge incoming enemy attacks!" % [val, climb_dodge_pct]
 		else:
 			pill.tooltip_text = "%s (%d): %s" % [info.get("label", k.capitalize()), val, info["desc"]]
-		var psb := StyleBoxFlat.new()
-		psb.bg_color = (info["color"] as Color).darkened(0.62)
-		psb.border_color = info["color"]
-		psb.set_border_width_all(1)
-		psb.set_corner_radius_all(6)
-		psb.content_margin_left = 5
-		psb.content_margin_right = 5
-		psb.content_margin_top = 1
-		psb.content_margin_bottom = 1
-		pill.add_theme_stylebox_override("panel", psb)
-
+		pill.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		var prow := HBoxContainer.new()
+		prow.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		prow.alignment = BoxContainer.ALIGNMENT_CENTER
 		prow.add_theme_constant_override("separation", 3)
-		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 16))
+		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)
+		lbl.add_theme_constant_override("outline_size", 4)
 		prow.add_child(lbl)
 		pill.add_child(prow)
+		_status_row.visible = true
 		_status_row.add_child(pill)
 
 func set_targetable(enabled: bool) -> void:
 	targetable = enabled and not dead
-	if _target_ring:
-		_target_ring.visible = targetable
-		var sb := _target_ring.get_theme_stylebox("panel") as StyleBoxFlat
-		if sb:
-			sb.bg_color = Color(1.0, 0.78, 0.20, 0.06)
-			sb.border_color = Color(0.85, 0.78, 0.65, 0.45)
-			sb.set_border_width_all(2)
+	set_aim_highlighted(false)
 
 func set_aim_highlighted(active: bool) -> void:
-	if _target_ring == null or dead:
+	if not _target_ring:
 		return
-	if active:
-		_target_ring.visible = true
-		var sb := _target_ring.get_theme_stylebox("panel") as StyleBoxFlat
-		if sb:
-			sb.bg_color = Color(1.0, 0.28, 0.18, 0.18)
-			sb.border_color = Color(1.0, 0.35, 0.22, 0.98)
-			sb.set_border_width_all(4)
-	else:
-		set_targetable(targetable)
+	_target_ring.visible = (active or targetable) and not dead
+	_target_ring.modulate.a = 1.0 if active else 0.34
+	_rig.modulate = Color(1.24,1.1,1.04) if active and not dead else Color.WHITE
+
+func show_bloodmoon() -> void:
+	if fighter_id == "boss_lion_emperor":
+		var extent := _rig.custom_minimum_size
+		_rig.setup(UITheme.load_tex(GameData.ART_ENEMY + "bloodmoon_ascendant.png"), extent.x, extent.y, false)
+		_rig.play_roar()
 
 func _on_mouse_entered() -> void:
 	fighter_hovered.emit(self, true)

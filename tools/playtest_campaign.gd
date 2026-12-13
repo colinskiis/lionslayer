@@ -317,12 +317,6 @@ func _claim_rewards() -> void:
 		return
 	screen._continue_btn.pressed.emit()
 
-func _find_named_item(label: String, items: Dictionary) -> String:
-	for id in items:
-		if label.contains(items[id].name):
-			return id
-	return ""
-
 func _use_rest_site() -> void:
 	var screen = game._rest_screen
 	var missing: int = run.max_hp - run.hp
@@ -375,11 +369,10 @@ func _shop() -> void:
 		for entry in screen._price_entries.slice(slots.size()):
 			if entry.sold or entry.btn.disabled:
 				continue
-			var label: String = entry.btn.text
 			var score := 0.0
-			if label.begins_with("[RELIC]"):
-				score = float(RELIC_VALUE.get(_find_named_item(label, data.RELICS), 12)) - 0.058 * float(entry.price)
-			elif label.contains("Baobab Balm") and run.potions.size() < run.max_potions and run.hp <= run.max_hp - 18:
+			if entry.category == "relics":
+				score = float(RELIC_VALUE.get(entry.id, 12)) - 0.058 * float(entry.price)
+			elif data.POTIONS[entry.id].name == "Baobab Balm" and run.potions.size() < run.max_potions and run.hp <= run.max_hp - 18:
 				score = 5.0
 			if score > best_score:
 				best = entry.btn
@@ -684,7 +677,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if debuffs.has("vulnerable") and enemy.get_status("vulnerable") == 0:
 			damage_value += mini(3, int(debuffs.vulnerable)) * (1.6 + 0.4 * combat.energy)
 		if added_bleed > 0 and run.has_relic("serrated_tooth"):
-			possible_block += 2.0
+			possible_block += 1.0
 
 	if killed > 0 and killed == alive.size():
 		return 200.0 - float(card.cost)

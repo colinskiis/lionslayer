@@ -21,9 +21,9 @@ const KEYWORD_DEFS := {
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Each Climb card played adds +25% chance (max 75%) to dodge incoming enemy attacks. Lasts 2 turns."},
-	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Powers up Swoop cards. Lose 1 each turn."},
+	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
 	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
-	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 40% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 30% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
 	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Loyal spectral wolves: at the end of your turn, each stack of Pack deals 3 damage to a random enemy."},
 }
 

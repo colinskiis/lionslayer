@@ -105,8 +105,8 @@ func _run_checks() -> void:
 		if cs.player_view.block != 4:
 			errors.append("Tiger guard failed to reset")
 		warden.current_intent = {"type":"attack","damage":20}
-		if warden.announced_hit(false, true) != 12:
-			errors.append("Submerge should reduce a 20 damage hit to 12")
+		if warden.announced_hit(false, true) != 14:
+			errors.append("Submerge should reduce a 20 damage hit to 14")
 		_check_balance(main, gd, rs, errors)
 		_check_targeted_balance(main, gd, errors)
 
@@ -211,6 +211,7 @@ func _run_checks() -> void:
 		_check_difficulty(main, rs, gd, errors)
 		_check_slash(main, rs, errors)
 		await _check_hero_after_defeat(main, errors)
+		await _check_art_update(main, rs, gd, errors)
 		await _check_gifts(main, rs, gd, errors)
 
 		# Restore previous profiles & Compendium save cleanly
@@ -587,6 +588,57 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	var base = cs._calc_card_damage(strike, cs.enemies[0]) + 6
 	if cs._calc_hit_damage(strike, cs.enemies[0]) != base + floori(base * 0.15):
 		errors.append("Fifth hit and boss damage")
+	rs.delete_saved_run()
+
+func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
+	main._on_hero_chosen("eagle")
+	var shop = main._shop_screen
+	main._show_screen(shop)
+	rs.gold = 1000
+	shop.open_shop()
+	await process_frame
+	var count := 0
+	for entry in shop._price_entries:
+		if entry.get("category") != "potions":
+			continue
+		count += 1
+		if not entry.amount.is_visible_in_tree() or entry.amount.text != str(entry.price):
+			errors.append("Potion price missing or incorrect")
+		var gold = rs.gold
+		entry.btn.pressed.emit()
+		if rs.gold != gold - entry.price or not entry.sold or entry.stack.visible:
+			errors.append("Potion charge or sold state incorrect")
+	if count != 2:
+		errors.append("Expected both potion prices")
+	var cs = main._combat_screen
+	main._show_screen(cs)
+	cs.start_combat(["boss_lion_emperor"], "boss")
+	var hero = cs.player_view
+	hero.add_status("soar", 7)
+	cs._resolve_soar()
+	if hero.block != 5 or hero.get_status("soar") != 7:
+		errors.append("Soar should grant up to 5 Block and persist on odd turns")
+	cs.turn_number = 2
+	cs._resolve_soar()
+	if hero.block != 10 or hero.get_status("soar") != 6:
+		errors.append("Soar decay on even turns")
+	var gale = gd.make_card_instance("hurricane_fury")
+	cs._resolve_card_effects(gale, null)
+	cs._resolve_card_effects(gale, null)
+	if hero.block != 14:
+		errors.append("Storm Plume must grant Block on only the first area Attack")
+	cs.enemies[0].receive_damage(9999, true)
+	if cs.enemies[0]._rig._tex != load("res://assets/art/enemies/bloodmoon_ascendant.png"):
+		errors.append("Bloodmoon appearance missing")
+	main._on_hero_chosen("shark")
+	main._show_screen(cs)
+	cs.start_combat(["boss_ash_marshal"], "boss")
+	if cs.enemies[0].get_status("bleed") != 1 or cs.enemies[0].display_name != "The Crimson Executioner":
+		errors.append("Serrated Tooth opening or Act IV boss")
+	var before = hero.block
+	cs._resolve_card_effects(gd.make_card_instance("serrated_bite"), cs.enemies[0])
+	if hero.block != before + 1:
+		errors.append("Serrated Tooth Block")
 	rs.delete_saved_run()
 
 func _check_hero_after_defeat(main, errors: Array[String]) -> void:

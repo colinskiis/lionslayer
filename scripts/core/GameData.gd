@@ -1571,7 +1571,7 @@ func _init_enemies() -> void:
 			]
 		},
 		"boss_ash_marshal": {
-			"id":"boss_ash_marshal", "name":"The Ash Marshal", "hp_min":400, "hp_max":415,
+			"id":"boss_ash_marshal", "name":"The Crimson Executioner", "hp_min":400, "hp_max":415,
 			"sprite":ART_ENEMY + "ash_marshal.png", "scale":1.4, "is_boss":true,
 			"moves":[
 				{"type":"attack_status", "damage":22, "status_card":"burn", "label":"Ashfall"},
@@ -1611,7 +1611,7 @@ func _init_enemies() -> void:
 		},
 		"boss_lion_emperor": {
 			"id": "boss_lion_emperor", "name": "The Lion Emperor", "hp_min": 360, "hp_max": 375,
-			"sprite": ART_ENEMY + "boss_lion_emperor.png", "scale": 1.42, "is_boss": true,
+			"sprite": ART_ENEMY + "boss_lion_emperor.png", "scale": 1.49, "is_boss": true,
 			"moves": [
 				{"type": "attack_debuff", "damage": 22, "debuffs": {"weak": 1}, "label": "Imperial Roar"},
 				{"type": "attack_debuff", "damage": 28, "debuffs": {"vulnerable": 2}, "label": "Crown Breaker"},
@@ -1684,8 +1684,8 @@ func _init_relics() -> void:
 	var list := [
 		{"id": "savage_fang", "name": "Savage Fang", "rarity": "starter", "icon": "🦷", "color": Color(0.95, 0.45, 0.2), "desc": "Heal 6 HP after combat. Each turn, gain 3 Block on first Bleed applied, 4 on first Strength gain and 3 on first attack against a Vulnerable enemy."},
 		{"id": "jungle_charm", "name": "Jungle Charm", "rarity": "starter", "icon": "🍃", "color": Color(0.3, 0.85, 0.45), "desc": "At the start of each combat, draw 2 additional cards."},
-		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card you play in a turn deals 4 damage to ALL enemies."},
-		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 2 Bleed to ALL enemies. Whenever you apply Bleed, gain 2 Block."},
+		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
+		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 1 Bleed to ALL enemies. Gain 1 Block when a card applies Bleed."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
 		{"id": "living_deck", "name": "Living Deck", "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent playable card gives 6 Max HP. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
 		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 2 Block per Dog/Cat switch, plus 5 on the first switch each turn. Shared cards keep the previous partner."},

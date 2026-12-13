@@ -17,8 +17,8 @@ const COL_TEXT_DIM := Color(0.74, 0.68, 0.60)
 static func make_panel_style(bg: Color = COL_PANEL, border: Color = COL_GOLD_DIM, radius: int = 10, border_w: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
+	sb.border_color = Color(border, border.a * 0.38)
+	sb.set_border_width_all(mini(1, border_w))
 	sb.set_corner_radius_all(radius)
 	sb.shadow_color = Color(0, 0, 0, 0.45)
 	sb.shadow_size = 6
@@ -30,19 +30,77 @@ static func make_panel_style(bg: Color = COL_PANEL, border: Color = COL_GOLD_DIM
 	return sb
 
 static func style_button(btn: Button, accent: Color = COL_GOLD, bg: Color = Color(0.18, 0.13, 0.12, 0.95)) -> void:
-	var normal := make_panel_style(bg, accent.darkened(0.25), 8, 2)
-	var hover := make_panel_style(bg.lightened(0.14), accent, 8, 2)
-	var pressed := make_panel_style(bg.darkened(0.18), accent.lightened(0.15), 8, 2)
-	var disabled := make_panel_style(Color(0.12, 0.11, 0.11, 0.6), Color(0.32, 0.30, 0.28, 0.5), 8, 2)
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", disabled)
-	btn.add_theme_stylebox_override("focus", hover)
-	btn.add_theme_color_override("font_color", COL_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	# Preserve hit areas even when the resting control is just text or artwork.
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color.TRANSPARENT
+	normal.set_content_margin_all(6)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(bg.lerp(accent, 0.4), 0.14)
+	hover.border_color = Color(accent, 0.75)
+	hover.border_width_bottom = 1
+	for state in ["normal", "disabled"]:
+		btn.add_theme_stylebox_override(state, normal)
+	for state in ["hover", "pressed", "focus"]:
+		btn.add_theme_stylebox_override(state, hover)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_constant_override("outline_size", 3)
+	btn.add_theme_color_override("font_outline_color", Color(0.025, 0.014, 0.02, 0.8))
+	btn.add_theme_color_override("font_color", COL_TEXT.lerp(accent, 0.28))
+	btn.add_theme_color_override("font_hover_color", accent.lightened(0.42))
 	btn.add_theme_color_override("font_pressed_color", accent)
-	btn.add_theme_color_override("font_disabled_color", Color(0.5, 0.48, 0.45))
+	btn.add_theme_color_override("font_disabled_color", COL_TEXT_DIM.darkened(0.36))
+	btn.add_theme_color_override("icon_hover_color", Color(1.35, 1.22, 1.05))
+
+static func wash(color: Color, radial := true, horizontal := false) -> TextureRect:
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = Gradient.new()
+	ramp.gradient.colors = PackedColorArray([color, Color(color, 0)])
+	ramp.width = 128
+	ramp.height = 64
+	if radial:
+		ramp.fill = GradientTexture2D.FILL_RADIAL
+		ramp.fill_from = Vector2(0.5, 0.5)
+		ramp.fill_to = Vector2(1, 0.5)
+	else:
+		ramp.fill_to = Vector2.RIGHT if horizontal else Vector2.DOWN
+	var art := TextureRect.new()
+	art.texture = ramp
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
+
+static func backdrop(parent: Control) -> void:
+	# One soft light behind the content; no nested frames.
+	var light := wash(Color(0.32, 0.18, 0.09, 0.38))
+	light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(light)
+
+static func illuminate(btn: Button, art: Control) -> void:
+	var light := func(on: bool):
+		if not is_instance_valid(art) or btn.disabled:
+			return
+		if art.has_meta("light"):
+			var previous: Tween = art.get_meta("light")
+			if previous.is_valid(): previous.kill()
+		art.pivot_offset = art.size * 0.5
+		var tw := art.create_tween().set_parallel()
+		art.set_meta("light", tw)
+		tw.tween_property(art, "scale", Vector2.ONE * (1.13 if on else 1.0), 0.16)
+		tw.tween_property(art, "modulate", Color(1.5,1.3,1.08) if on else Color.WHITE, 0.16)
+	btn.mouse_entered.connect(light.bind(true))
+	btn.mouse_exited.connect(light.bind(false))
+	btn.focus_entered.connect(light.bind(true))
+	btn.focus_exited.connect(light.bind(false))
+
+static func inscription(words: String, px: int, tint: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = words
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", px)
+	lbl.add_theme_color_override("font_color", tint)
+	lbl.add_theme_color_override("font_outline_color", Color(0.025, 0.015, 0.02, 0.85))
+	lbl.add_theme_constant_override("outline_size", 3)
+	return lbl
 
 static func make_hp_bar_styles(fill_color: Color = COL_CRIMSON) -> Dictionary:
 	var bg := StyleBoxFlat.new()

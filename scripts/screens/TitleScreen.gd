@@ -285,14 +285,10 @@ func _build_ui() -> void:
 	rig_center.add_child(_rig_holder)
 
 	# Subtle ground shadow beneath showcase champion
-	var shadow := Panel.new()
+	var shadow := UITheme.wash(Color(0.02,0.01,0.02,0.75))
 	shadow.size = Vector2(250, 28)
 	shadow.position = Vector2(55, 332)
 	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh_sb := StyleBoxFlat.new()
-	sh_sb.bg_color = Color(0.02, 0.01, 0.02, 0.55)
-	sh_sb.set_corner_radius_all(16)
-	shadow.add_theme_stylebox_override("panel", sh_sb)
 	_rig_holder.add_child(shadow)
 
 	_hero_rig = FighterRig.new()
@@ -522,7 +518,10 @@ func _select_hero(hid: String) -> void:
 			pb.add_theme_font_size_override("font_size", 13)
 			pb.tooltip_text = "%s — %s" % [kh["name"], kh["title"]]
 			UITheme.style_button(pb, Color(1.0, 0.88, 0.30) if is_sel else ka.darkened(0.35), ka.darkened(0.62) if is_sel else Color(0.10, 0.08, 0.09, 0.85))
-			pb.modulate = Color.WHITE if is_sel else Color(0.76, 0.74, 0.74)
+			pb.modulate = Color.WHITE if is_sel else Color(0.87, 0.85, 0.85)
+			if is_sel:
+				pb.add_theme_stylebox_override("normal", pb.get_theme_stylebox("hover"))
+				pb.add_theme_color_override("font_color", UITheme.COL_GOLD)
 		else:
 			pb.icon = null
 			pb.text = "?"

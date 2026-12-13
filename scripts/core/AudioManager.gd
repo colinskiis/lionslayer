@@ -370,20 +370,18 @@ func _make_card_play() -> AudioStreamWAV:
 	return _pack_wav(data)
 
 func _make_exhaust_burn() -> AudioStreamWAV:
-	# Fiery whoosh + crackle pop + fading embers
-	var n := int(SAMPLE_RATE * 0.36)
-	var data := PackedByteArray(); data.resize(n * 2)
+	# Filtered air fading into a quiet shimmer.
+	var n := int(SAMPLE_RATE * 0.56)
+	var data := PackedByteArray()
+	data.resize(n * 2)
 	var lp := 0.0
-	var ph := 0.0
+	var phase := 0.0
 	for i in range(n):
-		var t := float(i) / float(n)
-		var env := sin(minf(1.0, t * 2.2) * PI * 0.5) * pow(1.0 - t, 1.3)
-		var raw := randf_range(-1.0, 1.0)
-		lp = lerpf(lp, raw, lerpf(0.45, 0.08, t))
-		var crackle := (randf_range(-1.0, 1.0) if randf() < 0.015 else 0.0) * 0.9
-		ph += TAU * lerpf(240.0, 85.0, t) / float(SAMPLE_RATE)
-		var s := (lp * 0.55 + sin(ph) * 0.25 + crackle * 0.35) * env * 0.65
-		_write_sample(data, i, s)
+		var t := float(i) / n
+		var env := sin(PI * pow(t, 0.68)) * (1.0 - t)
+		lp = lerpf(lp, randf_range(-1.0, 1.0), lerpf(0.32, 0.04, t))
+		phase += TAU * lerpf(840.0, 1240.0, t) / SAMPLE_RATE
+		_write_sample(data, i, (lp * 0.52 + sin(phase) * 0.038) * env)
 	return _pack_wav(data)
 
 func _make_claw_slash() -> AudioStreamWAV:

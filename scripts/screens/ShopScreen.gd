@@ -29,7 +29,7 @@ func _build_ui() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.08, 0.05, 0.06, 0.84)
+	veil.color = Color(0.08, 0.05, 0.06, 0.75)
 	add_child(veil)
 
 	var vbox := VBoxContainer.new()
@@ -38,7 +38,7 @@ func _build_ui() -> void:
 	vbox.offset_left = 28
 	vbox.offset_right = -28
 	vbox.offset_bottom = -16
-	vbox.add_theme_constant_override("separation", 10)
+	vbox.add_theme_constant_override("separation", 7)
 	add_child(vbox)
 
 	var hdr_row := HBoxContainer.new()
@@ -173,7 +173,10 @@ func open_shop() -> void:
 		slot.add_child(cw)
 
 		var pbtn := Button.new()
-		pbtn.text = "%d g" % price
+		pbtn.text = str(price)
+		pbtn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pbtn.custom_minimum_size.x = 74
+		pbtn.add_theme_font_size_override("font_size", 17)
 		UITheme.set_btn_icon(pbtn, "ui", "gold", 16)
 		var entry := {"btn": pbtn, "price": price, "accent": UITheme.COL_GOLD, "sold": false}
 		_price_entries.append(entry)
@@ -181,10 +184,11 @@ func open_shop() -> void:
 			if RunState.spend_gold(price):
 				RunState.add_card_to_deck(card)
 				AudioManager.play("gold")
-				cw.modulate = Color(0.35, 0.35, 0.35, 0.45)
+				cw.modulate = Color(0.35, 0.35, 0.35, 0.30)
 				entry["sold"] = true
 				pbtn.disabled = true
-				pbtn.text = "✓ SOLD"
+				pbtn.icon = null
+				pbtn.text = "Sold"
 				_status_label.text = "Purchased %s!" % GameData.get_card_display_name(card)
 				_refresh_affordability()
 			else:
@@ -210,21 +214,13 @@ func open_shop() -> void:
 		Compendium.mark_relic(rid)
 		var rdata: Dictionary = GameData.RELICS[rid]
 		var price := 145 if rdata["rarity"] == "common" else (210 if rdata["rarity"] == "uncommon" else 270)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(220, 74)
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.text = "[RELIC] %s (%dg)\n%s" % [rdata["name"], price, rdata["desc"]]
-		UITheme.set_btn_icon(btn, "relics", rid, 28)
-		btn.add_theme_font_size_override("font_size", 11)
-		var rentry := {"btn": btn, "price": price, "accent": rdata["color"], "sold": false}
-		_price_entries.append(rentry)
+		var rentry := _merchandise("relics", rid, rdata, price)
+		var btn: Button = rentry.btn
 		btn.pressed.connect(func():
 			if RunState.spend_gold(price):
 				RunState.add_relic(rid)
 				AudioManager.play("gold")
-				rentry["sold"] = true
-				btn.disabled = true
-				btn.text = "✓ SOLD"
+				_sold(rentry)
 				_status_label.text = "Bought Relic: %s!" % rdata["name"]
 				_refresh_affordability()
 			else:
@@ -238,14 +234,8 @@ func open_shop() -> void:
 		Compendium.mark_potion(pid)
 		var pdata: Dictionary = GameData.POTIONS[pid]
 		var price := 52 + RunState.rng.randi_range(-4, 10)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(205, 74)
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.text = "[POTION] %s (%dg)\n%s" % [pdata["name"], price, pdata["desc"]]
-		UITheme.set_btn_icon(btn, "potions", pid, 28)
-		btn.add_theme_font_size_override("font_size", 11)
-		var pentry := {"btn": btn, "price": price, "accent": pdata["color"], "sold": false}
-		_price_entries.append(pentry)
+		var pentry := _merchandise("potions", pid, pdata, price)
+		var btn: Button = pentry.btn
 		btn.pressed.connect(func():
 			if RunState.potions.size() >= RunState.max_potions:
 				_status_label.text = "Potion belt is full (max %d)!" % RunState.max_potions
@@ -253,9 +243,7 @@ func open_shop() -> void:
 			if RunState.spend_gold(price):
 				RunState.add_potion(pid)
 				AudioManager.play("potion")
-				pentry["sold"] = true
-				btn.disabled = true
-				btn.text = "✓ SOLD"
+				_sold(pentry)
 				_status_label.text = "Bought Potion: %s!" % pdata["name"]
 				_refresh_affordability()
 			else:
@@ -265,14 +253,55 @@ func open_shop() -> void:
 
 	_refresh_affordability()
 
+func _merchandise(category: String, id: String, data: Dictionary, price: int) -> Dictionary:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(202, 116)
+	btn.tooltip_text = data.name + "\n" + data.desc
+	btn.accessibility_name = "%s, %d gold" % [data.name, price]
+	UITheme.style_button(btn)
+	var stack := VBoxContainer.new()
+	stack.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.add_theme_constant_override("separation", 2)
+	btn.add_child(stack)
+	var art := UITheme.make_icon(category, id, 62)
+	stack.add_child(art)
+	UITheme.illuminate(btn, art)
+	var name_label := UITheme.inscription(data.name, 15, UITheme.COL_TEXT)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(name_label)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(UITheme.make_icon("ui", "gold", 19))
+	var amount := UITheme.inscription(str(price), 17, UITheme.COL_GOLD)
+	line.add_child(amount)
+	stack.add_child(line)
+	var entry := {"category":category, "id":id, "price":price, "art":art, "amount":amount,
+			"btn":btn, "sold":false, "stack":stack}
+	_price_entries.append(entry)
+	return entry
+
+func _sold(entry: Dictionary) -> void:
+	entry.sold = true
+	entry.btn.disabled = true
+	entry.stack.hide()
+	entry.btn.text = "Sold"
+	entry.btn.tooltip_text = ""
+	entry.btn.accessibility_name = "Sold"
+
 func _refresh_affordability() -> void:
 	for e in _price_entries:
 		if e["sold"]:
 			continue
 		var b: Button = e["btn"]
 		var can_afford: bool = RunState.gold >= int(e["price"])
-		UITheme.style_button(b, e["accent"] if can_afford else UITheme.COL_CRIMSON)
-		b.add_theme_color_override("font_color", UITheme.COL_TEXT if can_afford else Color(1.0, 0.32, 0.28))
+		var tint := UITheme.COL_GOLD if can_afford else Color("f28b76")
+		if e.has("art"):
+			e.art.self_modulate = Color.WHITE if can_afford else Color(0.72,0.72,0.72,0.82)
+			e.amount.add_theme_color_override("font_color", tint)
+		else:
+			UITheme.style_button(b, tint)
+			b.add_theme_color_override("font_color", tint)
 	_update_remove_btn()
 
 func _update_remove_btn() -> void:

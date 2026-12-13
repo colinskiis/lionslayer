@@ -43,7 +43,7 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(960, 468)
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, Color(0.75, 0.48, 0.95), 14, 3))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
 	var main_hbox := HBoxContainer.new()
@@ -57,7 +57,7 @@ func _build_ui() -> void:
 
 	var art_frame := PanelContainer.new()
 	art_frame.custom_minimum_size = Vector2(340, 290)
-	art_frame.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.05, 0.04, 0.06), UITheme.COL_GOLD_DIM, 12, 2))
+	art_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	art_col.add_child(art_frame)
 
 	_event_art = TextureRect.new()

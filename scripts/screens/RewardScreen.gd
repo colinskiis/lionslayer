@@ -43,7 +43,7 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(640, 520)
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 14, 3))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -288,10 +288,12 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 	btn.accessibility_description = data.desc
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size = Vector2(270, 134) if boss else Vector2(522, 74)
+	btn.custom_minimum_size = Vector2(270, 150) if boss else Vector2(522, 74)
 	var clear := StyleBoxEmpty.new()
 	var lit := StyleBoxFlat.new()
-	lit.bg_color = Color(1.0, 0.76, 0.35, 0.085)
+	lit.bg_color = Color.TRANSPARENT
+	lit.border_color = UITheme.COL_GOLD_DIM
+	lit.border_width_bottom = 1
 	lit.set_corner_radius_all(12)
 	for state in ["normal", "disabled"]:
 		btn.add_theme_stylebox_override(state, clear)
@@ -305,8 +307,34 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN if boss else BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 1 if boss else 14)
 	btn.add_child(row)
-	var art := UITheme.make_icon("relics", rid, 50 if boss else 60)
+	var art := UITheme.make_icon("relics", rid, 66 if boss else 60)
+	if (boss or data.rarity == "rare") and DisplayServer.get_name() != "headless":
+		var pool := UITheme.wash(Color(data.color, 0.34))
+		pool.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		pool.offset_left = -100
+		pool.offset_right = 100
+		pool.offset_top = 43
+		pool.offset_bottom = 78
+		btn.add_child(pool)
+		btn.move_child(pool, 0)
+		# Deterministic drift avoids consuming the deck shuffle RNG.
+		for i in 10:
+			var mote := ColorRect.new()
+			mote.size = Vector2(2, 2)
+			mote.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mote.color = UITheme.COL_GOLD
+			mote.modulate.a = 0
+			var start := Vector2((135 if boss else 46) + (i * 37 % 89) - 44, 54)
+			btn.add_child(mote)
+			var drift := mote.create_tween().set_loops()
+			drift.tween_interval(i * 0.12)
+			drift.tween_property(mote, "position", start + Vector2(7, -36 - i * 2), 1.45).from(start)
+			drift.parallel().tween_property(mote, "modulate:a", 0.76, 0.4)
+			drift.parallel().tween_property(mote, "modulate:a", 0.0, 1.05).set_delay(0.4)
 	row.add_child(art)
+	UITheme.illuminate(btn, art)
+	if not btn.disabled:
+		btn.pressed.connect(func(): _collect(art, rid))
 	var caption := VBoxContainer.new()
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -338,6 +366,26 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 		btn.pressed.connect(update_claim, CONNECT_DEFERRED)
 	return btn
 
+func _collect(art: TextureRect, rid: String) -> void:
+	var ghost := UITheme.make_icon("relics", rid, 20)
+	ghost.size = Vector2(60,60)
+	ghost.pivot_offset = ghost.size * 0.5
+	ghost.z_index = 100
+	get_parent().add_child(ghost)
+	ghost.global_position = art.global_position + art.size * 0.5 - ghost.pivot_offset
+	# Wait for the HUD to lay out the newly acquired icon.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var hud = get_parent()._top_hud
+	var badge = hud._relic_badges.get(rid)
+	var dest := Vector2(65,64)
+	if is_instance_valid(badge):
+		dest = badge.get_global_rect().get_center()
+	var tw := ghost.create_tween().set_parallel()
+	tw.tween_property(ghost, "global_position", dest - ghost.pivot_offset, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(ghost, "scale", Vector2(0.48,0.48), 0.48)
+	tw.chain().tween_callback(ghost.queue_free)
+
 func _finish_card_choice() -> void:
 	_keyword_tooltip.hide_tooltip()
 	offer.erase("cards")
@@ -352,7 +400,7 @@ func _update_footer() -> void:
 func _add_claim_button(label_txt: String, icon_cat: String, icon_id: String, col: Color, tip_txt: String, on_claim: Callable) -> void:
 	var btn := Button.new()
 	btn.text = label_txt
-	UITheme.set_btn_icon(btn, icon_cat, icon_id, 24)
+	UITheme.set_btn_icon(btn, icon_cat, icon_id, 32)
 	btn.tooltip_text = tip_txt
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.custom_minimum_size = Vector2(310, 34)

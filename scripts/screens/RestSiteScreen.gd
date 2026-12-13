@@ -27,15 +27,15 @@ func _build_ui() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.05, 0.03, 0.05, 0.55)
+	veil.color = Color(0.05, 0.03, 0.05, 0.63)
 	add_child(veil)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = 96
+	vbox.offset_top = 88
 	vbox.offset_left = 40
 	vbox.offset_right = -40
-	vbox.offset_bottom = -26
+	vbox.offset_bottom = -76
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 18)
 	add_child(vbox)
@@ -71,7 +71,7 @@ func _build_ui() -> void:
 	rest_btn.icon = UITheme.icon("ui", "heart")
 	rest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	rest_btn.add_theme_constant_override("icon_max_width", 42)
+	rest_btn.add_theme_constant_override("icon_max_width", 58)
 	UITheme.style_button(rest_btn, UITheme.COL_EMERALD, Color(0.11, 0.22, 0.14, 0.92))
 	rest_btn.pressed.connect(_on_rest)
 	_actions_row.add_child(rest_btn)
@@ -82,7 +82,7 @@ func _build_ui() -> void:
 	smith_btn.icon = UITheme.icon("ui", "smith")
 	smith_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	smith_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	smith_btn.add_theme_constant_override("icon_max_width", 42)
+	smith_btn.add_theme_constant_override("icon_max_width", 58)
 	smith_btn.add_theme_font_size_override("font_size", 17)
 	smith_btn.name = "SmithBtn"
 	UITheme.style_button(smith_btn, UITheme.COL_GOLD, Color(0.24, 0.16, 0.11, 0.92))
@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	_revive_btn.icon = UITheme.icon("ui", "heart")
 	_revive_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_revive_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	_revive_btn.add_theme_constant_override("icon_max_width", 42)
+	_revive_btn.add_theme_constant_override("icon_max_width", 58)
 	UITheme.style_button(_revive_btn, UITheme.COL_GOLD)
 	_revive_btn.pressed.connect(_on_revive)
 	_actions_row.add_child(_revive_btn)

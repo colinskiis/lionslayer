@@ -29,15 +29,23 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	custom_minimum_size = Vector2(0, 88)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.06, 0.07, 0.94)
-	sb.border_color = UITheme.COL_GOLD_DIM
-	sb.border_width_bottom = 2
+	sb.bg_color = Color.TRANSPARENT
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 5
 	sb.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", sb)
 
+	var backdrop := UITheme.wash(Color(0.035,0.022,0.028,0.98), false)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.offset_bottom = 76
+	backdrop.offset_top = -8
+	backdrop.offset_left = -16
+	backdrop.offset_right = 16
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	holder.add_child(backdrop)
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 5)
 	add_child(root_vbox)
@@ -241,7 +249,7 @@ func refresh() -> void:
 			var pid: String = RunState.potions[i]
 			var pdata: Dictionary = GameData.POTIONS[pid]
 			btn.text = ""
-			UITheme.set_btn_icon(btn, "potions", pid, 22)
+			UITheme.set_btn_icon(btn, "potions", pid, 30)
 			btn.tooltip_text = "%s: %s\n(Left-click to Use, Right-click for options)" % [pdata["name"], pdata["desc"]]
 			UITheme.style_button(btn, pdata["color"], (pdata["color"] as Color).darkened(0.65))
 			var idx := i
@@ -259,7 +267,8 @@ func refresh() -> void:
 				potion_clicked.emit(idx, Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y))
 			)
 		else:
-			btn.text = "·"
+			UITheme.set_btn_icon(btn, "potions", "healing_brew", 25)
+			btn.self_modulate = Color(0.85, 0.74, 0.62, 0.4)
 			btn.disabled = true
 			btn.tooltip_text = "Empty Potion Slot"
 			UITheme.style_button(btn, Color(0.3, 0.3, 0.3))
@@ -279,23 +288,22 @@ func refresh() -> void:
 			var denom := 2 if rid == "lunar_fang" else 3
 			cnt_str = " (%d/%d)" % [int(RunState.relic_counters[rid]), denom]
 		badge.tooltip_text = "%s%s: %s" % [rdata["name"], cnt_str, rdata["desc"]]
-		var rsb := StyleBoxFlat.new()
-		rsb.bg_color = (rdata["color"] as Color).darkened(0.65)
-		rsb.border_color = rdata["color"]
-		rsb.set_border_width_all(1)
-		rsb.set_corner_radius_all(6)
-		badge.add_theme_stylebox_override("panel", rsb)
-
+		badge.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		var rel_row := HBoxContainer.new()
 		rel_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		rel_row.add_theme_constant_override("separation", 2)
-		rel_row.add_child(UITheme.make_icon("relics", rid, 22))
+		rel_row.add_child(UITheme.make_icon("relics", rid, 29))
 		if has_cnt:
 			var clbl := Label.new()
 			clbl.text = str(int(RunState.relic_counters[rid]))
 			clbl.add_theme_font_size_override("font_size", 11)
 			clbl.add_theme_color_override("font_color", UITheme.COL_GOLD)
-			rel_row.add_child(clbl)
+			clbl.add_theme_constant_override("outline_size", 4)
+			clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			clbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.add_child(clbl)
+			clbl.z_index = 1
 		badge.add_child(rel_row)
 		_relics_box.add_child(badge)
 		_relic_badges[rid] = badge
@@ -306,10 +314,6 @@ func _on_relic_triggered(relic_id: String) -> void:
 	var badge: PanelContainer = _relic_badges[relic_id]
 	if not is_instance_valid(badge):
 		return
-	var glow := badge.get_theme_stylebox("panel") as StyleBoxFlat
-	glow.shadow_color = UITheme.COL_GOLD
-	glow.shadow_size = 12
-	badge.create_tween().tween_property(glow, "shadow_size", 0, 0.5)
 	badge.scale = Vector2(1.45, 1.45)
 	badge.modulate = Color(1.6, 1.45, 0.85)
 	var tw := create_tween().set_parallel(true)

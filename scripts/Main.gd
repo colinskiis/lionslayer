@@ -219,7 +219,8 @@ func _room_confirmation() -> CardConfirmModal:
 func _build_end_modal() -> void:
 	_end_modal = ColorRect.new()
 	_end_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_end_modal.color = Color(0.03, 0.02, 0.03, 0.88)
+	_end_modal.color = Color(0.03, 0.02, 0.03, 0.99)
+	UITheme.backdrop(_end_modal)
 	_end_modal.visible = false
 	_end_modal.z_index = 120
 	add_child(_end_modal)
@@ -230,7 +231,7 @@ func _build_end_modal() -> void:
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(810, 610)
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 16, 3))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
 	var v := VBoxContainer.new()
@@ -549,15 +550,15 @@ func _show_end_screen(victory: bool) -> void:
 	_end_body.text = "[center]" + summary + "[/center]"
 	_end_body.scroll_to_line(0)
 	if victory:
-		_end_modal.modulate.a = 0.0
-		_end_modal.create_tween().tween_property(_end_modal, "modulate:a", 1.0, 0.55)
+		_end_body.modulate.a = 0.0
+		_end_body.create_tween().tween_property(_end_body, "modulate:a", 1.0, 0.55)
 		_end_title.pivot_offset = _end_title.size * 0.5
 		_end_title.scale = Vector2(0.75, 0.75)
 		_end_title.create_tween().tween_property(_end_title, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		for x in [0.16, 0.84]:
 			CombatVFX.spawn_on(_end_modal, _end_modal.size * Vector2(x, 0.18), "roar", UITheme.COL_GOLD)
 	else:
-		_end_modal.modulate.a = 1.0
+		_end_body.modulate.a = 1.0
 	_end_modal.visible = true
 
 func _unhandled_input(event: InputEvent) -> void:

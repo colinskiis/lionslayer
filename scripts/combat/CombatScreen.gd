@@ -70,7 +70,6 @@ var _hovered_enemy: FighterView = null
 var _pointer_position: Vector2
 
 var _drag_layer: Control
-var _play_zone_banner: PanelContainer
 var _dragging_card: Dictionary = {}
 var _drag_ghost: CardWidget = null
 var _drag_source_widget: CardWidget = null
@@ -161,7 +160,7 @@ func _build_layout() -> void:
 
 	# Bottom dock: Energy + Draw | Hand | Discard + End Turn
 	var bottom := HBoxContainer.new()
-	bottom.custom_minimum_size = Vector2(0, 232)
+	bottom.custom_minimum_size = Vector2(0, 246)
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 12)
 	main_vbox.add_child(bottom)
@@ -268,17 +267,6 @@ func _build_layout() -> void:
 	_drag_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drag_layer.z_index = 85
 	add_child(_drag_layer)
-
-	_play_zone_banner = PanelContainer.new()
-	_play_zone_banner.visible = false
-	_play_zone_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_play_zone_banner.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.14, 0.22, 0.12, 0.88), Color(0.45, 0.96, 0.52), 10, 2))
-	var pzl := Label.new()
-	pzl.text = "▲  Release here to Play  ▲"
-	pzl.add_theme_font_size_override("font_size", 15)
-	pzl.add_theme_color_override("font_color", Color(0.88, 1.0, 0.88))
-	_play_zone_banner.add_child(pzl)
-	_drag_layer.add_child(_play_zone_banner)
 
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
@@ -437,7 +425,7 @@ func _apply_start_of_combat_relics() -> void:
 			run_state.trigger_relic("venom_gland")
 	if run_state.has_relic("serrated_tooth"):
 		for e in enemies:
-			e.add_status("bleed", 2)
+			e.add_status("bleed", 1)
 		run_state.trigger_relic("serrated_tooth")
 	if run_state.has_relic("lunar_fang"):
 		player_view.add_status("pack", 2)
@@ -917,8 +905,6 @@ func _clear_drag_visuals() -> void:
 	if _drag_ghost != null and is_instance_valid(_drag_ghost):
 		_drag_ghost.queue_free()
 	_drag_ghost = null
-	if _play_zone_banner:
-		_play_zone_banner.visible = false
 	_drag_moved = false
 
 func _on_enemy_clicked(enemy: FighterView) -> void:
@@ -988,7 +974,6 @@ func _process(delta: float) -> void:
 			var arrow_origin := Vector2(vp.x * 0.5, vp.y - 220.0)
 			if not _targeting_arrow.active:
 				_targeting_arrow.start_aiming(arrow_origin)
-			_play_zone_banner.visible = false
 		else:
 			if is_enemy_card and _targeting_arrow.active:
 				_targeting_arrow.stop_aiming()
@@ -1005,9 +990,6 @@ func _process(delta: float) -> void:
 			_drag_ghost.rotation = lerpf(_drag_ghost.rotation, target_rot, minf(1.0, delta * 14.0))
 
 			if not is_enemy_card:
-				_play_zone_banner.visible = true
-				_play_zone_banner.position = Vector2(vp.x * 0.5 - _play_zone_banner.size.x * 0.5, vp.y * 0.55)
-				_play_zone_banner.modulate = Color(1.0, 1.0, 1.0, 0.98) if in_play_zone else Color(0.75, 0.75, 0.75, 0.45)
 				_drag_ghost.scale = Vector2(1.14, 1.14) if in_play_zone else Vector2(1.05, 1.05)
 
 	if _targeting_arrow == null or not _targeting_arrow.active:
@@ -1169,6 +1151,10 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		player_view.gain_block(7 if first_switch else 2)
 		run_state.trigger_relic("trail_bond")
 
+	if card.get("target") == "all_enemies" and card.type == "attack" and run_state.has_relic("storm_plume") and not _starter_triggers.has("gale"):
+		_starter_triggers.gale = true
+		player_view.gain_block(4)
+		run_state.trigger_relic("storm_plume")
 	if not repeated and run_state.has_relic("storm_plume"):
 		run_state.set_relic_counter("storm_plume", cards_played_this_turn % 3)
 		if cards_played_this_turn % 3 == 0:
@@ -1291,7 +1277,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			elif card["debuffs"].has("bleed"):
 				CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
 				if run_state.has_relic("serrated_tooth"):
-					player_view.gain_block(2)
+					player_view.gain_block(1)
 					run_state.trigger_relic("serrated_tooth")
 			else:
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
@@ -1334,6 +1320,12 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		for e in _living_enemies():
 			e.receive_damage(cut_dmg)
 
+func _resolve_soar() -> void:
+	if player_view.get_status("soar") > 0:
+		player_view.gain_block(mini(5, player_view.get_status("soar")))
+		if turn_number % 2 == 0:
+			player_view.add_status("soar", -1)
+
 func _on_end_turn_pressed() -> void:
 	if not is_player_turn or combat_over:
 		return
@@ -1375,8 +1367,7 @@ func _on_end_turn_pressed() -> void:
 	if player_view.get_status("bleed") > 0:
 		_receive_party_damage(player_view.get_status("bleed"), true, "Bleed")
 		player_view.add_status("bleed", -1)
-	if player_view.get_status("soar") > 0:
-		player_view.add_status("soar", -1)
+	_resolve_soar()
 
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()
@@ -1721,37 +1712,70 @@ func _animate_card_discard(card: Dictionary, from_global: Vector2, delay: float 
 	)
 
 func _animate_card_exhaust(card: Dictionary, from_global: Vector2, delay: float = 0.0) -> void:
-	if _drag_layer == null:
-		return
-	var g := _spawn_anim_card(card, from_global)
-	g.scale = Vector2(0.92, 0.92)
-	var tw := create_tween()
-	if delay > 0.0:
-		tw.tween_interval(delay)
-	tw.tween_callback(func():
-		AudioManager.play("card_exhaust", 0.06)
-		CombatVFX.spawn_on(self, from_global, "roar", Color(0.98, 0.36, 0.18))
-	)
-	var burn := tw.parallel()
-	burn.tween_property(g, "position:y", g.position.y - 68.0, 0.38).set_ease(Tween.EASE_OUT)
-	burn.tween_property(g, "scale", Vector2(0.45, 0.45), 0.38).set_ease(Tween.EASE_IN)
-	burn.tween_property(g, "rotation", randf_range(-0.28, 0.28), 0.38)
-	burn.tween_property(g, "modulate", Color(1.8, 0.45, 0.18, 0.0), 0.38)
-	tw.tween_callback(func():
-		_pulse_control(_exhaust_label, 1.35)
-		g.queue_free()
-	)
+	_dissolve_card(card, from_global, delay, false)
 
 func _animate_card_power(card: Dictionary, from_global: Vector2) -> void:
-	if _drag_layer == null or player_view == null:
+	_dissolve_card(card, from_global, 0.0, true)
+
+func _dissolve_card(card: Dictionary, origin: Vector2, delay: float, power: bool) -> void:
+	if not _drag_layer or DisplayServer.get_name() == "headless":
 		return
-	var g := _spawn_anim_card(card, from_global)
-	var dest := player_view.get_impact_center() - _drag_layer.global_position - Vector2(77, 111)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(g, "position", dest, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(g, "scale", Vector2(0.35, 0.35), 0.34)
-	tw.tween_property(g, "modulate", Color(1.6, 1.35, 0.65, 0.0), 0.34)
-	tw.chain().tween_callback(g.queue_free)
+	# Render the whole widget once so art, text and frame dissolve as one surface.
+	var surface := TextureRect.new()
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surface.size = Vector2(174,242)
+	surface.position = origin - _drag_layer.global_position - surface.size * 0.5
+	_drag_layer.add_child(surface)
+	var viewport := SubViewport.new()
+	viewport.disable_3d = true
+	viewport.transparent_bg = true
+	viewport.size = Vector2i(surface.size)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	surface.add_child(viewport)
+	var widget := CardWidget.new()
+	widget.setup(card)
+	widget.position = Vector2(10,10)
+	viewport.add_child(widget)
+	surface.texture = viewport.get_texture()
+	var fx := ShaderMaterial.new()
+	fx.shader = preload("res://scripts/combat/Evaporate.gdshader")
+	if power:
+		fx.set_shader_parameter("ember", Color("64f9ef"))
+	surface.material = fx
+	var tw := surface.create_tween()
+	var goal := surface.position.clamp(Vector2(0,90), _drag_layer.size - surface.size)
+	tw.tween_property(surface, "position", goal, 0.13).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(delay + 0.18)
+	tw.tween_callback(func():
+		if not power: AudioManager.play("card_exhaust", 0.06)
+		_sparks(surface.position + surface.size * 0.5, power)
+	)
+	tw.tween_method(func(value: float): fx.set_shader_parameter("progress", value), 0.0, 1.0, 0.58)
+	if not power:
+		tw.tween_callback(_pulse_control.bind(_exhaust_label, 1.25))
+	tw.tween_callback(surface.queue_free)
+
+func _sparks(center: Vector2, power: bool) -> void:
+	# Local RNG keeps particle placement independent of deck shuffles.
+	var rng := RandomNumberGenerator.new()
+	var dust := Node2D.new()
+	_drag_layer.add_child(dust)
+	var dest := player_view.get_impact_center() - _drag_layer.global_position
+	for i in 40:
+		var spark := Polygon2D.new()
+		spark.polygon = PackedVector2Array([Vector2.LEFT, Vector2.UP*1.8, Vector2.RIGHT, Vector2.DOWN*1.8])
+		spark.position = center + Vector2(rng.randf_range(-70,70),rng.randf_range(-90,90))
+		spark.color = Color("93fff8") if power else Color(1,rng.randf_range(0.48,0.86),0.17)
+		spark.scale = Vector2.ONE * rng.randf_range(0.5,1.65)
+		spark.modulate.a = 0
+		dust.add_child(spark)
+		var tw := spark.create_tween()
+		tw.tween_interval(rng.randf_range(0.05,0.35))
+		tw.tween_property(spark, "modulate:a", 1.0, 0.06)
+		var end := dest if power else spark.position + Vector2(rng.randf_range(-26,26),rng.randf_range(-98,-34))
+		tw.tween_property(spark, "position", end, 0.52).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(spark, "modulate:a", 0.0, 0.36).set_delay(0.16)
+	dust.create_tween().tween_interval(1.0).finished.connect(dust.queue_free)
 
 func _shake_arena(intensity: float = 6.0) -> void:
 	if _arena_row == null:
@@ -1947,6 +1971,7 @@ func _set_atmosphere() -> void:
 	_motes.restart()
 
 func _bloodmoon(enemy: FighterView) -> void:
+	enemy.show_bloodmoon()
 	if _lighting:
 		_lighting.kill()
 	_lighting = create_tween()

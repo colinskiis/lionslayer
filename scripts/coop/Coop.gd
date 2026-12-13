@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-7"
+const BEACON := "LionSlayer-LAN-8"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -50,13 +50,14 @@ var join_btn := Button.new()
 func _ready() -> void:
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color(0.035, 0.025, 0.04, 0.94)
+	color = Color(0.035, 0.025, 0.04, 0.98)
 	z_index = 200
+	UITheme.backdrop(self)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 16, 2))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for edge in ["top","bottom","left","right"]:

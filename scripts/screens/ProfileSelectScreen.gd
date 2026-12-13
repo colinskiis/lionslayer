@@ -127,7 +127,7 @@ func refresh_profiles() -> void:
 		# Icon frame
 		var icon_frame := PanelContainer.new()
 		icon_frame.custom_minimum_size = Vector2(58, 58)
-		icon_frame.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.06, 0.05, 0.06, 0.95), border_col, 10, 2))
+		icon_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		row.add_child(icon_frame)
 
 		var icon_rect := TextureRect.new()

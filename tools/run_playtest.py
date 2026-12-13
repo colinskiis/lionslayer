@@ -86,7 +86,7 @@ def prepare(project):
 
     # Tag live buttons so the policy can score the actual choices offered.
     edit(project, "scripts/screens/BlessingScreen.gd", lambda src: src.replace(
-        "btn.text = opt[\"label\"]", 'btn.set_meta("playtest_option", opt)\n\tbtn.text = opt["label"]'))
+        "btn.accessibility_name = opt.label", 'btn.set_meta("playtest_option", opt)\n\tbtn.accessibility_name = opt.label'))
     edit(project, "scripts/screens/EventScreen.gd", lambda src: src.replace(
         "btn.text = choice[\"label\"]", 'btn.set_meta("playtest_option", choice)\n\t\tbtn.text = choice["label"]'))
 

@@ -10,17 +10,18 @@ var _heading: String
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	color = Color(0.03, 0.02, 0.03, 0.85)
+	color = Color(0.03, 0.02, 0.03, 0.98)
 	visible = false
 	z_index = 100
 
+	UITheme.backdrop(self)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(1040, 580)
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 14, 3))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
 	var vbox := VBoxContainer.new()

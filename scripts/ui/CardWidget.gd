@@ -101,7 +101,7 @@ func _build_ui() -> void:
 	_art_style = StyleBoxFlat.new()
 	_art_style.bg_color = Color(0.06, 0.05, 0.06)
 	_art_style.border_color = Color(0.45, 0.36, 0.24)
-	_art_style.set_border_width_all(2)
+	_art_style.set_border_width_all(0)
 	_art_style.set_corner_radius_all(5)
 	_art_panel.add_theme_stylebox_override("panel", _art_style)
 	vbox.add_child(_art_panel)
@@ -126,7 +126,7 @@ func _build_ui() -> void:
 	desc_bg.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	desc_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dsb := StyleBoxFlat.new()
-	dsb.bg_color = Color(0.08, 0.06, 0.07, 0.76)
+	dsb.bg_color = Color(0.08, 0.06, 0.07, 0.34)
 	dsb.set_corner_radius_all(6)
 	dsb.content_margin_left = 5
 	dsb.content_margin_right = 5
@@ -227,28 +227,28 @@ func _apply_frame_glow(hovered: bool) -> void:
 		border_col = border_col.darkened(0.48)
 		_frame_style.shadow_color = Color(0, 0, 0, 0.40)
 		_frame_style.shadow_size = 5
-		_frame_style.set_border_width_all(3)
+		_frame_style.set_border_width_all(1)
 	elif selected or hovered:
 		border_col = Color(1.0, 0.90, 0.34)
 		_frame_style.shadow_color = Color(1.0, 0.84, 0.24, 0.80)
 		_frame_style.shadow_size = 14
-		_frame_style.set_border_width_all(4)
+		_frame_style.set_border_width_all(2)
 	elif in_combat_hand and conditional_active:
 		# Golden conditional combo glow (e.g. Execution Maul vs Vulnerable, Hemorrhage vs Bleed, Catalyst vs Poison)
 		border_col = Color(1.0, 0.82, 0.20)
 		_frame_style.shadow_color = Color(1.0, 0.78, 0.14, 0.85)
 		_frame_style.shadow_size = 14
-		_frame_style.set_border_width_all(4)
+		_frame_style.set_border_width_all(2)
 	elif in_combat_hand:
 		# Soft Slay-the-Spire cyan/teal playable glow
 		border_col = border_col.lerp(Color(0.35, 0.92, 0.98), 0.45)
-		_frame_style.shadow_color = Color(0.24, 0.86, 0.96, 0.65)
-		_frame_style.shadow_size = 11
-		_frame_style.set_border_width_all(3)
+		_frame_style.shadow_color = Color(0.24, 0.86, 0.96, 0.29)
+		_frame_style.shadow_size = 6
+		_frame_style.set_border_width_all(1)
 	else:
 		_frame_style.shadow_color = Color(0, 0, 0, 0.45)
 		_frame_style.shadow_size = 6
-		_frame_style.set_border_width_all(3)
+		_frame_style.set_border_width_all(1)
 
 	_frame_style.bg_color = bg_col
 	_frame_style.border_color = border_col

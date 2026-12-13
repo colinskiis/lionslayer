@@ -83,3 +83,9 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 After the first import, run `python3 tools/verify.py` to check gameplay, upgrades and map generation in a disposable project. Use `python3 tools/verify_coop.py` for the two-process LAN test. Both require Godot on PATH. The raw gameplay test scripts modify profiles, so use these isolated runners.
 
 See [music and recording credits](MUSIC_PLAN.md) and [Godot engine credits](https://godotengine.org/license/).
+
+## The Crimson Executioner and the Lion Emperor
+
+The uncrowned Crimson Executioner guards Act IV. The Lion Emperor rules Act V and takes on his Bloodmoon Ascendant form for the second phase. Existing encounter identifiers are retained for saved fights.
+
+Sky Talon gains Block equal to Soar at turn end (up to 5) and loses one stack on even turns. Storm Plume also grants 4 Block for the first Attack targeting all enemies each turn. Shark's Serrated Tooth opens combat with 1 Bleed per enemy and grants 1 Block when a card applies Bleed. Submerge reduces incoming attack damage by 30%.

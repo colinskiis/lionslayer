@@ -246,12 +246,7 @@ func _make_unknown_card_placeholder(card: Dictionary) -> PanelContainer:
 
 	var q_box := PanelContainer.new()
 	q_box.custom_minimum_size = Vector2(126, 92)
-	var qsb := StyleBoxFlat.new()
-	qsb.bg_color = Color(0.03, 0.02, 0.03, 0.95)
-	qsb.border_color = Color(0.24, 0.20, 0.18)
-	qsb.set_border_width_all(2)
-	qsb.set_corner_radius_all(6)
-	q_box.add_theme_stylebox_override("panel", qsb)
+	q_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	v.add_child(q_box)
 
 	var q_lbl := Label.new()
@@ -289,7 +284,7 @@ func _populate_enemies() -> void:
 
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(360, 220)
-		panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.08, 0.09, 0.94), accent if seen else accent.darkened(0.5), 12, 2))
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 12)
@@ -371,7 +366,7 @@ func _populate_relics() -> void:
 
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(360, 108)
-		panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.08, 0.09, 0.94), col, 10, 2))
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 12)
@@ -380,9 +375,9 @@ func _populate_relics() -> void:
 		var icon_box := PanelContainer.new()
 		icon_box.custom_minimum_size = Vector2(64, 64)
 		var isb := StyleBoxFlat.new()
-		isb.bg_color = col.darkened(0.68) if seen else Color(0.03, 0.02, 0.03, 0.95)
+		isb.bg_color = Color.TRANSPARENT
 		isb.border_color = col
-		isb.set_border_width_all(2)
+		isb.set_border_width_all(0)
 		isb.set_corner_radius_all(10)
 		icon_box.add_theme_stylebox_override("panel", isb)
 		hbox.add_child(icon_box)
@@ -432,7 +427,7 @@ func _populate_potions() -> void:
 
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(360, 108)
-		panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.08, 0.09, 0.94), col, 10, 2))
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 12)
@@ -441,9 +436,9 @@ func _populate_potions() -> void:
 		var icon_box := PanelContainer.new()
 		icon_box.custom_minimum_size = Vector2(64, 64)
 		var isb := StyleBoxFlat.new()
-		isb.bg_color = col.darkened(0.68) if seen else Color(0.03, 0.02, 0.03, 0.95)
+		isb.bg_color = Color.TRANSPARENT
 		isb.border_color = col
-		isb.set_border_width_all(2)
+		isb.set_border_width_all(0)
 		isb.set_corner_radius_all(10)
 		icon_box.add_theme_stylebox_override("panel", isb)
 		hbox.add_child(icon_box)
