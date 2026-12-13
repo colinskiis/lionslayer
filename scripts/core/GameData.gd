@@ -1810,7 +1810,7 @@ func _init_events() -> void:
 			"text": "Beneath a sun-bleached acacia ridge, two lion cubs guard a stash of stolen spoils. You could search the stash or earn a cub's trust in a sparring match. A cub that joins you takes combat damage in your place.",
 			"choices": [
 				{"label": "Loot the side stash: Choose from 3 Card Rewards", "action": "three_card_rewards"},
-				{"label": "Challenge the Fierce Cub (60 HP): Recruit Slash on victory, gain Injury now", "action": "fight_cub_60_curse"},
+				{"label": "Fight the Fierce Cub (60 HP): Gain Injury, recruit 45 HP Slash on victory", "action": "fight_cub_60_curse"},
 				{"label": "Challenge the Stray Cub (30 HP): Recruit Slash on victory", "action": "fight_cub_30_relic"},
 			]
 		},

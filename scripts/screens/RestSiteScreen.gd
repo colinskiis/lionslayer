@@ -90,7 +90,7 @@ func _build_ui() -> void:
 	_actions_row.add_child(smith_btn)
 
 	_revive_btn = Button.new()
-	_revive_btn.text = "REVIVE SLASH\nReturn your companion at full HP"
+	_revive_btn.text = "REVIVE SLASH\nRestore half his HP"
 	_revive_btn.custom_minimum_size = Vector2(275, 128)
 	_revive_btn.add_theme_font_size_override("font_size", 17)
 	_revive_btn.icon = UITheme.icon("ui", "heart")
@@ -162,6 +162,7 @@ func open_rest_site() -> void:
 	_confirm_modal.visible = false
 	_smith_panel.visible = false
 	_actions_row.visible = true
+	_revive_btn.text = "REVIVE SLASH\nRestore %d of %d HP" % [RunState.cub_revival_hp(), RunState.cub_max_hp]
 	_revive_btn.visible = RunState.cub_max_hp > 0 and RunState.cub_hp == 0
 	_status_label.text = "The embers crackle in the cool savanna night. Choose one action."
 	if RunState.has_relic("golden_mane"):

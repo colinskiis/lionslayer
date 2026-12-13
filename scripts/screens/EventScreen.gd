@@ -246,9 +246,9 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"three_card_rewards":
 			return "Pick from 3 sequential card rewards (choose 1 of 3 cards each time, or skip)."
 		"fight_cub_60_curse":
-			return "Accept Injury, then win a fight to recruit Slash with 60 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at camp."
+			return "Accept Injury, then win a fight to recruit Slash with 45 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at half HP at camp."
 		"fight_cub_30_relic":
-			return "Win a fight to recruit Slash with 30 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at camp."
+			return "Win a fight to recruit Slash with 30 HP. Your Block protects Slash. He heals 1 HP per turn while alive. Revive him at half HP at camp."
 		"buy_two_potions":
 			return "Spend %d Gold to gain 2 random Potions." % int(ch.get("gold_cost", 55))
 		"mystery_brew":
@@ -396,7 +396,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 			var injury := GameData.make_card_instance("injury", false)
 			RunState.add_card_to_deck(injury)
 			AudioManager.play("debuff")
-			start_event_combat.emit(["lion_cub_60"], "combat", int(GameData.ENEMIES["lion_cub_60"]["hp_max"]))
+			start_event_combat.emit(["lion_cub_60"], "combat", 45)
 		"fight_cub_30_relic":
 			start_event_combat.emit(["lion_cub_30"], "elite", int(GameData.ENEMIES["lion_cub_30"]["hp_max"]))
 		"buy_two_potions":

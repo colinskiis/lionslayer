@@ -62,6 +62,8 @@ const STATUS_INFO := {
 }
 
 func setup_player(hero_data: Dictionary, cur_hp: int, cur_max_hp: int, sprite_scale: float = 1.15, mirror_sprite: bool = false) -> void:
+	# CombatScreen reuses this view even after a previous hero faded out.
+	show()
 	is_player = true
 	fighter_id = hero_data["id"]
 	display_name = hero_data["name"]
@@ -355,7 +357,7 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 			show_fallen_cub()
 		elif _rig != null:
 			_rig.play_death(func():
-				if is_instance_valid(self):
+				if is_instance_valid(self) and dead:
 					visible = false
 			)
 		else:

@@ -210,6 +210,7 @@ func _run_checks() -> void:
 			errors.append("Should return false after Act 5 victory")
 		_check_difficulty(main, rs, gd, errors)
 		_check_slash(main, rs, errors)
+		await _check_hero_after_defeat(main, errors)
 
 		# Restore previous profiles & Compendium save cleanly
 		comp.history = prev_history
@@ -454,6 +455,24 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	if not cs.last_partner.is_empty():
 		errors.append("Partner relay persisted into a new fight")
 
+func _check_hero_after_defeat(main, errors: Array[String]) -> void:
+	var cs = main._combat_screen
+	main._return_to_title()
+	main._on_hero_chosen("tiger")
+	main._show_screen(cs)
+	cs.start_combat(["lioness_scout"], "combat")
+	cs.player_view.receive_damage(999, true)
+	await create_timer(0.7).timeout
+	if cs.player_view.visible:
+		errors.append("Defeated hero did not finish fading out")
+	main._return_to_title()
+	main._on_hero_chosen("eagle")
+	main._show_screen(cs)
+	cs.start_combat(["lioness_scout"], "combat")
+	await process_frame
+	if not cs.player_view.is_visible_in_tree() or cs.player_view._rig._tex == null or cs.player_view.fighter_id != "eagle":
+		errors.append("Eagle was invisible after a previous defeat")
+
 func _check_slash(main, rs, errors: Array[String]) -> void:
 	main._on_hero_chosen("tiger")
 	var cs = main._combat_screen
@@ -500,15 +519,26 @@ func _check_slash(main, rs, errors: Array[String]) -> void:
 	if rs.cub_hp != 0 or not cs._cub_view.dead or not cs._cub_view.visible or cs._cub_view._rig.is_processing():
 		errors.append("Fallen Slash did not stay visible and still after continuing")
 	cs._receive_party_damage(2)
-	if rs.hp != hp - 5 or not rs.revive_cub() or rs.cub_hp != 30:
+	if rs.hp != hp - 5 or not rs.revive_cub() or rs.cub_hp != 15:
 		errors.append("Fallen cub intercepted damage or camp revival failed")
 	cs.start_combat(["lioness_scout"], "combat")
-	if cs._cub_view.dead or cs._cub_view.hp != 30:
-		errors.append("Revived Slash missing from next fight")
+	if cs._cub_view.dead or cs._cub_view.hp != 16:
+		errors.append("Expected 15 HP from revival and 1 HP from the first turn")
 	for i in 1000:
 		if events._pick_event().id == "orphaned_lion_cub":
 			errors.append("Den offered after recruiting Slash")
 			break
+	rs.delete_saved_run()
+
+	main._return_to_title()
+	main._on_hero_chosen("tiger")
+	events._resolve_choice({"action": "fight_cub_60_curse"})
+	if cs._cub_reward_hp != 45 or rs.deck.back().id != "injury":
+		errors.append("Fierce challenge must grant Injury and offer 45 HP Slash")
+	rs.recruit_cub(cs._cub_reward_hp)
+	rs.cub_hp = 0
+	if not rs.revive_cub() or rs.cub_hp != 23 or rs.revive_cub():
+		errors.append("Fierce Slash should revive once at 23 HP")
 	rs.delete_saved_run()
 
 func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:

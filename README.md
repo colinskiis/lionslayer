@@ -53,7 +53,7 @@ To test with disposable profiles after importing the project, run `python3 tools
 
 ## Slash the lion cub
 
-Find the rare Lion Cub’s Den in solo mystery rooms. Win a challenge to recruit Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire.
+Find the rare Lion Cub’s Den in solo mystery rooms. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
 
 ## Map tools
 

@@ -168,10 +168,13 @@ func recruit_cub(health: int) -> bool:
 	state_changed.emit()
 	return true
 
+func cub_revival_hp() -> int:
+	return ceili(cub_max_hp * 0.5)
+
 func revive_cub() -> bool:
 	if cub_max_hp <= 0 or cub_hp > 0:
 		return false
-	cub_hp = cub_max_hp
+	cub_hp = cub_revival_hp()
 	state_changed.emit()
 	return true
 
