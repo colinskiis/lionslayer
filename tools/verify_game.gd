@@ -105,8 +105,8 @@ func _run_checks() -> void:
 		if cs.player_view.block != 4:
 			errors.append("Tiger guard failed to reset")
 		warden.current_intent = {"type":"attack","damage":20}
-		if warden.announced_hit(false, true) != 14:
-			errors.append("Submerge should reduce a 20 damage hit to 14")
+		if warden.announced_hit(false, true) != 15 or warden.submerged_damage(11) != 8 or warden.submerged_damage(1) != 1:
+			errors.append("Submerge should reduce a 20 damage hit to 15")
 		_check_balance(main, gd, rs, errors)
 		_check_targeted_balance(main, gd, errors)
 
@@ -820,14 +820,20 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	await process_frame
 	var original_gold = rs.gold
 	var first_id = reward.offer.cards[0].id
-	reward._rewards_vbox.get_child(0).pressed.emit()
+	reward._entries.relic.pressed.emit()
+	if not reward._relic_section.visible or reward._card_section.visible or reward._loot.visible:
+		errors.append("Relic should have its own picker")
+	reward._relic_row.get_child(0).pressed.emit()
+	if not rs.has_relic(reward.offer.relic):
+		errors.append("Relic was not granted")
+	reward._entries.cards.pressed.emit()
 	var relic_count = rs.relics.size()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
 	await process_frame
 	if reward.offer.cards[0].id != first_id or reward.offer.kind != "elite" or rs.gold != original_gold:
 		errors.append("Save changed reward choices or paid gold twice")
-	if not reward._rewards_vbox.get_child(0).disabled or rs.relics.size() != relic_count:
+	if not reward._card_section.visible or not reward._entries.relic.disabled or rs.relics.size() != relic_count:
 		errors.append("Claimed relic did not stay claimed")
 	var widget = reward._cards_row.get_child(0)
 	var before = rs.max_hp
@@ -837,13 +843,24 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	widget.card_clicked.emit(widget)
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.max_hp != before + 6 or reward._card_section.visible or rs.gold != original_gold:
+	if rs.max_hp != before + 6 or reward.offer.has("cards") or rs.gold != original_gold:
 		errors.append("Claimed card was lost or offered twice")
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")
 	await process_frame
+	reward._entries.boss.pressed.emit()
+	if not reward._boss_section.visible or reward._boss_relic_row.get_child_count() != 3 or reward._guardian_name.text.is_empty():
+		errors.append("Missing Bestower or boss choices")
+	reward.close_picker()
+	if not reward.offer.has("boss") or not reward._loot.visible:
+		errors.append("Backing out consumed boss reward")
+	reward._entries.boss.pressed.emit()
 	var choice = reward._boss_relic_row.get_child(1)
 	var rid = choice.get_meta("relic_id")
 	choice.pressed.emit()
-	if not rs.has_relic(rid) or reward.offer.has("boss") or not reward._card_section.visible:
+	if not rs.has_relic(rid) or reward.offer.has("boss") or not reward.offer.has("cards") or not reward._loot.visible:
 		errors.append("Boss relic selection did not preserve the remaining card choice")
+	reward._entries.cards.pressed.emit()
+	reward._skip_card_btn.pressed.emit()
+	if not reward._continue_btn.visible or reward.offer.has("cards"):
+		errors.append("Skipping card should allow continuation")

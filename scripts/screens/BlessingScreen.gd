@@ -149,21 +149,8 @@ func resume_info() -> Dictionary:
 		return {"screen":"map"}
 	return {"screen":"blessing", "offers":offers, "draft":draft_ids, "plus":draft_plus}
 
-func open_blessing(saved: Dictionary = {}) -> void:
-	draft_ids = saved.get("draft", [])
-	draft_plus = saved.get("plus", false)
-	_keyword_tooltip.hide_tooltip()
-	_card_pick_box.visible = false
-	_continue_btn.visible = false
-	_choices_box.visible = true
-
-	# Ensure full HP at the start of every act!
-	if draft_ids.is_empty() and RunState.hp < RunState.max_hp:
-		RunState.hp = RunState.max_hp
-		RunState.state_changed.emit()
-
+static func guardian_for(act_idx: int) -> Dictionary:
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
-	var act_idx := RunState.act_index
 	var guardians := [
 		{
 			"name": "KAZI, THE ANCIENT TUSKER",
@@ -211,7 +198,22 @@ func open_blessing(saved: Dictionary = {}) -> void:
 			"dialogue": "\"You stand at the Emperor's gates, %s. Your vigor is restored to full. Claim one final ancestral blessing and dethrone the Lion Emperor!\"" % h["name"],
 		},
 	]
-	var g: Dictionary = guardians[act_idx]
+	return guardians[act_idx]
+
+func open_blessing(saved: Dictionary = {}) -> void:
+	draft_ids = saved.get("draft", [])
+	draft_plus = saved.get("plus", false)
+	_keyword_tooltip.hide_tooltip()
+	_card_pick_box.visible = false
+	_continue_btn.visible = false
+	_choices_box.visible = true
+
+	# Ensure full HP at the start of every act!
+	if draft_ids.is_empty() and RunState.hp < RunState.max_hp:
+		RunState.hp = RunState.max_hp
+		RunState.state_changed.emit()
+
+	var g := guardian_for(RunState.act_index)
 	_bg_rect.texture = UITheme.load_tex(str(g["bg"]))
 	_hdr_label.text = str(g["name"])
 	_hdr_label.add_theme_color_override("font_color", g["color"])

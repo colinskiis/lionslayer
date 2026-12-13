@@ -290,12 +290,15 @@ func _pick_card(container: Control, source: String, threshold: float) -> bool:
 func _claim_rewards() -> void:
 	var screen = game._reward_screen
 	for child in screen._rewards_vbox.get_children():
-		if not child.is_queued_for_deletion() and not child.disabled:
+		if not child.is_queued_for_deletion() and not child.disabled and child != screen._entries.get("boss"):
 			child.pressed.emit()
+			if screen._relic_section.visible:
+				screen._relic_row.get_child(0).pressed.emit()
 	if screen._card_section.visible:
 		if not _pick_card(screen._cards_row, "boss" if screen._was_boss else "combat", _draft_threshold()):
 			screen._skip_card_btn.pressed.emit()
-	if screen._boss_section.visible:
+	if screen.offer.has("boss"):
+		screen._entries.boss.pressed.emit()
 		var best: Button
 		var best_score := -INF
 		for button in screen._boss_relic_row.get_children():

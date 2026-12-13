@@ -57,7 +57,7 @@ const STATUS_INFO := {
 	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
-	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 30% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
 	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": "At the end of your turn, each stack deals 3 damage to a random enemy."},
 }
 
@@ -415,7 +415,7 @@ func calc_intent_damage(player_vuln: bool, extra_strength: int = 0) -> int:
 	return maxi(0, int(floor(dmg)))
 
 static func submerged_damage(hit: int) -> int:
-	return maxi(1, floori(hit * 0.7)) if hit > 0 else 0
+	return maxi(1, floori(hit * 0.75)) if hit > 0 else 0
 
 func announced_hit(vulnerable: bool, submerged: bool) -> int:
 	if not current_intent.has("damage"):
