@@ -40,16 +40,22 @@ For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl -
 ## Local co-op for 2–4 players
 
 1. Run the same version on every computer. Pick a profile and unlocked hero, then click **Co-op**. The lobby shows the game version.
-2. On one computer choose **Host game**. Everyone else clicks **Join game** after the host address appears, or types the host’s IPv4 address and presses Return.
+2. Choose a connection method on all computers.
+   - **Nearby Mac** (Mac builds with the helper, macOS 12 or newer) — Keep Wi-Fi on and the Macs nearby. Choose **Host nearby** and share the 12-character room code only with your group. Guests enter it and choose **Join with code**. Allow Local Network access if prompted. A new room gets a new code. Apple peer-to-peer Wi-Fi and local network paths are tried automatically.
+   - **Wi-Fi LAN** (all platforms) — On Mac select **Switch to Wi-Fi LAN** if needed. Choose **Host game** on one computer. Guests click **Join game** after the host address appears, or enter the host’s IPv4 address and press Return.
 3. Wait for everyone to appear in the host’s lobby. The host chooses **Start together**. For **Resume together**, use the same profiles, host and party size.
 
-If Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
+If LAN Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
 
-The host chooses the route and difficulty. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
+Everyone votes on the next map stop. You can change your vote until the last player votes. Agreement moves the party immediately. A split triggers “Eeny, Meeny, Miny, Mo” and gives each distinct nominated stop an equal chance. Portraits mark votes, and everyone sees map cursors, clicks and drawings. Erasing or clearing affects the shared map.
+
+The host sets difficulty. During combat, teammate actions appear above the battlefield with the player's number and target. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
 
 Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Leaving a room disconnects the party. Resume from the last shared map after reconnecting. The first checkpoint follows the opening blessings. Solo combat events are excluded from shared mystery rooms.
 
 To test with disposable profiles after importing the project, run `python3 tools/verify_coop.py --players 4` with 2, 3 or 4 players. The test plays an opening fight, reconnects and accelerates subsequent encounters to check progression, victory and team defeat.
+
+To build Nearby with Xcode installed, run `tools/macos/build_nearby.sh /tmp/LionNearby`. Add `--nearby /tmp/LionNearby` to the co-op test command. To include the helper in a Mac export, run `tools/macos/install_nearby.sh "/path/to/Lion Slayer.app"` before signing the app. The helper forwards local ENet packets over an encrypted connection authenticated by the room code. It closes when the session ends.
 
 ## Slash the lion cub
 

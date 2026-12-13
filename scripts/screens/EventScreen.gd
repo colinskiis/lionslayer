@@ -19,6 +19,8 @@ var _card_picks_rare: bool = false
 var _last_event_id: String = ""
 var _leave_btn: Button
 var _keyword_tooltip: KeywordTooltip
+var _upgrades := []
+var _reveal: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -165,6 +167,8 @@ func _pick_event() -> Dictionary:
 	return pool[RunState.rng.randi_range(0, pool.size() - 1)]
 
 func open_random_event() -> void:
+	_upgrades.clear()
+	if is_instance_valid(_reveal): _reveal.queue_free()
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
 	var ev := _pick_event()
 	_last_event_id = str(ev["id"])
@@ -198,6 +202,7 @@ func open_random_event() -> void:
 			btn.text += " (Blocked by Shackled Mane)"
 		var ch: Dictionary = choice
 		btn.pressed.connect(func(): _resolve_choice(ch))
+		_frame_choice(btn)
 		_choices_box.add_child(btn)
 	if ev["id"] == "orphaned_lion_cub" and RunState.cub_max_hp > 0:
 		_body_label.text = "You recognize another lion cub's den. You can search the side stash before moving on."
@@ -207,6 +212,7 @@ func open_random_event() -> void:
 		leave.custom_minimum_size = Vector2(420, 46)
 		UITheme.style_button(leave, UITheme.COL_GOLD)
 		leave.pressed.connect(func(): _resolve_choice({"action": "leave"}))
+		_frame_choice(leave)
 		_choices_box.add_child(leave)
 
 func _build_choice_tooltip(ch: Dictionary) -> String:
@@ -331,12 +337,10 @@ func _resolve_choice(ch: Dictionary) -> void:
 				_body_label.text = "Your belt is full, so you drink it immediately (+%d HP)." % healed
 		"upgrade_random":
 			var upg_name := _upgrade_random_card()
-			AudioManager.play("buff")
 			_body_label.text = ("Your claws gleam sharper than ever! Upgraded %s." % upg_name) if upg_name != "" else "Every card in your deck is already upgraded."
 		"upgrade_two_hurt":
 			var u1 := _upgrade_random_card()
 			var u2 := _upgrade_random_card()
-			AudioManager.play("buff")
 			_body_label.text = "The mystic's burning incense sears your fur (-%d HP), empowering %s%s." % [damage, u1, (", " + u2) if u2 != "" else ""]
 		"max_hp":
 			var amt := int(ch.get("amount", 6))
@@ -511,6 +515,9 @@ func _resolve_choice(ch: Dictionary) -> void:
 		_:
 			_body_label.text = "You slip back into the savanna brush and continue your hunt."
 
+	if not _upgrades.is_empty():
+		_reveal_upgrades()
+
 func _show_next_card_reward() -> void:
 	_keyword_tooltip.hide_tooltip()
 	if _card_picks_left <= 0:
@@ -557,8 +564,103 @@ func _upgrade_random_card() -> String:
 	if cands.is_empty():
 		return ""
 	var pick: int = cands[RunState.rng.randi() % cands.size()]
+	var original: Dictionary = RunState.deck[pick].duplicate(true)
 	RunState.upgrade_card_in_deck(pick)
+	_upgrades.append([original, RunState.deck[pick].duplicate(true)])
 	return GameData.get_card_display_name(RunState.deck[pick])
 
 func _removal_hint() -> String:
 	return " Removing a playable card also costs 6 Max HP and up to 6 HP." if RunState.hero_id == "anteater" else ""
+
+# Open-ended gold filigree keeps the scenery visible between choices.
+func _frame_choice(btn: Button) -> void:
+	var blank := StyleBoxEmpty.new()
+	blank.content_margin_left = 28
+	blank.content_margin_right = 28
+	for state in ["normal","disabled","hover","pressed","focus"]:
+		btn.add_theme_stylebox_override(state, blank)
+	if not btn.disabled: btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	btn.draw.connect(func():
+		var lit := not btn.disabled and (btn.is_hovered() or btn.has_focus())
+		var tint := UITheme.COL_GOLD if lit else Color("c69a61")
+		if btn.disabled: tint.a = 0.35
+		var w := btn.size.x
+		var h := btn.size.y * 0.5
+		for side in [0,1]:
+			var origin := Vector2(w * side, h)
+			var dir := 1.0 if side == 0 else -1.0
+			var diamond := origin + Vector2(dir * 13,0)
+			btn.draw_colored_polygon(PackedVector2Array([diamond+Vector2(-4,0),diamond+Vector2(0,-6),diamond+Vector2(4,0),diamond+Vector2(0,6)]),tint)
+			for sign_y in [-1,1]:
+				var elbow := origin + Vector2(23 * dir, (h-2)*sign_y)
+				btn.draw_line(origin, elbow, tint, 1.25, true)
+				btn.draw_line(elbow, elbow+Vector2(dir * (w*0.5-23),0), Color(tint, tint.a * (0.85 if lit else 0.38)),1,true)
+	)
+
+func _reveal_upgrades() -> void:
+	if DisplayServer.get_name() == "headless":
+		_upgrades.clear()
+		return
+	_leave_btn.hide()
+	var shade := ColorRect.new()
+	_reveal = shade
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.color = Color(0.04,0.02,0.035,0.84)
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	center.add_child(box)
+	var heading := UITheme.inscription("Forging an upgrade", 26, UITheme.COL_GOLD)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(heading)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	box.add_child(row)
+	var timeline := shade.create_tween()
+	timeline.tween_property(shade, "modulate:a", 1.0, 0.18).from(0.0)
+	timeline.tween_interval(0.55)
+	for pair in _upgrades:
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(247,356)
+		row.add_child(holder)
+		var glow := UITheme.wash(Color(1,0.72,0.28,0.8))
+		glow.position = Vector2(-100,-90)
+		glow.size = Vector2(447,536)
+		glow.modulate.a = 0
+		holder.add_child(glow)
+		var card := CardWidget.new()
+		card.setup(pair[0])
+		card.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		card.pivot_offset = card.size * 0.5
+		card.position = (holder.custom_minimum_size - card.size) * 0.5
+		card.scale = Vector2.ONE * 1.55
+		holder.add_child(card)
+		var upgraded: Dictionary = pair[1]
+		timeline.tween_property(card, "scale:x", 0.02, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		timeline.parallel().tween_property(glow, "modulate:a", 1.0, 0.18)
+		timeline.tween_callback(func():
+			card.setup(upgraded)
+			AudioManager.play("smith"))
+		timeline.tween_property(card, "scale:x", 1.55, 0.33).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		timeline.parallel().tween_property(glow, "modulate:a", 0.42, 0.42)
+	var done := Button.new()
+	done.text = "Continue"
+	done.custom_minimum_size = Vector2(170,46)
+	done.size_flags_horizontal = SIZE_SHRINK_CENTER
+	UITheme.style_button(done)
+	box.add_child(done)
+	done.disabled = true
+	done.modulate.a = 0
+	var title := "Cards upgraded" if _upgrades.size() > 1 else "Card upgraded"
+	_upgrades.clear()
+	timeline.tween_callback(func():
+		heading.text = title
+		AudioManager.play("buff")
+		done.disabled = false
+		done.modulate.a = 1)
+	done.pressed.connect(func():
+		shade.queue_free()
+		_leave_btn.show())

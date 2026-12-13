@@ -362,7 +362,7 @@ func _shop() -> void:
 			var entry: Dictionary = screen._price_entries[index]
 			if entry.sold or entry.btn.disabled:
 				continue
-			var card: Dictionary = slots[index].get_child(1).card_data
+			var card: Dictionary = slots[index].get_child(0).card_data
 			offers.append(card.id)
 			var score := _draft_value(card) - _draft_threshold() - 0.042 * float(entry.price)
 			if score > best_score:

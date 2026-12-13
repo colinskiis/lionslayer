@@ -116,7 +116,7 @@ func _build_ui() -> void:
 	# Type banner
 	_type_label = Label.new()
 	_type_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_type_label.add_theme_font_size_override("font_size", 10)
+	_type_label.add_theme_font_size_override("font_size", 9)
 	_type_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
 	_type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(_type_label)
@@ -171,12 +171,8 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 
 	var ctype_raw: String = str(card_data.get("type", "skill"))
 	var ctype: String = ctype_raw.to_upper()
-	var rarity: String = str(card_data.get("rarity", "common")).to_upper()
-	_type_label.text = "%s  •  %s" % [ctype, rarity]
-	var tags := GameData.mechanic_tags(card_data)
-	if not tags.is_empty():
-		_type_label.text = "%s · %s" % [ctype, tags[0]]
-		_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
+	_type_label.text = ctype
+	_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
 
 	# Distinct art frame silhouettes by card type
 	match ctype_raw:
@@ -193,7 +189,12 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.set_corner_radius_all(12)
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
-	_desc_rtl.text = "[center]" + GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk) + "[/center]"
+	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk)
+	for word in ["Weak","Bleed","Vulnerable","Frail","Poison","Strength","Metallicize","Block","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+		if word in rules:
+			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
+			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])
+	_desc_rtl.text = "[center]" + rules + "[/center]"
 	_apply_frame_glow(false)
 	_fit_title()
 	_fit_description()

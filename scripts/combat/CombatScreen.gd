@@ -1033,6 +1033,8 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 		network.request_action("potion", potion_idx, enemies.find(target))
 		return
 	var pid: String = run_state.potions[potion_idx]
+	var session = leader.network if secondary else network
+	if session: session.played(self, GameData.POTIONS[pid].name, "potion", target)
 	_entries.append(GameData.POTIONS[pid].name)
 	run_state.remove_potion_at(potion_idx)
 	AudioManager.play("potion")
@@ -1097,6 +1099,8 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		_animate_energy_change(-cost)
 	run_state.stats_cards_played += 1
 	var title := GameData.get_card_display_name(card)
+	var session = leader.network if secondary else network
+	if session: session.played(self, title, card.type, target)
 	var tally: Dictionary = run_state.report.plays
 	tally[title] = tally.get(title, 0) + 1
 	_entries.append(title + (" → " + target.display_name if target else ""))
@@ -1332,6 +1336,8 @@ func _on_end_turn_pressed() -> void:
 	if network and not network.hosting:
 		network.request_action("end", -1, -1)
 		return
+	var session = leader.network if secondary else network
+	if session: session.played(self, "Turn ended", "end", null)
 	is_player_turn = false
 	selected_card_widget = null
 	pending_potion_idx = -1

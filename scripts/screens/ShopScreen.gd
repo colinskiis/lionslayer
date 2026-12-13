@@ -38,7 +38,7 @@ func _build_ui() -> void:
 	vbox.offset_left = 28
 	vbox.offset_right = -28
 	vbox.offset_bottom = -16
-	vbox.add_theme_constant_override("separation", 7)
+	vbox.add_theme_constant_override("separation", 10)
 	add_child(vbox)
 
 	var hdr_row := HBoxContainer.new()
@@ -46,8 +46,8 @@ func _build_ui() -> void:
 	hdr_row.add_theme_constant_override("separation", 10)
 	hdr_row.add_child(UITheme.make_icon("map", "shop", 32))
 	var hdr := Label.new()
-	hdr.text = "SAVANNA MERCHANT"
-	hdr.add_theme_font_size_override("font_size", 28)
+	hdr.text = "Savanna Merchant"
+	hdr.add_theme_font_size_override("font_size", 25)
 	hdr.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	hdr_row.add_child(hdr)
 	vbox.add_child(hdr_row)
@@ -65,7 +65,7 @@ func _build_ui() -> void:
 
 	_items_row = HBoxContainer.new()
 	_items_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_items_row.add_theme_constant_override("separation", 16)
+	_items_row.add_theme_constant_override("separation", 12)
 	vbox.add_child(_items_row)
 
 	# Card removal panel (hidden until clicked)
@@ -135,7 +135,7 @@ func open_shop() -> void:
 	_cards_row.visible = true
 	_items_row.visible = true
 	_price_entries.clear()
-	_status_label.text = "Click any card, relic, or potion to buy it."
+	_status_label.text = ""
 	_update_remove_btn()
 
 	for c in _cards_row.get_children(): c.queue_free()
@@ -154,30 +154,18 @@ func open_shop() -> void:
 			price = maxi(15, int(price / 2))
 		var slot := VBoxContainer.new()
 		slot.alignment = BoxContainer.ALIGNMENT_CENTER
-		slot.add_theme_constant_override("separation", 5)
-
-		if is_sale:
-			var sale_lbl := Label.new()
-			sale_lbl.text = "50% OFF SALE!"
-			sale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			sale_lbl.add_theme_font_size_override("font_size", 12)
-			sale_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.25))
-			slot.add_child(sale_lbl)
-		else:
-			var sp := Control.new()
-			sp.custom_minimum_size = Vector2(0, 17)
-			slot.add_child(sp)
+		slot.add_theme_constant_override("separation", 1)
 
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
 		slot.add_child(cw)
 
 		var pbtn := Button.new()
-		pbtn.text = str(price)
+		pbtn.text = str(price) + ("   −50%" if is_sale else "")
 		pbtn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		pbtn.custom_minimum_size.x = 74
-		pbtn.add_theme_font_size_override("font_size", 17)
-		UITheme.set_btn_icon(pbtn, "ui", "gold", 16)
+		pbtn.custom_minimum_size.x = 102 if is_sale else 62
+		pbtn.add_theme_font_size_override("font_size", 15)
+		UITheme.set_btn_icon(pbtn, "ui", "gold", 18)
 		var entry := {"btn": pbtn, "price": price, "accent": UITheme.COL_GOLD, "sold": false}
 		_price_entries.append(entry)
 		var buy_fn := func():
@@ -204,6 +192,8 @@ func open_shop() -> void:
 		slot.add_child(pbtn)
 		_cards_row.add_child(slot)
 
+	var relic_shelf := _shelf("RELICS")
+	var potion_shelf := _shelf("POTIONS")
 	# 2 Relics
 	var used_relics: Array = []
 	for _i in range(2):
@@ -226,7 +216,7 @@ func open_shop() -> void:
 			else:
 				_status_label.text = "Not enough Gold!"
 		)
-		_items_row.add_child(btn)
+		relic_shelf.add_child(btn)
 
 	# 2 Potions
 	for _i in range(2):
@@ -249,13 +239,34 @@ func open_shop() -> void:
 			else:
 				_status_label.text = "Not enough Gold!"
 		)
-		_items_row.add_child(btn)
+		potion_shelf.add_child(btn)
 
 	_refresh_affordability()
 
+func _shelf(title: String) -> HBoxContainer:
+	var group := VBoxContainer.new()
+	group.add_theme_constant_override("separation", 5)
+	_items_row.add_child(group)
+	var caption := HBoxContainer.new()
+	caption.add_theme_constant_override("separation", 14)
+	group.add_child(caption)
+	for side in 2:
+		var line := ColorRect.new()
+		line.color = Color(UITheme.COL_GOLD_DIM, 0.55)
+		line.custom_minimum_size = Vector2(0,1)
+		line.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.size_flags_vertical = SIZE_SHRINK_CENTER
+		caption.add_child(line)
+		if side == 0:
+			caption.add_child(UITheme.inscription(title, 12, UITheme.COL_GOLD))
+	var shelf := HBoxContainer.new()
+	shelf.add_theme_constant_override("separation", 4)
+	group.add_child(shelf)
+	return shelf
+
 func _merchandise(category: String, id: String, data: Dictionary, price: int) -> Dictionary:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(202, 116)
+	btn.custom_minimum_size = Vector2(201, 100)
 	btn.tooltip_text = data.name + "\n" + data.desc
 	btn.accessibility_name = "%s, %d gold" % [data.name, price]
 	UITheme.style_button(btn)
@@ -264,16 +275,16 @@ func _merchandise(category: String, id: String, data: Dictionary, price: int) ->
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.add_theme_constant_override("separation", 2)
 	btn.add_child(stack)
-	var art := UITheme.make_icon(category, id, 62)
+	var art := UITheme.make_icon(category, id, 52)
 	stack.add_child(art)
 	UITheme.illuminate(btn, art)
-	var name_label := UITheme.inscription(data.name, 15, UITheme.COL_TEXT)
+	var name_label := UITheme.inscription(data.name, 14, UITheme.COL_TEXT)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(name_label)
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_child(UITheme.make_icon("ui", "gold", 19))
-	var amount := UITheme.inscription(str(price), 17, UITheme.COL_GOLD)
+	line.add_child(UITheme.make_icon("ui", "gold", 18))
+	var amount := UITheme.inscription(str(price), 15, UITheme.COL_GOLD)
 	line.add_child(amount)
 	stack.add_child(line)
 	var entry := {"category":category, "id":id, "price":price, "art":art, "amount":amount,

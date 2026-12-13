@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import os
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -32,19 +33,29 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--local-ip", default="127.0.0.1")
+    parser.add_argument("--nearby", type=Path, help="Path to the compiled LionNearby Mac helper")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lion-coop-") as temp:
         jobs = {}
+        # Concurrent sessions need separate game, discovery and helper ports.
+        port = 30000 + 3 * secrets.randbelow(5000)
         try:
             for slot in range(args.players):
                 role = f"guest{slot}" if slot else "host"
                 path = Path(temp) / role
-                prepare(path, args.local_ip, 28770 + args.players * 2)
+                prepare(path, args.local_ip, port)
+                if args.nearby:
+                    helper = args.nearby.resolve(strict=True)
+                    script = path / "scripts/coop/Coop.gd"
+                    script.write_text(script.read_text().replace(
+                        'OS.get_executable_path().get_base_dir().path_join("LionNearby")',
+                        'OS.get_environment("LS_HELPER")'))
                 with (path / "test.log").open("w") as log:
                     jobs[role] = subprocess.Popen(
                         ["godot", "--headless", "--path", str(path), "--script", "res://tools/verify_coop.gd"],
                         env=dict(os.environ, LS_ROLE="guest" if slot else "host", LS_SLOT=str(slot),
-                                 LS_COUNT=str(args.players), LS_IP=args.local_ip), stdout=log,
+                                 LS_COUNT=str(args.players), LS_IP=args.local_ip,
+                                 LS_HELPER=str(helper) if args.nearby else "", LS_ROOM=temp if args.nearby else ""), stdout=log,
                         stderr=subprocess.STDOUT, text=True)
             for role, job in jobs.items():
                 try:
