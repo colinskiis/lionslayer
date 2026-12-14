@@ -247,7 +247,7 @@ const SETS := {
 		"Follow-ups": [
 			{"id": "duo_leapfrog", "name": "Leapfrog", "tile": 1, "rarity": "common", "cost": 1, "partner": "dog", "damage": 7, "relay_damage": 5, "type": "attack", "target": "enemy", "upgrade": {"damage": 10}},
 			{"id": "duo_signal_flare", "name": "Signal Flare", "tile": 2, "rarity": "common", "cost": 1, "partner": "cat", "damage": 5, "relay_draw": 1, "type": "attack", "target": "enemy", "upgrade": {"damage": 8}},
-			{"id": "duo_crossfire", "name": "Crossfire", "tile": 3, "rarity": "common", "cost": 1, "partner": "cat", "damage": 3, "hits": 2, "relay_damage": 2, "type": "attack", "target": "enemy", "upgrade": {"damage": 4}},
+			{"id": "duo_crossfire", "name": "Crossfire", "tile": 3, "rarity": "common", "cost": 1, "partner": "cat", "damage": 3, "hits": 2, "relay_damage": 3, "type": "attack", "target": "enemy", "upgrade": {"damage": 4}},
 			{"id": "duo_lookout_duty", "name": "Lookout Duty", "tile": 4, "rarity": "common", "cost": 1, "partner": "dog", "block": 7, "relay_draw": 1, "type": "skill", "target": "self", "upgrade": {"block": 10}},
 			{"id": "duo_stream_crossing", "name": "Stream Crossing", "tile": 5, "rarity": "uncommon", "cost": 1, "partner": "dog", "block": 6, "relay_block": 5, "type": "skill", "target": "self", "upgrade": {"block": 9}},
 			{"id": "duo_side_by_side", "name": "Side by Side", "tile": 6, "rarity": "uncommon", "cost": 2, "partner": "dog", "damage": 12, "relay_damage": 8, "type": "attack", "target": "enemy", "upgrade": {"damage": 16}},
