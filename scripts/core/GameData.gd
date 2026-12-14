@@ -187,7 +187,7 @@ func _init_heroes() -> void:
 			"name": "Bramble & Ember",
 			"species": "Dog & Cat",
 			"title": "Trail Companions",
-			"max_hp": 76,
+			"max_hp": 79,
 			"energy": 3,
 			"gold": 99,
 			"starter_relic": "trail_bond",
@@ -980,7 +980,7 @@ func _init_cards() -> void:
 		{
 			"id": "ember_swipe", "name": "Ember's Swipe", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "starter", "cost": 1, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 6, "upgrade": {"damage": 9},
+			"art": ART_CARD + "duo_cat.png", "damage": 7, "upgrade": {"damage": 10},
 		},
 		{
 			"id": "bramble_guard", "name": "Bramble's Guard", "hero": "duo", "partner": "dog",

@@ -422,7 +422,7 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 		return
 	prompt.back().confirmed.emit()
 	prompt.back().hide()
-	if rs.hero_id != "duo" or rs.hp != 76 or rs.deck.size() != 10 or not rs.has_relic("trail_bond"):
+	if rs.hero_id != "duo" or rs.hp != 79 or rs.deck.size() != 10 or not rs.has_relic("trail_bond"):
 		errors.append("Dog & Cat could not embark with their starter deck")
 		return
 
