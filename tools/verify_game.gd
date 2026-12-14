@@ -824,6 +824,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	deck.hide()
 	var reward = main._reward_screen
 	main._show_screen(reward)
+	await _check_card_layout(main, rs, errors)
 	reward.setup_rewards("elite")
 	await process_frame
 	var original_gold = rs.gold
@@ -872,3 +873,38 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	reward._skip_card_btn.pressed.emit()
 	if not reward._continue_btn.visible or reward.offer.has("cards"):
 		errors.append("Skipping card should allow continuation")
+
+func _check_card_layout(main, rs, errors: Array[String]) -> void:
+	var gd = root.get_node("GameData")
+	var reward = main._reward_screen
+	var offers := [gd.make_card_instance("chimp_drop_kick"), gd.make_card_instance("treetop_ambush"), gd.make_card_instance("chimp_handhold", true)]
+	var original_size := root.size
+	var original_deck = rs.deck.duplicate(true)
+	reward.setup_rewards("combat", false, "", {"picker":"cards", "kind":"combat", "gold":0, "cub":false, "unlock":"", "cards":offers})
+	for viewport in [Vector2i(1280, 720), Vector2i(1440, 900), Vector2i(1920, 1080)]:
+		root.size = viewport
+		for frame in 4:
+			await process_frame
+		for card in reward._cards_row.get_children():
+			var rect: Rect2 = card.get_global_rect()
+			card.card_hovered.emit(card, true)
+			await process_frame
+			if rect != card.get_global_rect() or rect.size.x < 207 or card._type_label.text != card.card_data.type.to_upper():
+				errors.append("Reward moved on hover, too small or has a duplicate type label")
+			if card.card_data.upgraded:
+				if reward._preview != null:
+					errors.append("Already upgraded reward offered another upgrade")
+			else:
+				var preview = reward._preview
+				if not preview or not preview.card_data.upgraded or not "69ff91" in preview._desc_rtl.text:
+					errors.append("Missing highlighted upgrade")
+				else:
+					var shown: Rect2 = preview.get_global_rect()
+					if not reward.get_global_rect().encloses(shown) or shown.intersects(reward._cards_row.get_global_rect()):
+						errors.append("Upgrade preview is clipped or obscures another card")
+			card.card_hovered.emit(card, false)
+			if reward._preview != null or rs.deck != original_deck:
+				errors.append("Preview did not close cleanly")
+	reward.close_picker()
+	root.size = original_size
+	await process_frame

@@ -62,6 +62,13 @@ func _build_ui() -> void:
 	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_cards_row.add_theme_constant_override("separation", 14)
 	vbox.add_child(_cards_row)
+	resized.connect(func():
+		var width := _shop_card_width()
+		for slot in _cards_row.get_children():
+			for child in slot.get_children():
+				if child is CardWidget:
+					child.set_card_width(width)
+	)
 
 	_items_row = HBoxContainer.new()
 	_items_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -126,6 +133,9 @@ func _build_ui() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
+func _shop_card_width() -> int:
+	return clampi(roundi(size.y * 0.237), 170, 177)
+
 func open_shop() -> void:
 	_removed_here = false
 	_pending_remove_idx = -1
@@ -170,6 +180,7 @@ func open_shop() -> void:
 
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
+		cw.set_card_width(_shop_card_width())
 		slot.add_child(cw)
 
 		var pbtn := Button.new()
@@ -326,6 +337,8 @@ func _on_open_remove() -> void:
 		var card: Dictionary = RunState.deck[i]
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
+		cw.hover_lift = false
+		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		var idx := i
 		cw.card_clicked.connect(func(_w):
 			AudioManager.play("click")

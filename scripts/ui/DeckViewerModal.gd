@@ -20,7 +20,10 @@ func _ready() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1040, 580)
+	var fit_panel := func():
+		panel.custom_minimum_size = Vector2(minf(1440, size.x - 72), size.y - 64)
+	resized.connect(fit_panel)
+	fit_panel.call()
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
@@ -66,10 +69,14 @@ func _ready() -> void:
 	vbox.add_child(scroll)
 
 	_grid = GridContainer.new()
-	_grid.columns = 6
+	_grid.columns = 5
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(_grid)
+	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	scroll.resized.connect(func():
+		_grid.columns = maxi(1, floori((scroll.size.x - 10) / (CardWidget.COLLECTION_WIDTH + 12)))
+	)
 
 func show_cards(title: String, cards: Array) -> void:
 	_cards = cards.duplicate()
@@ -126,6 +133,7 @@ func _render() -> void:
 		var cw := CardWidget.new()
 		cw.hover_lift = false
 		cw.setup(card)
+		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		cw.card_hovered.connect(func(w, hovered):
 			if hovered:
 				_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)

@@ -17,6 +17,7 @@ var base_scale: Vector2 = Vector2.ONE
 var arc_pos: Vector2 = Vector2.ZERO
 var arc_rot: float = 0.0
 var arc_z: int = 0
+var arc_tween: Tween
 
 var _cost_panel: PanelContainer
 var _cost_label: Label
@@ -28,9 +29,13 @@ var _desc_rtl: RichTextLabel
 var _frame_style: StyleBoxFlat
 var _art_style: StyleBoxFlat
 
+const BASE_SIZE := Vector2(154, 222)
+const COLLECTION_WIDTH := 185
+var _ratio := 1.0
+
 func _init() -> void:
-	custom_minimum_size = Vector2(154, 222)
-	size = Vector2(154, 222)
+	custom_minimum_size = BASE_SIZE
+	size = BASE_SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	pivot_offset = Vector2(77, 222)
 
@@ -42,6 +47,65 @@ func setup(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1, can_p
 	if _title_label == null:
 		_build_ui()
 	refresh(preview_dmg, preview_blk, can_play, is_conditional)
+
+# Reflow the real controls so the layout, pointer targets and text agree.
+func set_card_width(width: int) -> void:
+	var ratio := float(width) / BASE_SIZE.x
+	if is_equal_approx(_ratio, ratio):
+		return
+	_ratio = ratio
+	custom_minimum_size = (BASE_SIZE * ratio).round()
+	size = custom_minimum_size
+	pivot_offset = size * Vector2(0.5, 1)
+	var orb := roundi(28 * ratio)
+	_cost_panel.custom_minimum_size = Vector2(orb, orb)
+	var style := _cost_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	style.set_corner_radius_all(ceili(orb * 0.5))
+	_cost_label.add_theme_font_size_override("font_size", roundi(15 * ratio))
+	_type_label.add_theme_font_size_override("font_size", roundi(9 * ratio))
+	_fit_title()
+	_fit_description()
+
+# Match numbers within each rule, so an added hit count doesn't recolor
+# unrelated values in later sentences. Ignore color codes inside BBCode.
+static func _highlight_changes(before: String, after: String) -> String:
+	var pattern := RegEx.create_from_string(r"\[[^\]]*\]|[0-9]+|Triple|twice")
+	var old_lines := before.split(". ")
+	var lines := after.split(". ")
+	for i in lines.size():
+		var values: Array[String] = []
+		if i < old_lines.size():
+			for token in pattern.search_all(old_lines[i]):
+				if not token.get_string().begins_with("["):
+					values.append(token.get_string())
+		var line := lines[i]
+		var offset := 0
+		var index := 0
+		for token in pattern.search_all(lines[i]):
+			var value := token.get_string()
+			if value.begins_with("["):
+				continue
+			if index >= values.size() or value != values[index]:
+				var marked := "[color=#69ff91][b]" + value + "[/b][/color]"
+				var start := token.get_start() + offset
+				line = line.left(start) + marked + line.substr(start + value.length())
+				offset += marked.length() - value.length()
+			index += 1
+		lines[i] = line
+	return ". ".join(lines)
+
+func setup_upgrade(original: Dictionary) -> void:
+	var upgraded := original.duplicate(true)
+	GameData.upgrade_card_instance(upgraded)
+	hover_lift = false
+	setup(upgraded)
+	var before := GameData.get_card_description_bbcode(original)
+	_desc_rtl.text = _highlight_changes(before, _desc_rtl.text)
+	if original.cost != upgraded.cost:
+		_cost_label.add_theme_color_override("font_color", Color("69ff91"))
+		(_cost_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = Color("165236")
+	_frame_style.border_color = Color("77db92")
+	_fit_description()
 
 func _build_ui() -> void:
 	_frame_style = UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD_DIM, 11, 3)
@@ -116,7 +180,7 @@ func _build_ui() -> void:
 	# Type banner
 	_type_label = Label.new()
 	_type_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_type_label.add_theme_font_size_override("font_size", 10)
+	_type_label.add_theme_font_size_override("font_size", 9)
 	_type_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
 	_type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(_type_label)
@@ -139,6 +203,7 @@ func _build_ui() -> void:
 	_desc_rtl.bbcode_enabled = true
 	_desc_rtl.scroll_active = false
 	_desc_rtl.fit_content = false
+	_desc_rtl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_desc_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_rtl.custom_minimum_size = Vector2(122, 0)
 	_desc_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -171,12 +236,8 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 
 	var ctype_raw: String = str(card_data.get("type", "skill"))
 	var ctype: String = ctype_raw.to_upper()
-	var rarity: String = str(card_data.get("rarity", "common")).to_upper()
-	_type_label.text = "%s  •  %s" % [ctype, rarity]
-	var tags := GameData.mechanic_tags(card_data)
-	if not tags.is_empty():
-		_type_label.text = "%s · %s" % [ctype, tags[0]]
-		_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
+	_type_label.text = ctype
+	_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
 
 	# Distinct art frame silhouettes by card type
 	match ctype_raw:
@@ -193,7 +254,12 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.set_corner_radius_all(12)
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
-	_desc_rtl.text = "[center]" + GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk) + "[/center]"
+	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk)
+	for word in ["Climb","Weak","Bleed","Vulnerable","Frail","Poison","Strength","Metallicize","Block","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+		if word in rules and ("]" + word + "[/color]") not in rules:
+			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
+			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])
+	_desc_rtl.text = "[center]" + rules + "[/center]"
 	_apply_frame_glow(false)
 	_fit_title()
 	_fit_description()
@@ -202,8 +268,8 @@ func _fit_title() -> void:
 	if _title_label.size.x <= 0:
 		return
 	var font := _title_label.get_theme_font("font")
-	var points := 13
-	while points > 10 and font.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > _title_label.size.x:
+	var points := roundi(13 * _ratio)
+	while points > 9 and font.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > _title_label.size.x:
 		points -= 1
 	if _title_label.get_theme_font_size("font_size") != points:
 		_title_label.add_theme_font_size_override("font_size", points)
@@ -211,8 +277,19 @@ func _fit_title() -> void:
 func _fit_description() -> void:
 	if _desc_rtl.size.x < 100:
 		return
-	# Give longer rules more of the fixed card height.
-	var height := clampi(144 - _desc_rtl.get_content_height(), 38, 84)
+	# Preserve the art height on short cards. For dense rules use the
+	# spare art space first, then reduce text only as much as necessary.
+	var points := roundi(12 * minf(_ratio, 1.25))
+	var budget := int(custom_minimum_size.y - _cost_panel.custom_minimum_size.y - _type_label.get_minimum_size().y - 36)
+	var min_art := roundi(38 * _ratio)
+	while true:
+		if _desc_rtl.get_theme_font_size("normal_font_size") != points:
+			_desc_rtl.add_theme_font_size_override("normal_font_size", points)
+			_desc_rtl.add_theme_font_size_override("bold_font_size", points)
+		if _desc_rtl.get_content_height() <= budget - min_art or points <= 9:
+			break
+		points -= 1
+	var height := clampi(budget - _desc_rtl.get_content_height(), min_art, roundi(84 * _ratio))
 	if _art_panel.custom_minimum_size.y != height:
 		_art_panel.custom_minimum_size.y = height
 		_art_rect.custom_minimum_size.y = height - 4
@@ -229,15 +306,15 @@ func _apply_frame_glow(hovered: bool) -> void:
 		_frame_style.shadow_size = 5
 		_frame_style.set_border_width_all(1)
 	elif selected or hovered:
-		border_col = Color(1.0, 0.90, 0.34)
-		_frame_style.shadow_color = Color(1.0, 0.84, 0.24, 0.80)
-		_frame_style.shadow_size = 14
+		border_col = Color("f3ca70")
+		_frame_style.shadow_color = Color(1.0, 0.77, 0.31, 0.32)
+		_frame_style.shadow_size = 7
 		_frame_style.set_border_width_all(2)
 	elif in_combat_hand and conditional_active:
 		# Golden conditional combo glow (e.g. Execution Maul vs Vulnerable, Hemorrhage vs Bleed, Catalyst vs Poison)
 		border_col = Color(1.0, 0.82, 0.20)
-		_frame_style.shadow_color = Color(1.0, 0.78, 0.14, 0.85)
-		_frame_style.shadow_size = 14
+		_frame_style.shadow_color = Color(1.0, 0.78, 0.14, 0.44)
+		_frame_style.shadow_size = 7
 		_frame_style.set_border_width_all(2)
 	elif in_combat_hand:
 		# Soft Slay-the-Spire cyan/teal playable glow
@@ -269,7 +346,7 @@ func _on_mouse_entered() -> void:
 		z_index = 35
 		_apply_frame_glow(true)
 		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(self, "scale", base_scale * 1.22, 0.10)
+		tw.tween_property(self, "scale", base_scale * 1.05, 0.10)
 	elif in_combat_hand:
 		_apply_frame_glow(true)
 

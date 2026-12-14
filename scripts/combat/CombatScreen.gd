@@ -160,7 +160,10 @@ func _build_layout() -> void:
 
 	# Bottom dock: Energy + Draw | Hand | Discard + End Turn
 	var bottom := HBoxContainer.new()
-	bottom.custom_minimum_size = Vector2(0, 246)
+	var fit_hand := func():
+		bottom.custom_minimum_size.y = clampf(size.y - 442, 278, 310)
+	resized.connect(fit_hand)
+	fit_hand.call()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 12)
 	main_vbox.add_child(bottom)
@@ -743,10 +746,14 @@ func _layout_hand_arc() -> void:
 		return
 	var vp := get_viewport_rect().size
 	var arc_w := _hand_arc.size.x if _hand_arc.size.x > 200.0 else maxf(880.0, vp.x - 300.0)
-	var arc_h := _hand_arc.size.y if _hand_arc.size.y > 100.0 else 232.0
+	var arc_h := _hand_arc.size.y if _hand_arc.size.y > 100.0 else 278.0
 	var center_x := arc_w * 0.5
-	var base_y := arc_h - 232.0
-	var spacing := minf(152.0, (arc_w - 160.0) / maxf(1.0, float(n - 1)))
+	var base_y := arc_h - 236.0
+	# Cards pivot at their bottom center. Leave space for the rotated
+	# outer corners and spread the hand only within the two side docks.
+	var zoom := clampf(vp.y / 625.0, 1.15, 1.20)
+	var edge := CardWidget.BASE_SIZE.x * zoom + 2.0 * CardWidget.BASE_SIZE.y * zoom * minf(0.135, (n - 1) * 0.015)
+	var spacing := minf(152.0 * zoom, (arc_w - edge) / maxf(1.0, float(n - 1)))
 	var draw_origin := Vector2(40.0, arc_h - 60.0)
 	if _draw_btn != null and is_instance_valid(_draw_btn):
 		draw_origin = (_draw_btn.global_position + _draw_btn.size * 0.5) - _hand_arc.global_position - Vector2(77, 111)
@@ -757,12 +764,17 @@ func _layout_hand_arc() -> void:
 		var norm := float(i) - float(n - 1) * 0.5
 		var tx := center_x + norm * spacing - 77.0
 		var ty := base_y + minf(9.0, norm * norm * 2.0)
-		var trot := clampf(norm * 0.038, -0.18, 0.18)
+		var trot := clampf(norm * 0.03, -0.135, 0.135)
+		cw.base_scale = Vector2.ONE * zoom
 		cw.arc_pos = Vector2(tx, ty)
 		cw.arc_rot = trot
 		cw.arc_z = i + 1
 		cw.z_index = cw.arc_z
 
+		# A draw can start before the dock has received its final size.
+		# Never let an old tween restore coordinates from the prior layout.
+		if cw.arc_tween:
+			cw.arc_tween.kill()
 		if _newly_drawn_cards.has(cw.card_data):
 			cw.position = draw_origin
 			cw.scale = Vector2(0.26, 0.26)
@@ -770,16 +782,17 @@ func _layout_hand_arc() -> void:
 			var delay := float(draw_idx) * 0.045
 			draw_idx += 1
 			var tw := cw.create_tween()
+			cw.arc_tween = tw
 			if delay > 0.0:
 				tw.tween_interval(delay)
 			var par := tw.parallel()
 			par.tween_property(cw, "position", cw.arc_pos, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			par.tween_property(cw, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			par.tween_property(cw, "scale", cw.base_scale, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			par.tween_property(cw, "rotation", cw.arc_rot, 0.24).set_ease(Tween.EASE_OUT)
 		else:
 			cw.position = cw.arc_pos
 			cw.rotation = cw.arc_rot
-			cw.scale = Vector2.ONE
+			cw.scale = cw.base_scale
 
 func _update_arc_hover_spread() -> void:
 	var n := _hand_widgets.size()
@@ -790,11 +803,14 @@ func _update_arc_hover_spread() -> void:
 			continue
 		var target_pos := cw.arc_pos
 		var target_rot := cw.arc_rot
-		var target_scale := Vector2.ONE
+		var target_scale := cw.base_scale
 		if i == hov_i:
 			target_pos = Vector2(cw.arc_pos.x, minf(cw.arc_pos.y - 12.0, _hand_arc.size.y - 240.0))
 			target_rot = 0.0
-			target_scale = Vector2(1.30, 1.30)
+			# Keep the enlarged card below the arena even at 720p.
+			var max_zoom := (_hand_arc.size.y - 16.0) / CardWidget.BASE_SIZE.y
+			target_scale = Vector2.ONE * clampf(max_zoom, cw.base_scale.x, cw.base_scale.x * 1.10)
+			target_pos.y = maxf(target_pos.y, CardWidget.BASE_SIZE.y * (target_scale.y - 1.0))
 			cw.z_index = 45
 		else:
 			cw.z_index = cw.arc_z
@@ -802,7 +818,10 @@ func _update_arc_hover_spread() -> void:
 				var dist := i - hov_i
 				var push := (28.0 / float(abs(dist))) * (1.0 if dist > 0 else -1.0)
 				target_pos.x += push
+		if cw.arc_tween:
+			cw.arc_tween.kill()
 		var tw := cw.create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		cw.arc_tween = tw
 		tw.tween_property(cw, "position", target_pos, 0.11)
 		tw.tween_property(cw, "rotation", target_rot, 0.11)
 		tw.tween_property(cw, "scale", target_scale, 0.11)
