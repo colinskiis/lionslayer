@@ -190,7 +190,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
 	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk)
-	for word in ["Weak","Bleed","Vulnerable","Frail","Poison","Strength","Metallicize","Block","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+	for word in ["Momentum","Plating","Crystal","Weak","Bleed","Vulnerable","Frail","Poison","Strength","Metallicize","Block","Dexterity","Thorns","Artifact","Ritual","Regen"]:
 		if word in rules:
 			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
 			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])

@@ -72,17 +72,18 @@ Use the pen in the bottom left to trace a route. The eraser removes ink inside t
 The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
-- **7 Playable Heroes** (3 starter + 4 unlockable):
+- **8 Playable Heroes** (4 starter + 4 unlockable):
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Bleed
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — **Living Deck** gives 6 Max HP per playable card in the permanent deck. Forage restores HP, Blood Price spends HP, and Earthen Armor builds Block and Thorns.
-  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with all six other heroes* — One deck and health bar, with follow-up effects for alternating Dog and Cat cards.
+  - **Dustbreaker (Armadillo)** — Available immediately in beta. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
+  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — One deck and health bar, with follow-up effects for alternating Dog and Cat cards.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
-- **368 Cards**, 39 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- The card expansion adds 30 illustrated cards per character. Each of the 21 builds gets four common, four uncommon and two rare cards, all upgradeable.
+- **403 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- The card expansion adds 30 illustrated cards per character. Each of the 24 builds gets four common, four uncommon and two rare cards, all upgradeable.
 
 ## Testing
 

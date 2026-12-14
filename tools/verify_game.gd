@@ -196,6 +196,7 @@ func _run_checks() -> void:
 		_check_anteater(main, gd, rs, comp, errors)
 		print("   Checking the Dog & Cat unlock and partner follow-ups...")
 		await _check_duo(main, gd, rs, comp, errors)
+		_check_armadillo(main, gd, rs, errors)
 
 		await _check_interface(main, rs, errors)
 		# Advance through Act 2 & Act 3
@@ -378,6 +379,44 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(rake, target)
 	if cs.energy != 3 or cs.player_view.hp != 3 or not cs.hand.has(rake):
 		errors.append("Anteater paid a lethal HP cost")
+
+func _check_armadillo(main, gd, rs, errors: Array[String]) -> void:
+	print("   Checking Dustbreaker, Momentum, Plating and Crystal bursts...")
+	main._return_to_title()
+	main._title_screen._select_hero("armadillo")
+	main._on_hero_chosen("armadillo")
+	if rs.hero_id != "armadillo" or rs.hp != 78 or rs.deck.size() != 10 or not rs.has_relic("sunscale"):
+		errors.append("Dustbreaker starter deck or relic missing")
+		return
+	var cs = main._combat_screen
+	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
+	var player = cs.player_view
+	if player.get_status("momentum") != 2 or player.get_status("plating") != 2 or player.get_status("crystal") != 1:
+		errors.append("Sunscale opening bonuses wrong")
+	var roll = gd.make_card_instance("armadillo_burning_arc")
+	var slam = gd.make_card_instance("armadillo_shell_slam")
+	for enemy in cs.enemies:
+		enemy.hp = 100
+		enemy.block = 0
+		enemy.statuses.clear()
+		if cs._attack_preview(roll, enemy) != "20" or cs._attack_preview(slam, enemy) != "13":
+			errors.append("Missing Armadillo attack bonus in preview")
+	cs._resolve_card_effects(roll, null)
+	if player.get_status("momentum") != 0 or cs.enemies.any(func(e): return e.hp != 80):
+		errors.append("Impact must spend Momentum once after hitting everyone")
+	cs._buff_player("plating", 12)
+	cs._buff_player("momentum", 3)
+	player.block = 0
+	cs._resolve_shell()
+	if player.block != 10 or player.get_status("plating") != 9 or player.get_status("momentum") != 1:
+		errors.append("End turn shell or Momentum mismatch")
+	cs._resolve_card_effects(gd.make_card_instance("armadillo_deep_motherlode"), null)
+	if player.block != 20 or player.get_status("crystal") != 1 or player.get_status("resonance") != 2 or cs.enemies.any(func(e): return e.hp != 57):
+		errors.append("Sequential Crystal bursts or remainder failed")
+	cs.start_combat(["lioness_scout"], "combat")
+	if cs.player_view.get_status("resonance") != 0 or cs.player_view.get_status("crystal") != 1:
+		errors.append("Crystal bonuses carried between encounters")
+	cs.stop_combat()
 
 func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	var title = main._title_screen

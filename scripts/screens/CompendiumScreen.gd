@@ -101,21 +101,15 @@ func _build_ui() -> void:
 	_filter_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(_filter_row)
 
-	for f_info in [
-		{"id": "all", "label": "All Cards"},
-		{"id": "tiger", "label": "Tiger"},
-		{"id": "chimp", "label": "Chimpanzee"},
-		{"id": "eagle", "label": "Eagle"},
-		{"id": "shark", "label": "Shark"},
-		{"id": "wolf", "label": "Wolf"},
-		{"id": "anteater", "label": "Anteater"},
-		{"id": "duo", "label": "Dog & Cat"},
-		{"id": "neutral", "label": "Neutral"},
-		{"id": "status", "label": "Status"},
-	]:
+	var filters := [{"id": "all", "label": "All Cards"}]
+	for hero in GameData.HEROES:
+		filters.append({"id": hero, "label": GameData.HEROES[hero].species})
+	filters.append({"id": "neutral", "label": "Neutral"})
+	filters.append({"id": "status", "label": "Status"})
+	for f_info in filters:
 		var fb := Button.new()
 		fb.text = f_info["label"]
-		fb.custom_minimum_size = Vector2(104, 32)
+		fb.custom_minimum_size = Vector2(92, 32)
 		fb.add_theme_font_size_override("font_size", 13)
 		var fid: String = f_info["id"]
 		fb.pressed.connect(func():
@@ -194,7 +188,9 @@ func _refresh() -> void:
 
 func _populate_cards() -> void:
 	_grid.columns = 6
-	var hero_order := {"tiger": 0, "chimp": 1, "eagle": 2, "shark": 3, "wolf": 4, "anteater": 5, "duo": 6, "neutral": 7, "status": 8}
+	var hero_order := {}
+	for hero in GameData.HEROES.keys() + ["neutral", "status"]:
+		hero_order[hero] = hero_order.size()
 	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "special": 4}
 	var ids := GameData.CARDS.keys()
 	ids.sort_custom(func(a, b):

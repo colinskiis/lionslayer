@@ -362,6 +362,11 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
+	if run_state.has_relic("sunscale"):
+		_buff_player("momentum", 2)
+		_buff_player("plating", 2)
+		_buff_player("crystal", 1)
+		run_state.trigger_relic("sunscale")
 	if run_state.has_relic("ancient_footprints"):
 		player_view.gain_block(8)
 	if run_state.has_relic("heron_feather"):
@@ -440,6 +445,21 @@ func _tiger_guard(trigger: String, amount: int) -> void:
 	run_state.trigger_relic("savage_fang")
 
 func _buff_player(status: String, amount: int) -> void:
+	if status == "plating":
+		amount = mini(amount, 10 - player_view.get_status("plating"))
+	if status == "crystal":
+		var total := player_view.get_status("crystal") + amount
+		player_view.add_status("crystal", total % 3 - player_view.get_status("crystal"))
+		for burst in floori(total / 3.0):
+			var blast := 11 + player_view.get_status("resonance")
+			player_view.gain_block(5)
+			player_view.add_status("resonance", 1)
+			player_view.spawn_floating_text("Crystal burst! %d" % blast, Color("dd9aff"))
+			for enemy in _living_enemies():
+				run_state.stats_damage_dealt += enemy.receive_damage(blast)
+				CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", Color("c578ff"))
+			AudioManager.play("heavy_hit")
+		return
 	if player_view.add_status(status, amount) and status == "strength" and amount > 0:
 		_tiger_guard("strength", 4)
 
@@ -596,7 +616,7 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 		return -1
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
-	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus)
+	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
 	if _is_partner_switch(card):
 		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
@@ -614,7 +634,11 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 	# The hand lists conditional damage separately. Include it once in the arrow and hit.
 	if card.has("bonus_if") and _bonus_ready(card, target):
 		damage += int(card.bonus_damage)
-	if card.get("special") == "bleed_burst":
+	if card.get("special") == "impact":
+		damage += player_view.get_status("momentum") * 3
+	elif card.get("special") == "shell_bash":
+		damage += player_view.get_status("plating") * 2
+	elif card.get("special") == "bleed_burst":
 		damage += target.get_status("bleed") * 2
 	elif card.get("special") == "pack_burst":
 		damage += player_view.get_status("pack") * 2
@@ -711,6 +735,12 @@ func _refresh_all_ui() -> void:
 	_newly_drawn_cards.clear()
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
+	if card.get("special") == "impact" and player_view.get_status("momentum") > 0:
+		return true
+	if card.get("special") == "shell_bash" and player_view.get_status("plating") > 0:
+		return true
+	if card.get("buffs", {}).has("crystal") and card.buffs.crystal + player_view.get_status("crystal") >= 3:
+		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
 		return true
 	if card.has("bonus_if"):
@@ -1243,6 +1273,10 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			energy += 1
 			run_state.trigger_relic("stampede_horn")
 
+	# Spend once after all targets get the same previewed bonus.
+	if card.get("special") == "impact":
+		player_view.add_status("momentum", -player_view.get_status("momentum"))
+
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
 		player_view.add_status("climb_counter", 4)
@@ -1324,6 +1358,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		for e in _living_enemies():
 			e.receive_damage(cut_dmg)
 
+func _resolve_shell() -> void:
+	var plates := player_view.get_status("plating")
+	if plates > 0:
+		player_view.gain_block(plates)
+		player_view.add_status("plating", -1)
+	if player_view.get_status("momentum") > 0:
+		player_view.add_status("momentum", -2)
+
 func _resolve_soar() -> void:
 	if player_view.get_status("soar") > 0:
 		player_view.gain_block(mini(5, player_view.get_status("soar")))
@@ -1374,6 +1416,7 @@ func _on_end_turn_pressed() -> void:
 		_receive_party_damage(player_view.get_status("bleed"), true, "Bleed")
 		player_view.add_status("bleed", -1)
 	_resolve_soar()
+	_resolve_shell()
 
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()

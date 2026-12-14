@@ -37,6 +37,9 @@ const BUILDS := {
 		"Cat Ambush": ["rake_and_run", "rooftop_step", "bay_and_bite", "strike_from_cover", "ember_ambush"],
 		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
 	},
+	"armadillo": {
+		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
+	},
 }
 const RELIC_VALUE := {
 	"cursed_fang": 31, "shackled_mane": 23, "obsidian_crown": 21, "bloodmoon_idol": 22,
@@ -229,6 +232,7 @@ func _card_value(card: Dictionary) -> float:
 	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
 	var buff_values := {
+		"plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
 		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
@@ -245,6 +249,8 @@ func _card_value(card: Dictionary) -> float:
 	match special:
 		"double_if_vulnerable", "bleed_burst", "multiply_poison":
 			value += 8.0 if card.id in theme_cards else 4.0
+		"shell_bash", "impact":
+			value += 6.0
 		"soar_burst", "double_if_submerged":
 			value += 7.0
 		"energy_if_pack", "energy_if_soar", "energy_if_submerged":
@@ -724,6 +730,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if special == "climb_counter" and player.get_status("climb_counter") == 0:
 		value += minf(turns_left, 3.0)
 
+	value += mini(int(buffs.get("plating", 0)), 10 - player.get_status("plating")) * minf(2.0, turns_left) * defense_weight
+	value += float(buffs.get("momentum", 0)) * (1.5 + energy_after)
+	if buffs.has("crystal"):
+		var bursts := floori((int(buffs.crystal) + player.get_status("crystal")) / 3.0)
+		value += 2.0 * int(buffs.crystal) + bursts * ((11.0 + player.get_status("resonance")) * alive.size() + 5.0 * defense_weight)
 	var scaling := {
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,

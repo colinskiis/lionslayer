@@ -165,6 +165,7 @@ static func hero_card_tint(hero: String) -> Color:
 		"shark": return Color(0.08, 0.20, 0.25, 0.98)
 		"wolf": return Color(0.16, 0.13, 0.27, 0.98)
 		"anteater": return Color(0.27, 0.18, 0.10, 0.98)
+		"armadillo": return Color("123d3c")
 		"duo": return Color(0.21, 0.21, 0.10, 0.98)
 		"status": return Color(0.16, 0.14, 0.17, 0.98)
 		_: return Color(0.22, 0.19, 0.16, 0.98)

@@ -54,6 +54,10 @@ const STATUS_INFO := {
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": "Chance to dodge incoming enemy attacks. Lasts X turns."},
 	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
+	"momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
+	"plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
+	"resonance": {"icon_id": "crystal", "color": Color("e5adff"), "desc": "Extra damage per Crystal burst this combat."},
+	"crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
 	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
@@ -545,13 +549,21 @@ func update_ui() -> void:
 	for c in _status_row.get_children():
 		c.queue_free()
 	_status_row.visible = false
-	for k in statuses.keys():
-		var val: int = int(statuses[k])
-		if val == 0:
+	# Show the next burst and progress together, even just after a burst.
+	var visible_statuses := statuses.keys()
+	if "resonance" in visible_statuses:
+		visible_statuses.erase("resonance")
+		if "crystal" not in visible_statuses:
+			visible_statuses.append("crystal")
+	for k in visible_statuses:
+		var val := get_status(k)
+		if val == 0 and k != "crystal":
 			continue
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
-		if k == "climb":
+		if k == "crystal":
+			pill.tooltip_text = "Next burst deals %d damage to all enemies and grants 5 Block. Each burst adds 1 damage this fight." % (11 + get_status("resonance"))
+		elif k == "climb":
 			pill.tooltip_text = "Climb (%d turns): %d%% chance to dodge incoming enemy attacks!" % [val, climb_dodge_pct]
 		else:
 			pill.tooltip_text = "%s (%d): %s" % [info.get("label", k.capitalize()), val, info["desc"]]
@@ -563,6 +575,8 @@ func update_ui() -> void:
 		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
+		if k == "crystal":
+			lbl.text = "%d/3 · %d dmg" % [val, 11 + get_status("resonance")]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)
 		lbl.add_theme_constant_override("outline_size", 4)

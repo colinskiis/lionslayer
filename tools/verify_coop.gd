@@ -16,7 +16,7 @@ func _initialize() -> void:
 
 func _connect_pair(again: bool) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
-	net.open(["tiger", "chimp", "eagle", "tiger"][slot])
+	net.open(["tiger", "chimp", "eagle", "armadillo"][slot])
 	session += 1
 	var room_dir := OS.get_environment("LS_ROOM")
 	var file := room_dir.path_join("room%d" % session)

@@ -200,6 +200,18 @@ func _init_heroes() -> void:
 				"warning_bark", "darting_pounce",
 			],
 		},
+		"armadillo": {
+			"id": "armadillo", "name": "Dustbreaker", "species": "Armadillo",
+			"title": "Keeper of the Deep Roads", "max_hp": 78, "energy": 3, "gold": 99,
+			"starter_relic": "sunscale", "sprite": ART_HERO + "hero_armadillo.png",
+			"accent": Color("54dfce"),
+			"description": "A canyon courier with a shell of living bronze. Build Momentum for rolling strikes, turn Plating into crushing blows, or dig up Crystals for a burst of damage and Block.",
+			"starter_deck": [
+				"armadillo_strike", "armadillo_strike", "armadillo_strike", "armadillo_strike",
+				"armadillo_defend", "armadillo_defend", "armadillo_defend",
+				"armadillo_tumble", "armadillo_tuck", "armadillo_dig",
+			],
+		},
 	}
 
 func _init_cards() -> void:
@@ -1127,6 +1139,29 @@ func _init_cards() -> void:
 			"upgrade": {"buffs": {"metallicize": 5, "regen": 3}}
 		},
 
+		{
+			"id": "armadillo_strike", "name": "Claw Strike", "hero": "armadillo", "type": "attack",
+			"rarity": "starter", "cost": 1, "target": "enemy", "damage": 6, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "armadillo_defend", "name": "Curl Up", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "block": 5, "upgrade": {"block": 8},
+		},
+		{
+			"id": "armadillo_tumble", "name": "Tumble", "hero": "armadillo", "type": "attack",
+			"rarity": "starter", "cost": 1, "target": "enemy", "damage": 5, "buffs": {"momentum": 2},
+			"upgrade": {"damage": 7, "buffs": {"momentum": 3}}, "art": ART_CARD + "expansion/armadillo_01.png",
+		},
+		{
+			"id": "armadillo_tuck", "name": "Buckle In", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "block": 4, "buffs": {"plating": 2},
+			"upgrade": {"block": 6, "buffs": {"plating": 3}}, "art": ART_CARD + "expansion/armadillo_11.png",
+		},
+		{
+			"id": "armadillo_dig", "name": "Dig Deep", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "draw": 1, "buffs": {"crystal": 2},
+			"upgrade": {"draw": 2}, "art": ART_CARD + "expansion/armadillo_22.png",
+		},
 		# ==================== STATUS CARDS ====================
 		{
 			"id": "wound", "name": "Wound", "hero": "status", "type": "status", "rarity": "special",
@@ -1150,7 +1185,7 @@ func _init_cards() -> void:
 		},
 	]
 	for c in list:
-		if c["hero"] not in ["anteater", "duo"]:
+		if c["hero"] not in ["anteater", "duo"] and not (c.hero == "armadillo" and c.has("art")):
 			c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
 		CARDS[c["id"]] = c
 
@@ -1297,6 +1332,10 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("[color=#d4b48c]Exhaust.[/color]")
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
+	if card.get("special") == "impact":
+		parts.append("Spend all Momentum for +3 damage each.")
+	elif card.get("special") == "shell_bash":
+		parts.append("+2 damage per Plating.")
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
@@ -1399,6 +1438,10 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("Exhaust.")
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
+	if card.get("special") == "impact":
+		parts.append("Spend all Momentum for +3 damage each.")
+	elif card.get("special") == "shell_bash":
+		parts.append("+2 damage per Plating.")
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
@@ -1688,6 +1731,7 @@ func _init_relics() -> void:
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 1 Bleed to ALL enemies. Gain 1 Block when a card applies Bleed."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
 		{"id": "living_deck", "name": "Living Deck", "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent playable card gives 6 Max HP. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
+		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Begin each fight with 2 Momentum, 2 Plating and 1 Crystal."},
 		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 2 Block per Dog/Cat switch, plus 5 on the first switch each turn. Shared cards keep the previous partner."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
 		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
@@ -1927,7 +1971,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+	for keyword in ["Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)
 	return tags

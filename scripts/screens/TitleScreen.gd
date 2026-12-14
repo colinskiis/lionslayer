@@ -342,13 +342,13 @@ func _build_ui() -> void:
 	var roster_row := HBoxContainer.new()
 	roster_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	roster_row.add_theme_constant_override("separation", 14)
+	roster_row.add_theme_constant_override("separation", 8)
 	bottom_bar.add_child(roster_row)
 
 	for hid in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[hid]
 		var pbtn := Button.new()
-		pbtn.custom_minimum_size = Vector2(100, 94)
+		pbtn.custom_minimum_size = Vector2(88, 94)
 		pbtn.tooltip_text = "%s — %s" % [h["name"], h["title"]]
 		pbtn.text = h["species"]
 		pbtn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP

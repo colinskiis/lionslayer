@@ -20,6 +20,7 @@ const PROFILE_ICON_OPTIONS := [
 	{"key": "hero:eagle", "label": "Eagle"},
 	{"key": "hero:shark", "label": "Shark"},
 	{"key": "hero:anteater", "label": "Anteater"},
+	{"key": "hero:armadillo", "label": "Armadillo"},
 	{"key": "hero:duo", "label": "Dog & Cat"},
 	{"key": "relics:savage_fang", "label": "Fang"},
 	{"key": "relics:jungle_charm", "label": "Charm"},

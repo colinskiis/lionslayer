@@ -33,5 +33,10 @@
     "Follow-ups": ["shielding_dash","rooftop_step","strike_from_cover"],
     "Cat Ambush": ["rake_and_run","rooftop_step","bay_and_bite","strike_from_cover","ember_ambush"],
     "Dog Guard": ["shielding_dash","heel_guard","sentinel_bark","scent_of_trouble","claim_the_den"]
+  },
+  "armadillo": {
+    "Rolling Thunder": [],
+    "Bulwark": [],
+    "Delve": []
   }
 }
