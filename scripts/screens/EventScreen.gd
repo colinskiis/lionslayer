@@ -538,6 +538,7 @@ func _show_next_card_reward() -> void:
 		Compendium.mark_card(str(card.get("id", "")))
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
+		cw.set_card_width(208)
 		cw.card_clicked.connect(func(_w):
 			RunState.add_card_to_deck(card)
 			AudioManager.play("card_play")
@@ -545,7 +546,7 @@ func _show_next_card_reward() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
+				_keyword_tooltip.show_for_card(w.card_data, _card_reward_row.get_global_rect(), get_viewport_rect().size, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)

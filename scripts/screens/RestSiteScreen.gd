@@ -223,6 +223,8 @@ func _on_open_smith() -> void:
 		any_upgradable = true
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
+		cw.hover_lift = false
+		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		var idx := i
 		cw.card_clicked.connect(func(_w):
 			AudioManager.play("click")

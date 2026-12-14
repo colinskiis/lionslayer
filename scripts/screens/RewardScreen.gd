@@ -18,7 +18,10 @@ var _boss_section: VBoxContainer
 var _continue_btn: Button
 var _skip_card_btn: Button
 var _skip_relic_btn: Button
-var _keyword_tooltip: KeywordTooltip
+var _details: RichTextLabel
+var _preview: CardWidget
+var _inspected: CardWidget
+var _preview_caption: Label
 
 var _loot: VBoxContainer
 var _relic_section: VBoxContainer
@@ -119,8 +122,23 @@ func _build_ui() -> void:
 
 	_card_section = _picker(center, "Choose a Card")
 	_cards_row = _row(_card_section)
-	var hint := _heading(_card_section, "Hover over a card to preview its upgrade", 15)
-	hint.add_theme_color_override("font_color", UITheme.COL_TEXT)
+	_card_section.add_theme_constant_override("separation", 20)
+	_cards_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_cards_row.item_rect_changed.connect(_place_preview)
+	_details = RichTextLabel.new()
+	_details.bbcode_enabled = true
+	_details.custom_minimum_size = Vector2(1010, 90)
+	_details.add_theme_color_override("default_color", UITheme.COL_TEXT)
+	_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_details.scroll_active = false
+	_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_section.add_child(_details)
+	_preview_caption = UITheme.inscription("Upgrade preview", 15, Color("93ecae"))
+	_preview_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_caption.hide()
+	add_child(_preview_caption)
+	resized.connect(_size_offers)
+	_card_section.visibility_changed.connect(_clear_preview)
 	var actions := _row(_card_section)
 	_action(actions, "← Back to Loot", close_picker)
 	_skip_card_btn = _action(actions, "Skip Card", _resolve.bind("cards"), UITheme.COL_GOLD_DIM)
@@ -147,8 +165,71 @@ func _build_ui() -> void:
 	_action(actions, "← Back to Loot", close_picker)
 	_skip_relic_btn = _action(actions, "Skip Relic", _resolve.bind("boss"), UITheme.COL_GOLD_DIM)
 
-	_keyword_tooltip = KeywordTooltip.new()
-	add_child(_keyword_tooltip)
+
+func _size_offers() -> void:
+	# Reserve a comparison slot on either edge so hover never moves a choice.
+	var width := clampi(roundi(minf(size.x / 5.8, size.y * 0.29)), 204, 218)
+	for card in _cards_row.get_children():
+		card.set_card_width(width)
+	if _preview:
+		_preview.set_card_width(width)
+		_place_preview()
+
+func _place_preview() -> void:
+	if not _preview or not _inspected:
+		return
+	var row := _cards_row.get_global_rect()
+	var on_left := _inspected.get_index() == 0
+	var x := row.position.x - _preview.size.x - 30 if on_left else row.end.x + 30
+	_preview.global_position = Vector2(x, row.position.y)
+	_preview_caption.size.x = _preview.size.x
+	_preview_caption.global_position = _preview.global_position - Vector2(0, 29)
+
+func _clear_preview() -> void:
+	if _preview:
+		_preview.hide()
+		_preview.queue_free()
+		_preview = null
+	if _inspected:
+		_inspected.set_selected(false)
+		_inspected = null
+	_preview_caption.hide()
+	_details.text = "[center]Hover over a card to compare its upgrade[/center]"
+
+func _inspect_card(widget: CardWidget, hovered: bool) -> void:
+	if not hovered and widget != _inspected:
+		return
+	_clear_preview()
+	if not hovered or not _card_section.visible:
+		return
+	_inspected = widget
+	widget.set_selected(true)
+	var card := widget.card_data
+	var notes: Array[String] = [str(card.rarity).capitalize() + " " + str(card.type).capitalize()]
+	if card.get("upgraded", false):
+		notes.append("Already upgraded")
+	elif card.has("upgrade"):
+		_preview = CardWidget.new()
+		_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_preview.setup_upgrade(card)
+		_preview.set_card_width(roundi(widget.custom_minimum_size.x))
+		add_child(_preview)
+		_preview_caption.show()
+		_place_preview()
+	var hp := RunState.deck_hp_preview(card, 1)
+	if not hp.is_empty():
+		notes.append(hp)
+	var rules := GameData.get_card_description(card)
+	for keyword in KeywordTooltip.KEYWORD_DEFS:
+		if rules.contains(keyword):
+			var info: Dictionary = KeywordTooltip.KEYWORD_DEFS[keyword]
+			notes.append("[color=#%s]%s[/color]  %s" % [info.color.lightened(0.25).to_html(false), keyword, info.desc])
+	var points := clampi(AudioManager.reading_size, 15, 18)
+	_details.add_theme_font_size_override("normal_font_size", points)
+	_details.text = "[center]" + "   ·   ".join(notes) + "[/center]"
+	while points > 13 and _details.get_content_height() > _details.size.y:
+		points -= 1
+		_details.add_theme_font_size_override("normal_font_size", points)
 
 func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: String = "", saved: Dictionary = {}, legacy_resume: bool = false) -> void:
 	offer = saved.duplicate(true)
@@ -180,6 +261,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		_unlock_label.create_tween().tween_property(_unlock_label, "scale", Vector2.ONE, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_unlock_label.modulate.a = 0
 		_unlock_label.create_tween().tween_property(_unlock_label, "modulate:a", 1.0, 0.6)
+	_clear_preview()
 	_entries.clear()
 	for container in [_rewards_vbox, _cards_row, _relic_row, _boss_relic_row]:
 		for child in container.get_children():
@@ -235,13 +317,10 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 				RunState.add_card_to_deck(card)
 				AudioManager.play("card_play")
 			)
-			cw.card_hovered.connect(func(w, hov):
-				if hov:
-					_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
-				else:
-					_keyword_tooltip.hide_tooltip()
-			)
+			cw.hover_lift = false
+			cw.card_hovered.connect(_inspect_card)
 			_cards_row.add_child(cw)
+		_size_offers()
 
 	# Boss Relic picker (if boss & not final act)
 	if offer.has("boss"):
@@ -268,7 +347,7 @@ func _show_picker(key: String) -> void:
 	if not _entries.has(key) or _entries[key].disabled:
 		key = ""
 	offer.picker = key
-	_keyword_tooltip.hide_tooltip()
+	_clear_preview()
 	_loot.visible = key.is_empty()
 	_card_section.visible = key == "cards"
 	if _card_section.visible:

@@ -86,6 +86,7 @@ func open_upgrade_preview(card: Dictionary) -> void:
 	var before_cw := CardWidget.new()
 	before_cw.hover_lift = false
 	before_cw.setup(card.duplicate(true), -1, -1, true)
+	before_cw.set_card_width(202)
 	_cards_row.add_child(before_cw)
 
 	var arrow := Label.new()
@@ -94,12 +95,9 @@ func open_upgrade_preview(card: Dictionary) -> void:
 	arrow.add_theme_color_override("font_color", Color(0.45, 0.98, 0.52))
 	_cards_row.add_child(arrow)
 
-	var upgraded_copy := card.duplicate(true)
-	GameData.upgrade_card_instance(upgraded_copy)
 	var after_cw := CardWidget.new()
-	after_cw.hover_lift = false
-	after_cw.setup(upgraded_copy, -1, -1, true)
-	after_cw.set_selected(true)
+	after_cw.setup_upgrade(card)
+	after_cw.set_card_width(202)
 	_cards_row.add_child(after_cw)
 
 	visible = true
@@ -118,6 +116,7 @@ func open_remove_preview(card: Dictionary, gold_cost: int) -> void:
 	var cw := CardWidget.new()
 	cw.hover_lift = false
 	cw.setup(card.duplicate(true), -1, -1, true)
+	cw.set_card_width(202)
 	_cards_row.add_child(cw)
 
 	visible = true

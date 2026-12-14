@@ -144,9 +144,14 @@ func _build_ui() -> void:
 	_grid.add_theme_constant_override("h_separation", 16)
 	_grid.add_theme_constant_override("v_separation", 16)
 	pad.add_child(_grid)
+	_scroll.resized.connect(_layout_card_grid)
 
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
+
+func _layout_card_grid() -> void:
+	if _current_tab == "cards":
+		_grid.columns = maxi(1, floori((_scroll.size.x - 40) / (CardWidget.COLLECTION_WIDTH + 16)))
 
 func open_compendium() -> void:
 	_keyword_tooltip.hide_tooltip()
@@ -187,7 +192,7 @@ func _refresh() -> void:
 		"potions": _populate_potions()
 
 func _populate_cards() -> void:
-	_grid.columns = 6
+	_layout_card_grid()
 	var hero_order := {}
 	for hero in GameData.HEROES.keys() + ["neutral", "status"]:
 		hero_order[hero] = hero_order.size()
@@ -218,13 +223,14 @@ func _populate_cards() -> void:
 				else:
 					_keyword_tooltip.hide_tooltip()
 			)
+			cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 			_grid.add_child(cw)
 		else:
 			_grid.add_child(_make_unknown_card_placeholder(card))
 
 func _make_unknown_card_placeholder(card: Dictionary) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(154, 222)
+	p.custom_minimum_size = Vector2(CardWidget.COLLECTION_WIDTH, 267)
 	var border_col := UITheme.rarity_color(str(card.get("rarity", "common"))).darkened(0.45)
 	p.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.07, 0.06, 0.07, 0.96), border_col, 11, 3))
 
