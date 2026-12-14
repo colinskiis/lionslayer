@@ -68,6 +68,7 @@ func _play_series() -> void:
 		return
 	var count := OS.get_environment("LION_PLAYTEST_COUNT").to_int()
 	var start_index := OS.get_environment("LION_PLAYTEST_START").to_int()
+	var policy := OS.get_environment("LION_PLAYTEST_POLICY")
 	var only_hero := OS.get_environment("LION_PLAYTEST_HERO")
 	for hero in BUILDS:
 		if not only_hero.is_empty() and hero != only_hero:
@@ -75,6 +76,10 @@ func _play_series() -> void:
 		for offset in range(count):
 			var index := start_index + offset
 			var build: String = BUILDS[hero].keys()[index % 3]
+			if policy == "open":
+				build = "Open"
+			elif policy in ["1", "2", "3"]:
+				build = BUILDS[hero].keys()[policy.to_int() - 1]
 			var run_seed := 824701 + index * 7919
 			await _play_run(hero, build, run_seed)
 			output.store_line(JSON.stringify(result))
@@ -89,7 +94,7 @@ func _play_series() -> void:
 
 func _play_run(hero: String, build: String, run_seed: int) -> void:
 	game._return_to_title()
-	theme_cards = BUILDS[hero][build].duplicate()
+	theme_cards = BUILDS[hero].get(build, []).duplicate()
 	for cid in data.CARDS:
 		var card: Dictionary = data.CARDS[cid]
 		if card.hero == hero and card.get("build") == build:
@@ -102,6 +107,7 @@ func _play_run(hero: String, build: String, run_seed: int) -> void:
 	seed(run_seed)
 	var level: int = run.LEVELS.find(OS.get_environment("LION_PLAYTEST_DIFFICULTY"))
 	game._on_hero_chosen(hero, maxi(0, level))
+	game._event_screen._last_event_id = ""
 	result.difficulty = run.LEVELS[run.difficulty]
 	for _step in range(250):
 		await process_frame
@@ -436,6 +442,10 @@ func _choose_event() -> void:
 		screen._leave_btn.pressed.emit()
 
 func _fight() -> void:
+	# Landmark before the first fight of Act III, independent of the final result.
+	if run.act_index == 2 and not result.has("mid_deck"):
+		result.mid_deck = run.deck.map(func(c): return c.id)
+		result.mid_plays = result.plays.duplicate()
 	var entry := {
 		"act": run.act_index + 1, "floor": run.floor_num, "kind": combat.encounter_kind,
 		"enemies": combat.current_enemy_ids.duplicate(), "enemy_hp": [],

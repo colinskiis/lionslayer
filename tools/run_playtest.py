@@ -106,6 +106,8 @@ def main():
     parser.add_argument("output", type=Path, help="New JSON Lines file for completed runs")
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--difficulty", choices=["Explorer", "Hunter", "Slayer", "Legend"], default="Explorer")
+    parser.add_argument("--policy", choices=["rotate", "open", "1", "2", "3"], default="rotate",
+                        help="Rotate builds, ignore theme bonuses, or prefer a fixed build by position")
     parser.add_argument("--hero", choices=HEROES)
     parser.add_argument("--runs-per-hero", type=int, choices=range(1, 101), default=20,
                         metavar="1..100")
@@ -126,7 +128,7 @@ def main():
             (project / "assets").unlink()
             shutil.copytree(ROOT / "assets", project / "assets")
             subprocess.run([*command, "--editor", "--import"], check=True)
-        environment = dict(os.environ, LION_PLAYTEST_OUTPUT=str(output),
+        environment = dict(os.environ, LION_PLAYTEST_OUTPUT=str(output), LION_PLAYTEST_POLICY=args.policy,
                            LION_PLAYTEST_DIFFICULTY=args.difficulty,
                            LION_PLAYTEST_COUNT=str(args.runs_per_hero),
                            LION_PLAYTEST_START=str(args.start_index),

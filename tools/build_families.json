@@ -1,0 +1,37 @@
+{
+  "tiger": {
+    "Bleed": ["bleed_slash","blood_scent","hemorrhage","king_slayer","primal_wrath"],
+    "Strength": ["predator_stance","apex_fury","apex_predator","crimson_frenzy"],
+    "Vulnerable": ["blood_scent","maul"]
+  },
+  "chimp": {
+    "Climb": ["canopy_leap","treetop_ambush","high_branch","vine_swing","branch_kick","canopy_rain","bramble_perch","apex_canopy","acrobatics"],
+    "Poison": ["toxic_spit","canopy_rain","venom_flask","catalyst_brew","noxious_canopy","deadly_toxin"],
+    "Shivs": ["high_branch","apex_canopy","ambush_flurry","blade_dance","thousand_cuts"]
+  },
+  "eagle": {
+    "Soar": ["updraft","wind_wall","cyclone_sweep","aerie_focus","dive_bomb","stoop_strike","apex_stoop","wind_god_blessing"],
+    "Feathers": ["feather_barrage","razor_plumes","sky_sovereign"],
+    "Gales": ["gale_gust","cyclone_sweep","hurricane_fury"]
+  },
+  "shark": {
+    "Submerge": ["undertow","reef_surge","breach_strike","silent_depths","predator_surge","maelstrom","leviathan_form"],
+    "Bleed": ["blood_trail","thrash","feeding_frenzy","crimson_tide","megalodon_jaws"],
+    "Armor & Thorns": ["kelp_armor","abyssal_hide","leviathan_form"]
+  },
+  "wolf": {
+    "Pack Swarm": ["lone_howl","night_sprint","feral_howl","pack_frenzy","bloodmoon_howl","pack_overrun","shadow_ambush","moon_scent"],
+    "Pack Burst": ["pack_rush","alpha_pounce","alpha_command"],
+    "Rapid Attacks": ["frost_bite","hamstring","pack_frenzy"]
+  },
+  "anteater": {
+    "Forage": ["grub_hunt","hollow_log","deep_forage","feast_below"],
+    "Blood Price": ["bloodied_hooks","pay_in_blood","last_reserves"],
+    "Earthen Armor": ["bramble_clay","red_dust","earthen_armor","dig_in","thorn_bastion"]
+  },
+  "duo": {
+    "Follow-ups": ["shielding_dash","rooftop_step","strike_from_cover"],
+    "Cat Ambush": ["rake_and_run","rooftop_step","bay_and_bite","strike_from_cover","ember_ambush"],
+    "Dog Guard": ["shielding_dash","heel_guard","sentinel_bark","scent_of_trouble","claim_the_den"]
+  }
+}
