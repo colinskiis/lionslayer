@@ -47,7 +47,7 @@ func _ready() -> void:
 	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vbox)
 
-func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0) -> void:
+func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false) -> void:
 	var desc := GameData.get_card_description(card)
 	var width := 412 if AudioManager.reading_size >= 16 else 322
 	var found: Array[String] = []
@@ -77,7 +77,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var sbody := Label.new()
 	var tags := GameData.mechanic_tags(card)
 	sbody.text = ("  ·  ".join(tags) + "\n" if not tags.is_empty() else "") + desc
-	if deck_change > 0 and card.has("upgrade") and not card.get("upgraded", false):
+	if (preview_upgrade or deck_change > 0) and card.has("upgrade") and not card.get("upgraded", false):
 		var upgraded := card.duplicate(true)
 		GameData.upgrade_card_instance(upgraded)
 		sbody.text += "\n\nUpgrade  ·  %d energy\n%s" % [upgraded.cost, GameData.get_card_description(upgraded)]

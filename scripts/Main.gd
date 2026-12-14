@@ -120,7 +120,7 @@ func _build_screens() -> void:
 
 	_build_end_modal()
 	_build_abandon_modal()
-	for modal in [_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal]:
+	for modal in [_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal]:
 		modal.visibility_changed.connect(_update_modal_input)
 
 func _build_abandon_modal() -> void:
@@ -200,8 +200,11 @@ func _ask_to_abandon_run() -> void:
 	_abandon_modal.show()
 	_keep_playing_btn.grab_focus()
 
+func _event_card_modal() -> bool:
+	return _current_screen == _event_screen and (_event_screen._picker.visible or _event_screen._reveal.visible)
+
 func _update_modal_input() -> void:
-	var blocked := _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
+	var blocked := _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
 	var focus_behavior := Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
 	_combat_screen.input_blocked = blocked
 	if _current_screen != null:
@@ -329,7 +332,7 @@ func _capture_resume_info() -> Dictionary:
 	elif active_scr == _shop_screen:
 		return {"screen": "shop"}
 	elif active_scr == _event_screen:
-		return {"screen": "event"}
+		return _event_screen.resume_info()
 	elif active_scr == _reward_screen:
 		return {"screen": "reward", "was_boss": _reward_screen._was_boss, "offer": _reward_screen.offer}
 	return {"screen": "map"}
@@ -368,7 +371,7 @@ func _on_continue_run() -> void:
 			_shop_screen.open_shop()
 		"event":
 			_show_screen(_event_screen)
-			_event_screen.open_random_event()
+			_event_screen.open_random_event(resume)
 		"reward":
 			_show_screen(_reward_screen)
 			var was_boss := bool(resume.get("was_boss", false))
@@ -578,6 +581,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _deck_modal.visible:
 		if event.keycode == KEY_ESCAPE or event.keycode == KEY_D:
 			_deck_modal.hide()
+	elif _event_card_modal():
+		if event.keycode == KEY_ESCAPE and _event_screen._picker.visible:
+			_event_screen._picker.hide()
 	elif _room_confirmation() != null:
 		if event.keycode == KEY_ESCAPE:
 			_room_confirmation().cancel()
