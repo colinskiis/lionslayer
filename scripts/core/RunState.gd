@@ -5,15 +5,16 @@ signal relic_added(relic_id: String)
 signal relic_triggered(relic_id: String)
 signal potion_changed
 
-# Persistent IDs follow the order shown on the character screen.
-const LEVELS := ["Explorer", "Hunter", "Slayer", "Legend"]
+# Keep the original save IDs. Retired Hunter saves continue on Explorer.
+const LEVEL_SAVE_IDS := [0, 2, 3]
+const LEVELS := ["Explorer", "Slayer", "Legend"]
 const ENERGY_RELICS := ["bloodmoon_idol", "obsidian_crown", "cursed_fang", "shackled_mane"]
 var difficulty := 0
 
 # Percent increases by act. Apply to private copies so enemies never accumulate bonuses.
-const BOSS_HP := [[0,0,0,0,0], [0,0,15,22,25], [5,10,30,42,48], [10,20,50,70,80]]
-const BOSS_ATTACK := [[0,0,0,0,0], [0,0,15,20,22], [5,10,30,36,40], [10,20,45,57,60]]
-const FIELD_BONUS := [[0,0,0,0,0], [0,0,0,0,0], [0,5,10,15,20], [5,10,20,25,30]]
+const BOSS_HP := [[0,0,0,0,0], [5,10,30,42,48], [10,20,50,70,80]]
+const BOSS_ATTACK := [[0,0,0,0,0], [5,10,30,36,40], [10,20,45,57,60]]
+const FIELD_BONUS := [[0,0,0,0,0], [0,5,10,15,20], [5,10,20,25,30]]
 
 func encounter_data(id: String) -> Dictionary:
 	var original: Dictionary = GameData.ENEMIES[id]
@@ -481,7 +482,7 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 		"party_size": int(parsed.resume.get("party_size", 2)) if parsed.get("resume") is Dictionary else 2,
 		"checkpoint": parsed.resume.get("checkpoint", "") if parsed.get("resume") is Dictionary else "",
 		"hero_id": str(parsed.get("hero_id", "tiger")),
-		"difficulty": clampi(int(parsed.get("difficulty", 0)), 0, LEVELS.size() - 1),
+		"difficulty": maxi(0, LEVEL_SAVE_IDS.find(int(parsed.get("difficulty", 0)))),
 		"act_index": int(parsed.get("act_index", 0)),
 		"floor_num": int(parsed.get("floor_num", 1)),
 		"hp": int(parsed.get("hp", 80)),
@@ -503,7 +504,7 @@ func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 		saved_deck.append({"id": str(c.get("id", "")), "upgraded": bool(c.get("upgraded", false))})
 	var payload := {
 		"hero_id": hero_id,
-		"difficulty": difficulty,
+		"difficulty": LEVEL_SAVE_IDS[difficulty],
 		"hp": hp,
 		"max_hp": max_hp,
 		"gold": gold,
@@ -555,7 +556,7 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	report.merge(parsed.get("report", {}), true)
 	active = true
 	hero_id = hid
-	difficulty = clampi(int(parsed.get("difficulty", 0)), 0, LEVELS.size() - 1)
+	difficulty = maxi(0, LEVEL_SAVE_IDS.find(int(parsed.get("difficulty", 0))))
 	hp = int(parsed.get("hp", 80))
 	max_hp = int(parsed.get("max_hp", 80))
 	gold = int(parsed.get("gold", 99))

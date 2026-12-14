@@ -24,18 +24,17 @@ You can also import `project.godot` in the Godot project manager and press **F5*
 
 ## Difficulty
 
-Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Continuing restores the saved difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
+Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
 
 | Level | Recurring energy | Boss HP increase by act | Boss attack increase by act | Other enemy HP and attack increase by act |
 | --- | --- | --- | --- | --- |
 | Explorer | Original rules | None | None | None |
-| Hunter | Up to 4 | 0 / 0 / 15 / 22 / 25% | 0 / 0 / 15 / 20 / 22% | None |
 | Slayer | Up to 4 | 5 / 10 / 30 / 42 / 48% | 5 / 10 / 30 / 36 / 40% | 0 / 5 / 10 / 15 / 20% |
 | Legend | Up to 4 | 10 / 20 / 50 / 70 / 80% | 10 / 20 / 45 / 57 / 60% | 5 / 10 / 20 / 25 / 30% |
 
 Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, remaining boss relics and other unowned relics replace further energy relic offers.
 
-For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Hunter` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with three rotating build preferences.
+For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with three rotating build preferences.
 
 ## Local co-op for 2–4 players
 

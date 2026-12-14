@@ -13,10 +13,9 @@ var difficulty := 0
 var _level_button := Button.new()
 var _level_picker := PopupPanel.new()
 var _level_choices: Array[Button] = []
-const LEVEL_COLORS := [Color("76dbb3"), Color("ffcf70"), Color("ff9166"), Color("df9aff")]
+const LEVEL_COLORS := [Color("76dbb3"), Color("ff9166"), Color("df9aff")]
 const LEVEL_HINTS := [
 	"Original challenge. Energy relics can stack freely.",
-	"Four base energy at most. Tougher bosses from Act III.",
 	"Four base energy at most. Stronger bosses and enemies.",
 	"Four base energy at most. The fiercest enemies in every act."
 ]

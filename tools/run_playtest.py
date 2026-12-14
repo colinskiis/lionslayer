@@ -105,7 +105,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New JSON Lines file for completed runs")
     parser.add_argument("--godot", default="godot")
-    parser.add_argument("--difficulty", choices=["Explorer", "Hunter", "Slayer", "Legend"], default="Explorer")
+    parser.add_argument("--difficulty", choices=["Explorer", "Slayer", "Legend"], default="Explorer")
     parser.add_argument("--hero", choices=HEROES)
     parser.add_argument("--runs-per-hero", type=int, choices=range(1, 101), default=20,
                         metavar="1..100")

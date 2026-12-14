@@ -731,7 +731,7 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 	print("   Checking difficulty selection, rewards, card changes and legacy saves...")
 	var title = main._title_screen
 	var cs = main._combat_screen
-	for level in range(4):
+	for level in rs.LEVELS.size():
 		main._return_to_title()
 		title._level_choices[level].pressed.emit()
 		main._on_hero_chosen("eagle")
@@ -739,7 +739,7 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Selected difficulty lost on embark")
 		rs.act_index = 4
 		var boss = rs.encounter_data("boss_lion_emperor")
-		if boss.second_phase.hp != [205, 256, 303, 369][level] or boss.moves[0].damage != [22, 27, 31, 35][level]:
+		if boss.second_phase.hp != [205, 303, 369][level] or boss.moves[0].damage != [22, 31, 35][level]:
 			errors.append("Wrong Emperor stats for " + rs.LEVELS[level])
 		if gd.ENEMIES.boss_lion_emperor.second_phase.hp != 205:
 			errors.append("Campaign scaling mutated base enemies")
@@ -756,7 +756,7 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 		if rs.base_energy != (5 if level == 0 else 4):
 			errors.append("Incorrect recurring energy")
 		rs.save_run({"screen":"map"})
-		rs.difficulty = (level + 1) % 4
+		rs.difficulty = (level + 1) % rs.LEVELS.size()
 		if rs.get_saved_run_info().difficulty != level or rs.load_saved_run().is_empty() or rs.difficulty != level:
 			errors.append("Difficulty was lost on reload")
 	if gd.CARDS.anteater_beetle_feast.damage != 5 or gd.make_card_instance("anteater_beetle_feast", true).damage != 7 or gd.make_card_instance("darting_pounce", true).relay_damage != 8:
@@ -764,6 +764,14 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 	if rs._run_save_path().begins_with("res://isolated_saves/"):
 		var path = rs._run_save_path()
 		var legacy = JSON.parse_string(FileAccess.get_file_as_string(path))
+		for old_id in [0, 1, 2, 3]:
+			legacy.difficulty = old_id
+			var old_file = FileAccess.open(path, FileAccess.WRITE)
+			old_file.store_string(JSON.stringify(legacy))
+			old_file.close()
+			var expected = [0, 0, 1, 2][old_id]
+			if rs.get_saved_run_info().difficulty != expected or rs.load_saved_run().is_empty() or rs.difficulty != expected:
+				errors.append("Wrong migration for difficulty %d" % old_id)
 		legacy.erase("difficulty")
 		var file = FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(JSON.stringify(legacy))
