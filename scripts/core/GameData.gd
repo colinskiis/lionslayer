@@ -1790,7 +1790,7 @@ func _init_events() -> void:
 			"title": "Volcanic Whetstone",
 			"text": "A pillar of jagged obsidian juts from the canyon floor, scored with deep claw marks from warriors long past.",
 			"choices": [
-				{"label": "Sharpen your weapons: Upgrade a random card", "action": "upgrade_random"},
+				{"label": "Choose a card to upgrade", "action": "upgrade_card"},
 				{"label": "Meditate by the stone: Gain +6 Max HP", "action": "max_hp", "amount": 6},
 				{"label": "Move on", "action": "leave"},
 			]
@@ -1800,9 +1800,9 @@ func _init_events() -> void:
 			"title": "The Blind Mandrill Mystic",
 			"text": "A wizened mandrill sits beside smoking incense, rattling bone dice. 'The Lion Emperor fears those who shed their past,' he whispers.",
 			"choices": [
-				{"label": "Transform a basic card into a random class card", "action": "transform_card"},
-				{"label": "Pay 40 Gold: Remove a card from your deck", "action": "remove_card", "gold_cost": 40},
-				{"label": "Accept his blessing: Upgrade 2 random cards (-8 HP)", "action": "upgrade_two_hurt", "hp_cost": 8},
+				{"label": "Choose a card to transform into a random card", "action": "transform_card"},
+				{"label": "Choose a card to remove  ·  40 Gold", "action": "remove_card", "gold_cost": 40},
+				{"label": "Choose two cards to upgrade  ·  −8 HP", "action": "upgrade_two_hurt", "hp_cost": 8},
 				{"label": "Decline politely", "action": "leave"},
 			]
 		},
@@ -1869,8 +1869,8 @@ func _init_events() -> void:
 			"title": "Mirror of the Ancients",
 			"text": "An unbroken obsidian mirror stands upright in the wilderness, reflecting your silhouette surrounded by shimmering battle-memories.",
 			"choices": [
-				{"label": "Gaze into the reflection: Duplicate a random card in your deck", "action": "duplicate_card"},
-				{"label": "Shatter the glass (-6 HP): Remove a basic starter card", "action": "hurt_remove_card", "hp_cost": 6},
+				{"label": "Gaze into the reflection  ·  Choose a card to duplicate", "action": "duplicate_card"},
+				{"label": "Shatter the glass  ·  Choose a card to remove  ·  −6 HP", "action": "hurt_remove_card", "hp_cost": 6},
 				{"label": "Turn away", "action": "leave"},
 			]
 		},
@@ -1889,8 +1889,8 @@ func _init_events() -> void:
 			"title": "Embers of the Old Forge",
 			"text": "Beneath a hollowed cliffside, an ancestral anvil still glows with living embers—ready to temper blades or warm weary bones.",
 			"choices": [
-				{"label": "Stoke the coals (-12 HP): Upgrade 2 random cards", "action": "upgrade_two_hurt", "hp_cost": 12},
-				{"label": "Temper a single weapon: Upgrade 1 random card", "action": "upgrade_random"},
+				{"label": "Choose two cards to upgrade  ·  −12 HP", "action": "upgrade_two_hurt", "hp_cost": 12},
+				{"label": "Choose one card to upgrade", "action": "upgrade_card"},
 				{"label": "Rest by the warm embers: Heal 14 HP", "action": "heal", "amount": 14},
 			]
 		},

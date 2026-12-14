@@ -7,6 +7,12 @@ var _cards: Array
 var _filters: Array[OptionButton] = []
 var _tooltip: KeywordTooltip
 var _heading: String
+var vertical_margin := 32
+var deck_change := 0
+var preview_upgrade := false
+var _vbox: VBoxContainer
+var _close_btn: Button
+var _scroll: ScrollContainer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -21,18 +27,18 @@ func _ready() -> void:
 
 	var panel := PanelContainer.new()
 	var fit_panel := func():
-		panel.custom_minimum_size = Vector2(minf(1440, size.x - 72), size.y - 64)
+		panel.custom_minimum_size = Vector2(minf(1440, size.x - 72), size.y - 2 * vertical_margin)
 	resized.connect(fit_panel)
 	fit_panel.call()
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	panel.add_child(vbox)
+	_vbox = VBoxContainer.new()
+	_vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(_vbox)
 
 	var hdr := HBoxContainer.new()
-	vbox.add_child(hdr)
+	_vbox.add_child(hdr)
 
 	_title_label = Label.new()
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -40,18 +46,18 @@ func _ready() -> void:
 	_title_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	hdr.add_child(_title_label)
 
-	var close_btn := Button.new()
-	close_btn.text = "✕ Close"
-	close_btn.custom_minimum_size = Vector2(100, 36)
-	UITheme.style_button(close_btn, UITheme.COL_CRIMSON)
-	close_btn.pressed.connect(func():
+	_close_btn = Button.new()
+	_close_btn.text = "✕ Close"
+	_close_btn.custom_minimum_size = Vector2(100, 36)
+	UITheme.style_button(_close_btn, UITheme.COL_CRIMSON)
+	_close_btn.pressed.connect(func():
 		AudioManager.play("click")
 		visible = false
 	)
-	hdr.add_child(close_btn)
+	hdr.add_child(_close_btn)
 
 	var filters := HBoxContainer.new()
-	vbox.add_child(filters)
+	_vbox.add_child(filters)
 	for caption in ["Sort", "Mechanic", "Cost", "Type"]:
 		var label := Label.new()
 		label.text = caption
@@ -63,19 +69,19 @@ func _ready() -> void:
 		_filters.append(choice)
 	_tooltip = KeywordTooltip.new()
 	add_child(_tooltip)
-	var scroll := ScrollContainer.new()
-	scroll.get_v_scroll_bar().value_changed.connect(func(_v): _tooltip.hide_tooltip())
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_v): _tooltip.hide_tooltip())
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_vbox.add_child(_scroll)
 
 	_grid = GridContainer.new()
 	_grid.columns = 5
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
-	scroll.add_child(_grid)
+	_scroll.add_child(_grid)
 	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	scroll.resized.connect(func():
-		_grid.columns = maxi(1, floori((scroll.size.x - 10) / (CardWidget.COLLECTION_WIDTH + 12)))
+	_scroll.resized.connect(func():
+		_grid.columns = maxi(1, floori((_scroll.size.x - 10) / (CardWidget.COLLECTION_WIDTH + 12)))
 	)
 
 func show_cards(title: String, cards: Array) -> void:
@@ -125,19 +131,25 @@ func _render() -> void:
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()
-	var shown := _cards.filter(_matches)
+	# Preserve deck positions across sorting, filtering and identical copies.
+	var shown := range(_cards.size()).filter(func(i): return _matches(_cards[i]))
 	if _filters[0].selected > 0:
-		shown.sort_custom(func(a, b): return _sort_key(a) < _sort_key(b))
+		shown.sort_custom(func(a, b): return _sort_key(_cards[a]) < _sort_key(_cards[b]))
 	_title_label.text = "%s   ·   %d of %d cards" % [_heading, shown.size(), _cards.size()]
-	for card in shown:
+	for i in shown:
+		var card: Dictionary = _cards[i]
 		var cw := CardWidget.new()
 		cw.hover_lift = false
 		cw.setup(card)
 		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		cw.card_hovered.connect(func(w, hovered):
 			if hovered:
-				_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+				_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, deck_change, preview_upgrade)
 			else:
 				_tooltip.hide_tooltip()
 		)
 		_grid.add_child(cw)
+		_configure_card(cw, i)
+
+func _configure_card(_widget: CardWidget, _index: int) -> void:
+	pass

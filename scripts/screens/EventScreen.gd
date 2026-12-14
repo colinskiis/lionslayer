@@ -5,6 +5,15 @@ signal finished
 signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: int)
 signal run_lost
 
+const DECK_ACTIONS := {
+	"transform_card": "Transform", "remove_card": "Remove", "hurt_remove_card": "Remove",
+	"duplicate_card": "Duplicate", "upgrade_card": "Upgrade", "upgrade_two_hurt": "Upgrade",
+}
+var _picker := preload("res://scripts/ui/EventCardPicker.gd").new()
+var _reveal := preload("res://scripts/ui/EventCardReveal.gd").new()
+var _pending: Dictionary = {}
+var _deck_result := ""
+
 var _bg_rect: TextureRect
 var _event_art: TextureRect
 var _title_label: Label
@@ -138,6 +147,14 @@ func _build_ui() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
+	add_child(_picker)
+	_picker.confirmed.connect(_commit_cards)
+	add_child(_reveal)
+	_reveal.finished.connect(func():
+		_body_label.text = _deck_result
+		_leave_btn.show()
+	)
+
 var shared_event := ""
 
 func pick_coop_event() -> String:
@@ -164,7 +181,13 @@ func _pick_event() -> Dictionary:
 	shared_event = ""
 	return pool[RunState.rng.randi_range(0, pool.size() - 1)]
 
-func open_random_event() -> void:
+func open_random_event(saved: Dictionary = {}) -> void:
+	_picker.hide()
+	_reveal.reset()
+	_pending = {}
+	_deck_result = saved.get("deck_result", "")
+	if saved.has("id"):
+		shared_event = saved.id
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
 	var ev := _pick_event()
 	_last_event_id = str(ev["id"])
@@ -179,6 +202,12 @@ func open_random_event() -> void:
 
 	for c in _choices_box.get_children():
 		c.queue_free()
+
+	if not _deck_result.is_empty():
+		_choices_box.hide()
+		_body_label.text = _deck_result
+		_leave_btn.show()
+		return
 
 	for choice in ev["choices"]:
 		if RunState.cub_max_hp > 0 and choice["action"] in ["fight_cub_60_curse", "fight_cub_30_relic"]:
@@ -196,6 +225,12 @@ func open_random_event() -> void:
 		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt", "gold_and_curse", "gamble_gold"]:
 			btn.disabled = true
 			btn.text += " (Blocked by Shackled Mane)"
+		if choice.action in DECK_ACTIONS and not _can_choose(choice):
+			btn.disabled = true
+			if choice.action in ["upgrade_two_hurt", "upgrade_card"]:
+				btn.tooltip_text = "Not enough cards left to upgrade."
+			elif choice.action in ["remove_card", "hurt_remove_card"] and RunState.deck.size() <= 1:
+				btn.tooltip_text = "Keep at least one card in your deck."
 		var ch: Dictionary = choice
 		btn.pressed.connect(func(): _resolve_choice(ch))
 		_choices_box.add_child(btn)
@@ -226,16 +261,16 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 			var pid := str(ch.get("potion_id", "healing_brew"))
 			var p: Dictionary = GameData.POTIONS.get(pid, {})
 			return "%s: %s" % [p.get("name", "Potion"), p.get("desc", "")]
-		"upgrade_random":
-			return "Upgrades 1 random upgradable card in your deck to its + version."
+		"upgrade_card":
+			return "Choose a card to upgrade to its + version."
 		"upgrade_two_hurt":
-			return "Take %d damage to upgrade 2 random cards in your deck." % int(ch.get("hp_cost", 8))
+			return "Take %d damage to upgrade two cards of your choice." % int(ch.get("hp_cost", 8))
 		"max_hp":
 			return "Permanently increases your Max HP by %d and heals %d HP." % [int(ch.get("amount", 6)), int(ch.get("amount", 6))]
 		"transform_card":
-			return "Transforms 1 basic starter card in your deck into a random card for your hero."
+			return "Choose a card to replace with a different random card from your reward pool."
 		"remove_card":
-			return "Spend %d Gold to permanently remove a starter card from your deck." % int(ch.get("gold_cost", 40)) + _removal_hint()
+			return "Spend %d Gold to permanently remove a card you choose from your deck." % int(ch.get("gold_cost", 40)) + _removal_hint()
 		"heal_oasis":
 			var amt := maxi(18, int(float(RunState.max_hp - RunState.hp) * 0.5))
 			return "Restores %d HP right now." % amt
@@ -262,9 +297,9 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"gold_and_curse":
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
-			return "Adds an exact copy of a random card from your deck." + (" Playable cards add 6 HP and Max HP." if RunState.hero_id == "anteater" else "")
+			return "Choose a card to copy, keeping its upgrades." + (" Playable cards add 6 HP and Max HP." if RunState.hero_id == "anteater" else "")
 		"hurt_remove_card":
-			return "Take %d damage to permanently remove a basic starter card from your deck." % int(ch.get("hp_cost", 6)) + _removal_hint()
+			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6)) + _removal_hint()
 		"gamble_gold":
 			return "50% chance to win 120 Gold; 50% chance to lose 10 HP."
 		"gamble_relic":
@@ -279,7 +314,12 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 			return "Continue onward without taking a risk."
 
 func _resolve_choice(ch: Dictionary) -> void:
+	if _picker.visible or _reveal.visible or not _choices_box.visible:
+		return
 	AudioManager.play("click")
+	if ch.get("action") in DECK_ACTIONS:
+		_choose_cards(ch)
+		return
 	_choices_box.visible = false
 	_leave_btn.visible = true
 	var act: String = str(ch.get("action", "leave"))
@@ -329,48 +369,12 @@ func _resolve_choice(ch: Dictionary) -> void:
 			else:
 				var healed := RunState.heal(15)
 				_body_label.text = "Your belt is full, so you drink it immediately (+%d HP)." % healed
-		"upgrade_random":
-			var upg_name := _upgrade_random_card()
-			AudioManager.play("buff")
-			_body_label.text = ("Your claws gleam sharper than ever! Upgraded %s." % upg_name) if upg_name != "" else "Every card in your deck is already upgraded."
-		"upgrade_two_hurt":
-			var u1 := _upgrade_random_card()
-			var u2 := _upgrade_random_card()
-			AudioManager.play("buff")
-			_body_label.text = "The mystic's burning incense sears your fur (-%d HP), empowering %s%s." % [damage, u1, (", " + u2) if u2 != "" else ""]
 		"max_hp":
 			var amt := int(ch.get("amount", 6))
 			RunState.max_hp += amt
 			RunState.heal(amt)
 			AudioManager.play("heal")
 			_body_label.text = "Steadied by ancient resolve, you gain +%d Max HP!" % amt
-		"transform_card":
-			if RunState.deck.size() > 0:
-				var tf_idx := 0
-				for i in range(RunState.deck.size()):
-					if RunState.deck[i]["rarity"] == "starter":
-						tf_idx = i
-						break
-				var old_name := GameData.get_card_display_name(RunState.deck[tf_idx])
-				var pool := GameData.get_reward_card_pool(RunState.hero_id, "")
-				var new_id: String = pool[RunState.rng.randi() % pool.size()]
-				var new_card := GameData.make_card_instance(new_id, false)
-				RunState.replace_card_in_deck(tf_idx, new_card)
-				AudioManager.play("buff")
-				_body_label.text = "The incense swirls violet! Your %s transforms into %s!" % [old_name, GameData.get_card_display_name(new_card)]
-		"remove_card":
-			var gcost := int(ch.get("gold_cost", 40))
-			if RunState.spend_gold(gcost) and RunState.deck.size() > 1:
-				# Remove a basic starter Strike/Defend if present, else first card
-				var rm_idx := 0
-				for i in range(RunState.deck.size()):
-					if RunState.deck[i]["rarity"] == "starter":
-						rm_idx = i
-						break
-				var cname := GameData.get_card_display_name(RunState.deck[rm_idx])
-				RunState.remove_card_from_deck(rm_idx)
-				AudioManager.play("gold")
-				_body_label.text = "The mandrill burns %s into violet ash. Your deck feels leaner and deadlier." % cname
 		"heal_oasis":
 			var amt := RunState.heal(maxi(18, int(float(RunState.max_hp - RunState.hp) * 0.5)))
 			AudioManager.play("heal")
@@ -443,24 +447,6 @@ func _resolve_choice(ch: Dictionary) -> void:
 			RunState.add_card_to_deck(GameData.make_card_instance("injury", false))
 			AudioManager.play("debuff")
 			_body_label.text = "You pry open the imperial strongbox (+%d Gold), but a crimson hex latches onto your deck (Injury)!" % g
-		"duplicate_card":
-			if RunState.deck.size() > 0:
-				var src: Dictionary = RunState.deck[RunState.rng.randi() % RunState.deck.size()]
-				var dup := GameData.make_card_instance(str(src["id"]), bool(src.get("upgraded", false)))
-				RunState.add_card_to_deck(dup)
-				AudioManager.play("buff")
-				_body_label.text = "The obsidian glass shimmers—a twin copy of %s joins your deck!" % GameData.get_card_display_name(dup)
-		"hurt_remove_card":
-			if RunState.deck.size() > 1:
-				var rm_idx := 0
-				for i in range(RunState.deck.size()):
-					if RunState.deck[i]["rarity"] == "starter":
-						rm_idx = i
-						break
-				var cname := GameData.get_card_display_name(RunState.deck[rm_idx])
-				RunState.remove_card_from_deck(rm_idx)
-				AudioManager.play("slash")
-				_body_label.text = "Shards nick your paws (-%d HP), shattering %s from your deck forever!" % [damage, cname]
 		"gamble_gold":
 			if RunState.rng.randf() < 0.5:
 				var g := RunState.add_gold(120)
@@ -549,17 +535,104 @@ func _advance_card_reward() -> void:
 	_card_picks_left -= 1
 	_show_next_card_reward()
 
-func _upgrade_random_card() -> String:
-	var cands: Array = []
-	for i in range(RunState.deck.size()):
-		var c: Dictionary = RunState.deck[i]
-		if not c.get("upgraded", false) and c.has("upgrade"):
-			cands.append(i)
-	if cands.is_empty():
-		return ""
-	var pick: int = cands[RunState.rng.randi() % cands.size()]
-	RunState.upgrade_card_in_deck(pick)
-	return GameData.get_card_display_name(RunState.deck[pick])
+func resume_info() -> Dictionary:
+	var info := {"screen": "event"}
+	if not _deck_result.is_empty() or _choices_box.visible:
+		info.id = _last_event_id
+		info.deck_result = _deck_result
+	return info
+
+func _required(action: String) -> int:
+	return 2 if action == "upgrade_two_hurt" else 1
+
+func _can_choose(ch: Dictionary) -> bool:
+	if RunState.gold < int(ch.get("gold_cost", 0)):
+		return false
+	match DECK_ACTIONS[ch.action]:
+		"Remove": return RunState.deck.size() > 1
+		"Upgrade":
+			var eligible := RunState.deck.filter(func(c): return c.has("upgrade") and not c.get("upgraded", false))
+			return eligible.size() >= _required(ch.action)
+	return not RunState.deck.is_empty()
+
+func _choose_cards(ch: Dictionary) -> void:
+	if not _can_choose(ch):
+		return
+	_pending = ch
+	var cost := ""
+	if ch.has("gold_cost"):
+		cost = "  ·  %d Gold" % int(ch.gold_cost)
+	elif ch.has("hp_cost"):
+		cost = "  ·  −%d HP" % int(ch.hp_cost)
+		if int(ch.hp_cost) >= RunState.hp:
+			cost += " (fatal)"
+	_picker.open(DECK_ACTIONS[ch.action], _required(ch.action), cost)
+
+func _commit_cards(indices: Array) -> void:
+	var ch := _pending
+	_pending = {}
+	if ch.is_empty() or not _choices_box.visible or not _can_choose(ch) or indices.size() != _required(ch.action):
+		return
+	var verb: String = DECK_ACTIONS[ch.action]
+	var changes := []
+	for i in indices:
+		if i < 0 or i >= RunState.deck.size() or indices.count(i) != 1:
+			return
+		var card: Dictionary = RunState.deck[i]
+		if i >= _picker._cards.size() or not is_same(card, _picker._cards[i]) or not _picker.eligible(card):
+			return
+		changes.append([card.duplicate(true), {}])
+
+	# Only a confirmed selection may spend resources or advance the run RNG.
+	var pool := []
+	if verb == "Transform":
+		pool = GameData.get_reward_card_pool(RunState.hero_id)
+		pool.erase(changes[0][0].id)
+		if pool.is_empty():
+			return
+	if ch.has("gold_cost") and not RunState.spend_gold(int(ch.gold_cost)):
+		return
+	_choices_box.hide()
+	var damage := int(ch.get("hp_cost", 0))
+	if damage > 0:
+		RunState.take_damage(damage)
+		if RunState.hp == 0:
+			_body_label.text = "Your wounds are fatal."
+			run_lost.emit()
+			return
+
+	var index: int = indices[0]
+	var before := GameData.get_card_display_name(changes[0][0])
+	match verb:
+		"Transform":
+			var replacement := GameData.make_card_instance(pool[RunState.rng.randi() % pool.size()])
+			RunState.replace_card_in_deck(index, replacement)
+			changes[0][1] = replacement
+			_deck_result = "The incense swirls violet. %s becomes %s!" % [before, GameData.get_card_display_name(replacement)]
+		"Remove":
+			RunState.remove_card_from_deck(index)
+			_deck_result = "The mirror shatters, taking %s with it." % before if damage else "The mystic burns %s into violet ash." % before
+		"Duplicate":
+			RunState.add_card_to_deck(changes[0][0])
+			changes[0][1] = RunState.deck.back()
+			_deck_result = "The mirror gives you a second copy of %s." % before
+		"Upgrade":
+			var names := PackedStringArray()
+			for slot in indices.size():
+				var i: int = indices[slot]
+				RunState.upgrade_card_in_deck(i)
+				changes[slot][1] = RunState.deck[i].duplicate(true)
+				names.append(GameData.get_card_display_name(RunState.deck[i]))
+			_deck_result = "Upgraded " + " and ".join(names) + "."
+	if damage:
+		_deck_result += "  (−%d HP)" % damage
+	if ch.has("gold_cost"):
+		_deck_result += "  (−%d Gold)" % int(ch.gold_cost)
+	if DisplayServer.get_name() == "headless":
+		_body_label.text = _deck_result
+		_leave_btn.show()
+	else:
+		_reveal.play(verb, changes)
 
 func _removal_hint() -> String:
 	return " Removing a playable card also costs 6 Max HP and up to 6 HP." if RunState.hero_id == "anteater" else ""

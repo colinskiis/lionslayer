@@ -213,6 +213,7 @@ func _run_checks() -> void:
 		await _check_hero_after_defeat(main, errors)
 		await _check_art_update(main, rs, gd, errors)
 		await _check_gifts(main, rs, gd, errors)
+		await _check_event_cards(main, rs, gd, errors)
 
 		# Restore previous profiles & Compendium save cleanly
 		comp.history = prev_history
@@ -908,3 +909,86 @@ func _check_card_layout(main, rs, errors: Array[String]) -> void:
 	reward.close_picker()
 	root.size = original_size
 	await process_frame
+
+func _check_event_cards(main, rs, gd, errors: Array[String]) -> void:
+	print("   Checking event selection, costs, cancellation and resume...")
+	main._return_to_title()
+	main._on_hero_chosen("chimp")
+	var screen = main._event_screen
+	var picker = screen._picker
+	main._show_screen(screen)
+	rs.deck.clear()
+	for id in ["chimp_handhold", "treetop_ambush", "chimp_handhold", "chimp_drop_kick"]:
+		rs.add_card_to_deck(gd.make_card_instance(id))
+	rs.gold = 80
+	var original = rs.deck.duplicate(true)
+	var hp = rs.hp
+	screen.open_random_event({"id":"wandering_mandrill"})
+	await process_frame
+	var rng_state = rs.rng.state
+	for i in [0, 1, 2]:
+		screen._choices_box.get_child(i).pressed.emit()
+		picker._toggle(2)
+		picker._close_btn.pressed.emit()
+		if not screen._choices_box.visible or screen._leave_btn.visible or rs.deck != original or rs.hp != hp or rs.gold != 80 or rs.rng.state != rng_state:
+			errors.append("Cancelled event changed the run")
+	screen._choices_box.get_child(0).pressed.emit()
+	picker._filters[0].select(1)
+	picker._render()
+	for widget in picker._grid.get_children():
+		if widget.get_meta("deck_index") == 2:
+			widget.card_clicked.emit(widget)
+	picker._confirm.pressed.emit()
+	if rs.deck[0] != original[0] or rs.deck[2].id == original[2].id or rs.deck.size() != 4:
+		errors.append("Transform must replace only the selected copy")
+	var transformed = rs.deck.duplicate(true)
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	await process_frame
+	if rs.deck != transformed or screen._choices_box.visible or not screen._leave_btn.visible:
+		errors.append("Resuming a resolved event offered another change")
+	screen.open_random_event({"id":"spirit_mirror"})
+	await process_frame
+	screen._choices_box.get_child(1).pressed.emit()
+	picker._toggle(3)
+	if rs.hp != hp:
+		errors.append("Mirror charged before confirmation")
+	picker._confirm.pressed.emit()
+	picker._confirm.pressed.emit()
+	if rs.hp != hp - 6 or rs.deck != transformed.slice(0, 3):
+		errors.append("Mirror must remove the chosen non-starter and charge once")
+	screen.open_random_event({"id":"ancient_forge"})
+	await process_frame
+	screen._choices_box.get_child(0).pressed.emit()
+	picker._toggle(0)
+	if not picker._confirm.disabled:
+		errors.append("Forge accepted only one of two cards")
+	picker._toggle(1)
+	picker._confirm.pressed.emit()
+	if not rs.deck[0].upgraded or not rs.deck[1].upgraded or rs.deck[2].upgraded or rs.hp != hp - 18:
+		errors.append("Forge did not upgrade the selected cards for 12 HP")
+	screen.open_random_event({"id":"spirit_mirror"})
+	await process_frame
+	screen._choices_box.get_child(0).pressed.emit()
+	picker._toggle(1)
+	picker._confirm.pressed.emit()
+	if rs.deck.size() != 4 or rs.deck.back() != rs.deck[1] or is_same(rs.deck.back(), rs.deck[1]):
+		errors.append("Mirror did not make a separate upgraded copy")
+	screen.open_random_event({"id":"wandering_mandrill"})
+	await process_frame
+	screen._choices_box.get_child(1).pressed.emit()
+	picker._toggle(2)
+	picker._confirm.pressed.emit()
+	if rs.gold != 40 or rs.deck.size() != 3 or rs.deck[2].id != "treetop_ambush":
+		errors.append("Mystic removed the wrong card or charged the wrong amount")
+	screen.open_random_event({"id":"ancient_whetstone"})
+	await process_frame
+	if not screen._choices_box.get_child(0).disabled:
+		errors.append("Upgrade offered with no eligible cards")
+	rs.deck.resize(1)
+	screen.open_random_event({"id":"spirit_mirror"})
+	await process_frame
+	if not screen._choices_box.get_child(1).disabled:
+		errors.append("Mirror can remove the last card")
+	rs.delete_saved_run()
+	main._return_to_title()

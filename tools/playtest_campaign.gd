@@ -413,7 +413,7 @@ func _choose_event() -> void:
 			"gold_and_hurt": score = 14.0 if run.hp >= 45 else -10.0
 			"potion": score = 7.0
 			"specific_potion": score = 13.0
-			"upgrade_random": score = 8.0
+			"upgrade_card": score = 8.0
 			"upgrade_two_hurt": score = 9.0 if run.hp >= 45 else -10.0
 			"max_hp": score = 11.0
 			"remove_card": score = 7.0
@@ -429,6 +429,25 @@ func _choose_event() -> void:
 		failure = "Event has no enabled choice"
 		return
 	best.pressed.emit()
+	if screen._picker.visible:
+		var picker = screen._picker
+		var ranked := []
+		for widget in picker._grid.get_children():
+			var card: Dictionary = widget.card_data
+			var value := _card_value(card)
+			var score := -value
+			if picker.verb == "Duplicate":
+				score = value
+			elif picker.verb == "Upgrade":
+				score = _card_value(data.make_card_instance(card.id, true)) - 0.78 * value
+			ranked.append({"score": score, "index": widget.get_meta("deck_index")})
+		ranked.sort_custom(func(a, b): return a.score > b.score)
+		if ranked.size() < picker.required:
+			failure = "Not enough eligible cards for event"
+			return
+		for i in picker.required:
+			picker._toggle(ranked[i].index)
+		picker._confirm.pressed.emit()
 	while screen._card_reward_box.visible:
 		if not _pick_card(screen._card_reward_row, "event", _draft_threshold()):
 			screen._skip_card_btn.pressed.emit()
