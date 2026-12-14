@@ -106,7 +106,7 @@ def main():
     parser.add_argument("output", type=Path, help="New JSON Lines file for completed runs")
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--difficulty", choices=["Explorer", "Hunter", "Slayer", "Legend"], default="Explorer")
-    parser.add_argument("--policy", choices=["rotate", "open", "1", "2", "3"], default="rotate",
+    parser.add_argument("--policy", choices=["rotate", "open", "1", "2", "3", "4", "5"], default="rotate",
                         help="Rotate builds, ignore theme bonuses, or prefer a fixed build by position")
     parser.add_argument("--hero", choices=HEROES)
     parser.add_argument("--runs-per-hero", type=int, choices=range(1, 101), default=20,
@@ -114,6 +114,10 @@ def main():
     parser.add_argument("--start-index", type=int, default=0,
                         help="Index of the first seed and draft style (default 0)")
     args = parser.parse_args()
+    if args.policy.isdigit():
+        builds = json.loads((ROOT / "tools/build_families.json").read_text())
+        if any(len(builds[h]) < int(args.policy) for h in ([args.hero] if args.hero else HEROES)):
+            parser.error("This build index requires a compatible --hero")
     if args.start_index < 0:
         parser.error("--start-index must be nonnegative")
     output = args.output.resolve()

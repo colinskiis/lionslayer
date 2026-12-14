@@ -71,8 +71,10 @@ def main():
         print(base.name, rc, flush=True)
         return rc
 
-    jobs = [(h, level, policy) for policy in ("open", "1", "2", "3")
-            for level in ("Slayer", "Legend", "Hunter", "Explorer") for h in runner.HEROES]
+    builds = json.loads((runner.ROOT / "tools/build_families.json").read_text())
+    jobs = [(h, level, str(i) if i else "open") for i in range(max(map(len, builds.values())) + 1)
+            for level in ("Slayer", "Legend", "Hunter", "Explorer") for h in runner.HEROES
+            if i <= len(builds[h])]
     if args.focus_only:
         jobs = [job for job in jobs if job[1] == "Slayer" and job[2] != "open"]
     with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:

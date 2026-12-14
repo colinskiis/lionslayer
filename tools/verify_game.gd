@@ -482,6 +482,8 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 19:
 		errors.append("Shared cards broke the relay or Trail Bond failed to grant 7 Block")
 	cs._play_card(shield, null)
+	if enemy.get_status("scent") != 1:
+		errors.append("Trail Bond did not mark the second switch")
 	if cs.player_view.block != 31:
 		errors.append("Dog follow-up Block failed or repeat switch bonus failed")
 
@@ -495,6 +497,55 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	if not cs.last_partner.is_empty():
 		errors.append("Partner relay persisted into a new fight")
+
+	print("   Checking Scent, Fetch and discard order...")
+	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
+	for e in cs.enemies:
+		e.hp = 100
+		e.block = 0
+		e.statuses.clear()
+		e.add_status("scent", 7)
+	enemy = cs.enemies[0]
+	var flurry = gd.make_card_instance("duo_scarlet_flurry")
+	if cs._attack_preview(flurry, enemy) != "13 × 4":
+		errors.append("Scent cap or multi-hit preview wrong")
+	cs._resolve_card_effects(flurry, enemy)
+	if enemy.hp != 48 or enemy.get_status("scent") != 5:
+		errors.append("Scent must affect every hit and consume once before reapplication")
+	cs._resolve_card_effects(gd.make_card_instance("duo_run_them_down"), null)
+	if enemy.hp != 12 or cs.enemies[1].hp != 64 or cs.enemies.any(func(e): return e.get_status("scent") != 4):
+		errors.append("Pursuit did not resolve consistently on all targets")
+
+	cs.start_combat(["royal_lion_guard"], "combat")
+	enemy = cs.enemies[0]
+	var leap = gd.make_card_instance("duo_second_spring", true)
+	var fetch = gd.make_card_instance("duo_bring_it_back")
+	cs.discard_pile.assign([guard])
+	cs.hand.assign([fetch])
+	cs.energy = 2
+	cs._play_card(fetch, null)
+	if cs.energy != 1 or cs._fetched_this_turn() or cs.hand.size() != 0:
+		errors.append("A failed Fetch granted a benefit")
+	cs.discard_pile.assign([pounce, leap, guard])
+	cs.hand.assign([fetch])
+	cs._play_card(fetch, null)
+	if cs.energy != 1 or cs.hand.size() != 1 or not is_same(cs.hand[0], leap) or cs.discard_pile.has(leap):
+		errors.append("Fetch must move the latest Attack and preserve upgrades")
+	if cs._attack_preview(leap, enemy) != "16":
+		errors.append("Missing successful Fetch bonus")
+	cs._fetch_attack()
+	if cs.energy != 1 or not cs.hand.has(pounce):
+		errors.append("Fetch Energy should trigger once per turn")
+	cs.discard_pile.assign([leap])
+	while cs.hand.size() < 10:
+		cs.hand.append(guard)
+	cs._fetch_attack()
+	if cs.hand.size() != 10 or not cs.discard_pile.has(leap):
+		errors.append("Fetch lost a card when the hand was full")
+	cs.turn_number += 1
+	if cs._attack_preview(leap, enemy) != "10":
+		errors.append("Fetch bonus carried to the next turn")
+	cs.stop_combat()
 
 func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	var screen = main._blessing_screen

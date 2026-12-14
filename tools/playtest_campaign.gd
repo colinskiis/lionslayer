@@ -36,6 +36,8 @@ const BUILDS := {
 		"Follow-ups": ["shielding_dash", "rooftop_step", "strike_from_cover", "crossing_paths", "two_against_the_pride"],
 		"Cat Ambush": ["rake_and_run", "rooftop_step", "bay_and_bite", "strike_from_cover", "ember_ambush"],
 		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
+		"Scent Hunt": ["rake_and_run", "ember_ambush"],
+		"Fetch": [],
 	},
 	"armadillo": {
 		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
@@ -78,10 +80,10 @@ func _play_series() -> void:
 			continue
 		for offset in range(count):
 			var index := start_index + offset
-			var build: String = BUILDS[hero].keys()[index % 3]
+			var build: String = BUILDS[hero].keys()[index % BUILDS[hero].size()]
 			if policy == "open":
 				build = "Open"
-			elif policy in ["1", "2", "3"]:
+			elif policy.is_valid_int() and policy.to_int() >= 1 and policy.to_int() <= BUILDS[hero].size():
 				build = BUILDS[hero].keys()[policy.to_int() - 1]
 			var run_seed := 824701 + index * 7919
 			await _play_run(hero, build, run_seed)
@@ -231,6 +233,11 @@ func _card_value(card: Dictionary) -> float:
 	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
 	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
+	value += int(debuffs.get("scent", 0)) * (3.5 if area else 2.4)
+	if card.get("fetch", false):
+		value += 5.5
+	if card.get("special") in ["replay", "pursuit", "echo_strike", "bank"]:
+		value += 3.0
 	var buff_values := {
 		"plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
@@ -711,6 +718,13 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		requested_draw += int(card.get("relay_draw", 0))
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var energy_after: int = combat.energy - int(card.cost) + int(card.get("gain_energy", 0))
+	value += int(debuffs.get("scent", 0)) * minf(turns_left, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
+	if card.get("fetch", false) and combat._fetch_index() >= 0:
+		if not combat._fetched_this_turn():
+			energy_after += 1
+			value += 6.0
+		if energy_after > 0:
+			value += 3.0
 	var refunded: bool = (
 		(special == "energy_if_soar" and player.get_status("soar") > 0)
 		or (special == "energy_if_submerged" and player.get_status("submerge") > 0)

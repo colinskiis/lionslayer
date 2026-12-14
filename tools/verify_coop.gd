@@ -16,7 +16,11 @@ func _initialize() -> void:
 
 func _connect_pair(again: bool) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
-	net.open(["tiger", "chimp", "eagle", "armadillo"][slot])
+	if slot == 2:
+		var comp = root.get_node("Compendium")
+		for id in comp.DUO_UNLOCK_HEROES:
+			comp.act3_boss_beaten_heroes[id] = true
+	net.open(["tiger", "chimp", "duo", "armadillo"][slot])
 	session += 1
 	var room_dir := OS.get_environment("LS_ROOM")
 	var file := room_dir.path_join("room%d" % session)

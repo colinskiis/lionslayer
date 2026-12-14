@@ -193,7 +193,7 @@ func _init_heroes() -> void:
 			"starter_relic": "trail_bond",
 			"sprite": ART_HERO + "hero_duo.png",
 			"accent": Color(0.87, 0.67, 0.36),
-			"description": "Bramble the dog holds the line while Ember the cat finds an opening. They share one deck and one health bar. Alternate Dog and Cat cards to activate follow-up effects.",
+			"description": "Bramble and Ember share one deck and one health bar. Switch partners for follow-ups, mark enemies with Scent, or Fetch your last discarded Attack.",
 			"starter_deck": [
 				"ember_swipe", "ember_swipe", "ember_swipe", "ember_swipe",
 				"bramble_guard", "bramble_guard", "bramble_guard", "bramble_guard",
@@ -1020,7 +1020,7 @@ func _init_cards() -> void:
 		{
 			"id": "rake_and_run", "name": "Rake and Run", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "common", "cost": 1, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 7, "debuffs": {"bleed": 3},
+			"art": ART_CARD + "duo_cat.png", "damage": 7, "debuffs": {"bleed": 3, "scent": 1},
 			"upgrade": {"damage": 9, "debuffs": {"bleed": 5}},
 		},
 		{
@@ -1085,7 +1085,7 @@ func _init_cards() -> void:
 		{
 			"id": "ember_ambush", "name": "Ember's Ambush", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "rare", "cost": 2, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 19, "relay_damage": 11, "debuffs": {"bleed": 4},
+			"art": ART_CARD + "duo_cat.png", "damage": 19, "relay_damage": 11, "debuffs": {"bleed": 4, "scent": 2},
 			"upgrade": {"damage": 24, "relay_damage": 14, "debuffs": {"bleed": 6}},
 		},
 
@@ -1336,6 +1336,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("Spend all Momentum for +3 damage each.")
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
+	parts.append_array(_describe_tricks(card, preview_blk))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
@@ -1442,8 +1443,20 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("Spend all Momentum for +3 damage each.")
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
+	parts.append_array(_describe_tricks(card, preview_blk))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
+
+func _describe_tricks(card: Dictionary, preview_blk: int) -> Array[String]:
+	var parts: Array[String] = []
+	if card.get("fetch", false):
+		parts.append("Fetch an Attack.")
+	match card.get("special", ""):
+		"pursuit": parts.append("+3 extra damage per Scent.")
+		"replay": parts.append("+6 damage per hit if you used Fetch this turn.")
+		"bank": parts.append("Includes Momentum." if preview_blk >= 0 else "+1 Block per Momentum already held.")
+		"echo_strike": parts.append("+1 damage per hit for each prior Crystal burst.")
+	return parts
 
 func _describe_partner(card: Dictionary) -> Array[String]:
 	var parts: Array[String] = []
@@ -1732,7 +1745,7 @@ func _init_relics() -> void:
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
 		{"id": "living_deck", "name": "Living Deck", "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent playable card gives 6 Max HP. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
 		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Begin each fight with 2 Momentum, 2 Plating and 1 Crystal."},
-		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 2 Block per Dog/Cat switch, plus 5 on the first switch each turn. Shared cards keep the previous partner."},
+		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Each turn, gain 7 Block on your first switch and 2 on later switches. Your second switch marks all enemies with 1 Scent."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
 		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
 		{"id": "amber_shard", "name": "Amber Shard", "rarity": "common", "icon": "🔶", "color": Color(0.95, 0.65, 0.2), "desc": "Start each combat with 1 Dexterity."},
@@ -1971,7 +1984,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+	for keyword in ["Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)
 	return tags

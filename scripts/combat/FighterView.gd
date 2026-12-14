@@ -54,6 +54,7 @@ const STATUS_INFO := {
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": "Chance to dodge incoming enemy attacks. Lasts X turns."},
 	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
+	"scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
 	"plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"resonance": {"icon_id": "crystal", "color": Color("e5adff"), "desc": "Extra damage per Crystal burst this combat."},
@@ -261,7 +262,7 @@ func add_status(s_name: String, amount: int) -> bool:
 	if amount == 0:
 		return false
 	# Check Artifact for debuffs
-	if s_name in ["vulnerable", "weak", "frail", "bleed", "poison"] and amount > 0:
+	if s_name in ["vulnerable", "weak", "frail", "bleed", "poison", "scent"] and amount > 0:
 		if get_status("artifact") > 0:
 			statuses["artifact"] = get_status("artifact") - 1
 			if statuses["artifact"] <= 0:
@@ -270,6 +271,8 @@ func add_status(s_name: String, amount: int) -> bool:
 			update_ui()
 			return false
 	statuses[s_name] = get_status(s_name) + amount
+	if s_name == "scent":
+		statuses[s_name] = mini(statuses[s_name], 5)
 	if statuses[s_name] <= 0 and s_name != "strength" and s_name != "dexterity":
 		statuses.erase(s_name)
 	elif statuses[s_name] == 0:

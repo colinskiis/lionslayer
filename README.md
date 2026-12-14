@@ -35,7 +35,7 @@ Choose **Difficulty** beside the roster before embarking. Explorer is the defaul
 
 Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, remaining boss relics and other unowned relics replace further energy relic offers.
 
-For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Hunter` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with three rotating build preferences.
+For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Hunter` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with rotating build preferences.
 
 ## Local co-op for 2–4 players
 
@@ -80,10 +80,15 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — **Living Deck** gives 6 Max HP per playable card in the permanent deck. Forage restores HP, Blood Price spends HP, and Earthen Armor builds Block and Thorns.
   - **Dustbreaker (Armadillo)** — Available immediately in beta. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
-  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — One deck and health bar, with follow-up effects for alternating Dog and Cat cards.
+  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. The second Dog/Cat switch each turn marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
-- **403 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- The card expansion adds 30 illustrated cards per character. Each of the 24 builds gets four common, four uncommon and two rare cards, all upgradeable.
+- **441 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- There are 26 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
+
+### Bramble & Ember
+
+* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage to every hit of an Attack. The enemy loses one stack after the entire Attack. Apply Scent before a multi-hit card or spend a turn setting up Run Them Down.
+* **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring or Moonlit Relay after the retrieval for 6 extra damage per hit. Shared cards keep your current partner.
 
 ## Testing
 

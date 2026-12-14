@@ -631,6 +631,13 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 
 func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 	var damage := _calc_card_damage(card, target)
+	if card.get("type") == "attack" and target != null:
+		var scent := target.get_status("scent")
+		damage += scent * (5 if card.get("special") == "pursuit" else 2)
+		if card.get("special") == "replay" and _fetched_this_turn():
+			damage += 6
+		if card.get("special") == "echo_strike":
+			damage += player_view.get_status("resonance")
 	# The hand lists conditional damage separately. Include it once in the arrow and hit.
 	if card.has("bonus_if") and _bonus_ready(card, target):
 		damage += int(card.bonus_damage)
@@ -657,6 +664,8 @@ func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	if card.get("special") == "bank":
+		blk += player_view.get_status("momentum")
 	if _is_partner_switch(card):
 		blk += int(card.get("relay_block", 0))
 	if player_view.get_status("frail") > 0:
@@ -735,6 +744,13 @@ func _refresh_all_ui() -> void:
 	_newly_drawn_cards.clear()
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
+	if card.get("fetch", false) and _fetch_index() >= 0:
+		return true
+	match card.get("special"):
+		"replay": return _fetched_this_turn()
+		"pursuit": return living.any(func(e): return e.get_status("scent") > 0)
+		"bank": return player_view.get_status("momentum") > 0
+		"echo_strike": return player_view.get_status("resonance") > 0
 	if card.get("special") == "impact" and player_view.get_status("momentum") > 0:
 		return true
 	if card.get("special") == "shell_bash" and player_view.get_status("plating") > 0:
@@ -1106,6 +1122,30 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if not combat_over:
 		_refresh_all_ui()
 
+func _fetch_index() -> int:
+	for i in range(discard_pile.size() - 1, -1, -1):
+		if discard_pile[i].type == "attack":
+			return i
+	return -1
+
+func _fetched_this_turn() -> bool:
+	return _guardian_state.get("fetch_turn", -1) == turn_number
+
+func _fetch_attack() -> void:
+	var index := _fetch_index()
+	if index < 0 or hand.size() >= 10:
+		return
+	var retrieved: Dictionary = discard_pile.pop_at(index)
+	hand.append(retrieved)
+	_newly_drawn_cards.append(retrieved)
+	_entries.append("Fetched " + GameData.get_card_display_name(retrieved))
+	AudioManager.play("card_draw")
+	if not _fetched_this_turn():
+		_guardian_state.fetch_turn = turn_number
+		energy += 1
+		_animate_energy_change(1)
+		player_view.spawn_floating_text("Fetch +1 Energy", Color("72caff"))
+
 func _is_partner_switch(card: Dictionary) -> bool:
 	var partner: String = card.get("partner", "")
 	return not last_partner.is_empty() and not partner.is_empty() and partner != last_partner
@@ -1179,10 +1219,12 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
 	var switched := _is_partner_switch(card)
+	var mark_trail := false
 	if switched and run_state.has_relic("trail_bond"):
-		var first_switch := int(run_state.relic_counters.get("trail_bond", 0)) == 0
-		run_state.set_relic_counter("trail_bond", 1)
-		player_view.gain_block(7 if first_switch else 2)
+		var switches := int(run_state.relic_counters.get("trail_bond", 0)) + 1
+		run_state.set_relic_counter("trail_bond", switches)
+		mark_trail = switches == 2
+		player_view.gain_block(7 if switches == 1 else 2)
 		run_state.trigger_relic("trail_bond")
 
 	if card.get("target") == "all_enemies" and card.type == "attack" and run_state.has_relic("storm_plume") and not _starter_triggers.has("gale"):
@@ -1266,6 +1308,12 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
 
+		# Every hit uses the same mark. New marks are applied after the Attack.
+		if is_attack:
+			for enemy in targets:
+				if not enemy.dead and enemy.get_status("scent") > 0:
+					enemy.add_status("scent", -1)
+
 	if is_attack:
 		attacks_played_this_turn += 1
 		_guardian_state.attacks = int(_guardian_state.get("attacks", 0)) + 1
@@ -1321,6 +1369,11 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
 		AudioManager.play("poison" if card["debuffs"].has("poison") else "debuff")
 
+	if mark_trail:
+		for enemy in _living_enemies():
+			_apply_debuff(enemy, "scent", 1)
+		player_view.spawn_floating_text("On the trail!", Color("ff8055"))
+
 	# Buffs to self
 	if card.has("buffs"):
 		player_view.play_roar_anim()
@@ -1339,6 +1392,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		var ge := int(card["gain_energy"])
 		energy += ge
 		_animate_energy_change(ge)
+	if card.get("fetch", false):
+		_fetch_attack()
 	var draw_count := int(card.get("draw", 0))
 	if switched:
 		draw_count += int(card.get("relay_draw", 0))
