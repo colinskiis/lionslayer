@@ -155,8 +155,10 @@ static func describe(g: Dictionary) -> void:
 		elif g.has("upgrade"): g.icon_id = "smith"
 		elif g.has("life"): g.icon_id = "heart"
 		elif g.has("gold"): g.icon_id = "gold"
-	if RunState.hero_id == "anteater" and (g.has("remove") or g.has("draft")):
-		text.append("%+d Max HP from deck" % (6 if g.has("draft") else -6 * int(g.remove)))
+	if RunState.has_relic("living_deck"):
+		var gain: int = (int(g.has("draft")) + int(g.has("curse"))) * GameData.RELICS.living_deck.card_hp
+		if gain > 0:
+			text.append("+%d HP and Max HP from Living Deck" % gain)
 	g.id = str(g.name).to_snake_case().replace("’", "").replace("'", "")
 	g.label = g.name + "  ·  " + "  ·  ".join(text)
 	g.tip = g.label

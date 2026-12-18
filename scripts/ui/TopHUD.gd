@@ -238,7 +238,7 @@ func refresh() -> void:
 	_cub_label.text = "Slash %d/%d" % [RunState.cub_hp, RunState.cub_max_hp] if RunState.cub_hp > 0 else "Slash fallen"
 	_cub_label.tooltip_text = "Block protects Slash first. He heals 1 HP each turn while alive. Excess damage reaches you." if RunState.cub_hp > 0 else "Revive Slash at a campfire."
 	_deck_btn.text = "Deck (%d)" % RunState.deck.size()
-	_deck_btn.tooltip_text = "Each playable card in your permanent deck contributes %d Max HP." % int(h["deck_card_hp"]) if h.has("deck_card_hp") else "View your deck"
+	_deck_btn.tooltip_text = GameData.RELICS.living_deck.desc if RunState.has_relic("living_deck") else "View your deck"
 
 	for c in _potions_box.get_children():
 		c.queue_free()

@@ -7,6 +7,39 @@ var _kind: String = "claw"
 var _color: Color = Color(1.0, 0.55, 0.18)
 var _progress: float = 0.0
 var _duration: float = 0.36
+var _march_size := 0
+
+static func march(parent: Control, center: Vector2, count: int, defending: bool) -> void:
+	var fx := CombatVFX.new()
+	fx._kind = "guard" if defending else "march"
+	fx._march_size = count
+	fx._duration = .72
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.z_index = 75
+	fx.position = center - parent.global_position - Vector2(110, 55)
+	parent.add_child(fx)
+
+func _draw_march(p: float) -> void:
+	var home := _kind == "guard"
+	var direction := -1 if home else 1
+	for i in _march_size:
+		var t := (p - .045 * i) / .82
+		if t <= 0 or t >= 1:
+			continue
+		var stride := sin(t * TAU * 7)
+		var pos := Vector2(110 + direction * (t - .5) * 190, (140 if home else 110) + sin(t * TAU) * 7 + stride * 1.5 + (i % 2) * 13)
+		draw_set_transform(pos, 0, Vector2(direction, 1))
+		var ink := Color("101521" if home else "ff3024")
+		ink.a = minf(1, minf(t, 1 - t) * 8)
+		draw_circle(Vector2.ZERO, 11, Color(.7, .9, 1, ink.a * .85) if home else Color(.24, .03, .01, ink.a * .8))
+		for side in [-1, 1]:
+			for leg in [-1, 0, 1]:
+				var step: float = stride * side * (-1 if leg == 0 else 1)
+				draw_line(Vector2.ZERO, Vector2(leg * 5 + step * 2, side * 7), ink, 1.4, true)
+			draw_line(Vector2(5, 0), Vector2(10, side * 4), ink, 1.2, true)
+		draw_circle(Vector2(-5, 0), 3.6, ink)
+		draw_circle(Vector2.ZERO, 2.3, ink)
+		draw_circle(Vector2(5, 0), 2.8, ink)
 
 static func spawn_on(parent: Control, global_center: Vector2, kind: String, col: Color = Color(1.0, 0.55, 0.18)) -> void:
 	var fx := CombatVFX.new()
@@ -35,6 +68,8 @@ func _draw() -> void:
 	var hot := Color(1.0, 0.96, 0.85, alpha)
 
 	match _kind:
+		"march", "guard":
+			_draw_march(p)
 		"claw":
 			# 3 fiery diagonal claw rakes
 			for i in range(-1, 2):

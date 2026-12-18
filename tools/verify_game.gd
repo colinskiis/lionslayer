@@ -196,6 +196,7 @@ func _run_checks() -> void:
 		_check_anteater(main, gd, rs, comp, errors)
 		print("   Checking the Dog & Cat unlock and partner follow-ups...")
 		await _check_duo(main, gd, rs, comp, errors)
+		await _check_armadillo(main, gd, rs, comp, errors)
 
 		await _check_interface(main, rs, errors)
 		# Advance through Act 2 & Act 3
@@ -209,6 +210,7 @@ func _run_checks() -> void:
 		if rs.advance_to_next_act():
 			errors.append("Should return false after Act 5 victory")
 		_check_difficulty(main, rs, gd, errors)
+		await _check_rotation(main, rs, gd, errors)
 		_check_slash(main, rs, errors)
 		await _check_hero_after_defeat(main, errors)
 		await _check_art_update(main, rs, gd, errors)
@@ -330,7 +332,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	if title._embark_btn.disabled:
 		errors.append("Anteater unlock did not persist in the profile")
 	title._embark_btn.pressed.emit()
-	if rs.hero_id != "anteater" or rs.deck.size() != 11 or rs.hp != 66 or not rs.has_relic("living_deck"):
+	if rs.hero_id != "anteater" or rs.deck.size() != 11 or rs.hp != 20 or rs.max_hp != 20 or not rs.has_relic("living_deck"):
 		errors.append("Anteater could not embark with its starter deck")
 		return
 
@@ -338,21 +340,21 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 66 or rs.hp != 56:
-		errors.append("An unplayable curse added Anteater HP")
+	if rs.max_hp != 28 or rs.hp != 18:
+		errors.append("Permanent Injury should grant 8 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 72 or rs.hp != 62:
-		errors.append("Replacing a curse with a playable card did not add 6 HP")
+	if rs.max_hp != 28 or rs.hp != 18:
+		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 78 or rs.hp != 68:
-		errors.append("Taking a playable card did not add 6 HP")
+	if rs.max_hp != 36 or rs.hp != 26:
+		errors.append("Duplicate did not grant 8 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 72 or rs.hp != 62:
-		errors.append("Removing a playable card did not deduct 6 HP")
+	if rs.max_hp != 36 or rs.hp != 26:
+		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 72 or rs.hp != 62 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 36 or rs.hp != 26 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -365,13 +367,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 59 or cs.player_view.block != 11:
+	if rs.hp != 23 or cs.player_view.block != 11:
 		errors.append("An HP-cost card did not spend HP through Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 1:
 		errors.append("Living Deck should trigger only once across two heals")
-	if rs.hp != 65 or rs.max_hp != 72 or rs.deck.size() != 12:
+	if rs.hp != 29 or rs.max_hp != 36 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -379,6 +381,188 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(rake, target)
 	if cs.energy != 3 or cs.player_view.hp != 3 or not cs.hand.has(rake):
 		errors.append("Anteater paid a lethal HP cost")
+
+	# Exercise full card plays so the attack preview and actual damage must agree.
+	cs.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
+	target = cs.enemies[0]
+	var guard = cs.enemies[1]
+	var ids := ["scout_column", "tunnel_rush", "living_bridge", "homeward_hook", "soldier_swarm", "queen_march"]
+	var expected := [8, 6, 8, 5, 18, 7]
+	for i in ids.size():
+		var card: Dictionary = gd.make_card_instance(ids[i])
+		if not gd.get_reward_card_pool("anteater").has(ids[i]) or gd.get_reward_card_pool("tiger").has(ids[i]):
+			errors.append("Wrong Ants reward pool for " + ids[i])
+		if gd.make_card_instance(ids[i], true).damage <= card.damage:
+			errors.append("Missing Ants upgrade for " + ids[i])
+		cs.hand.assign([card])
+		cs.energy = 3
+		var before: int = target.hp
+		var other: int = guard.hp
+		var preview: int = cs._calc_hit_damage(card, target)
+		cs._play_card(card, null if card.target == "all_enemies" else target)
+		if preview != expected[i] or before - target.hp != preview * card.get("hits", 1):
+			errors.append("Ants damage mismatch for " + ids[i])
+		if card.target == "all_enemies" and other - guard.hp != preview:
+			errors.append("Ants did not reach all targets")
+	if cs._guardian_state.red_ants != 5 or cs._guardian_state.red_ants_out or cs.player_view.block != 4 or cs._guardian_state.black_ants != 2:
+		errors.append("Colony growth or recall Block mismatch")
+	cs.start_combat(["boss_lion_emperor"], "boss")
+	if cs._guardian_state.red_ants != 2 or cs._guardian_state.red_ants_out:
+		errors.append("Colony did not reset")
+	cs.hand.assign([rake, supper])
+	cs._play_card(rake, cs.enemies[0])
+	var before_return: int = cs.player_view.block
+	cs._play_card(supper, null)
+	if cs.player_view.block != before_return + supper.block + 2 or cs._guardian_state.red_ants != 3 or cs._guardian_state.red_ants_out:
+		errors.append("Skill did not bring Ants home")
+
+	if cs._guardian_state.black_ants != 3:
+		errors.append("First Skill should recruit a Black Ant")
+	var defend = gd.make_card_instance("anteater_defend")
+	cs.hand.assign([defend])
+	cs.energy = 3
+	var previous_block: int = cs.player_view.block
+	cs._play_card(defend, null)
+	if cs.player_view.block != previous_block + defend.block + 3 or cs._guardian_state.black_ants != 3 or cs._guardian_state.red_ants != 3:
+		errors.append("Black Ants should defend independently without recruiting twice")
+	cs.start_combat(["lioness_scout"], "combat")
+	cs.hand.assign([defend])
+	cs._play_card(defend, null)
+	if cs.player_view.block != defend.block + 2 or cs._guardian_state.red_ants != 2 or cs._guardian_state.black_ants != 3:
+		errors.append("Defense before attacking should grow only Black Ants")
+	rs.add_relic("ivory_heart")
+	var old_hp: int = cs.player_view.hp
+	var old_max: int = rs.max_hp
+	cs._finish_victory()
+	if rs.hp != old_hp + 1 or rs.max_hp != old_max + 1 or cs.player_view.hp != rs.hp:
+		errors.append("Ivory Heart must heal the Max HP increase")
+	rs.add_relic("herbal_pouch")
+	if rs.hp != old_hp + 13 or rs.max_hp != old_max + 13:
+		errors.append("Herbal Pouch must heal once")
+	print("   Checking Anteater attacks and reward choices...")
+	for rare in [false, true]:
+		for n in [2, 3, 5]:
+			for roll in 100:
+				var offer: Array = rs.get_reward_cards(n, rare)
+				var unique := {}
+				for c in offer:
+					unique[c.id] = true
+					if rare and c.rarity != "rare":
+						errors.append("Non-rare Anteater boss reward")
+						return
+				if unique.size() != n or not offer.any(func(c): return c.type == "attack" and c.damage > 0 and not c.has("heal")):
+					errors.append("Anteater offer missing an attack or repeated a card")
+					return
+	for plus in [false, true]:
+		for id in ["tongue_snap", "clay_crusher", "dust_wake", "pincer_trap", "twin_talons", "colony_quake"]:
+			cs.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
+			target = cs.enemies[0]
+			guard = cs.enemies[1]
+			var card: Dictionary = gd.make_card_instance(id, plus)
+			if id in ["tongue_snap", "pincer_trap"]:
+				cs.hand.assign([rake])
+				cs._play_card(rake, target)
+			var initial: int = target.hp
+			var guard_hp: int = guard.hp
+			var bonus: int = 4 if id in ["tongue_snap", "colony_quake"] else 2
+			var expected_hit: int = card.damage + bonus
+			cs.hand.assign([card])
+			cs._play_card(card, null if card.target == "all_enemies" else target)
+			if initial - target.hp != expected_hit * card.get("hits", 1) or guard_hp - guard.hp != (expected_hit if card.target == "all_enemies" else 0):
+				errors.append("Incorrect attack damage for " + id)
+			for effect in card.get("debuffs", {}):
+				if target.get_status(effect) != card.debuffs[effect]:
+					errors.append("Missing attack effect for " + id)
+
+	_check_colony_cards(cs, rs, gd, errors)
+
+func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
+	print("   Checking colony recruitment, upgrades and combat caps...")
+	if not rs.deck.any(func(c): return c.id == "split_patrol"):
+		errors.append("Missing starting Split Patrol")
+	var ids := ["split_patrol", "fire_line", "jaw_guard", "red_rally", "black_watch", "royal_nursery"]
+	for plus in [false, true]:
+		cs.start_combat(["boss_lion_emperor"], "boss")
+		var state: Dictionary = cs._guardian_state
+		var enemy = cs.enemies[0]
+		if state.ant_cap != 5 or state.red_ants != 2 or state.black_ants != 2:
+			errors.append("Colony carried over to a new combat")
+		var counts := [[3,3], [4,3], [4,4], [5,5], [5,5], [7,7] if plus else [6,6]]
+		var expected_damage := [11,13,9,0,0,0] if plus else [8,10,6,0,0,0]
+		var expected_block := [0,0,3,4,13 if plus else 10,5]
+		for i in ids.size():
+			var card: Dictionary = gd.make_card_instance(ids[i], plus)
+			if ids[i] not in gd.get_reward_card_pool("anteater", card.rarity) or ids[i] in gd.get_reward_card_pool("tiger"):
+				errors.append("Wrong colony reward pool for " + ids[i])
+			cs.hand.assign([card])
+			cs.energy = 3
+			var hp: int = enemy.hp
+			var block: int = cs.player_view.block
+			if card.type == "attack" and cs._calc_hit_damage(card, enemy) != expected_damage[i]:
+				errors.append("Wrong preview for " + ids[i])
+			cs._play_card(card, enemy if card.type == "attack" else null)
+			if [state.red_ants, state.black_ants] != counts[i] or state.red_ants_out != (i < 3):
+				errors.append("Wrong recruitment or recall for " + ids[i])
+			if hp - enemy.hp != expected_damage[i] or cs.player_view.block - block != expected_block[i]:
+				errors.append("Wrong attack or defense for " + ids[i])
+			if ids[i] == "red_rally" and cs.hand.size() != (2 if plus else 1):
+				errors.append("Wrong Red Rally draw")
+		if state.ant_cap != 7:
+			errors.append("Royal Nursery failed to expand the colony")
+
+func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
+	print("   Checking Dustbreaker, Momentum, Plating and Crystal bursts...")
+	var title = main._title_screen
+	title._select_hero("armadillo")
+	if not title._embark_btn.disabled or title._embark_btn.text != "LOCKED (6/7)" or not title._comic_btn.disabled:
+		errors.append("Dustbreaker should require the Dog & Cat clear")
+	rs.act_index = 2
+	var battle = main._combat_screen
+	battle.start_combat(gd.ENCOUNTERS["act3_boss"], "boss")
+	var queen = battle.enemies[0]
+	queen.receive_damage(queen.hp, true)
+	battle._check_combat_end()
+	await battle.combat_won
+	if not main._reward_screen._unlock_label.text.contains("DUSTBREAKER"):
+		errors.append("The seventh Jade Queen clear did not announce Dustbreaker")
+	comp.load_data()
+	main._return_to_title()
+	title._select_hero("armadillo")
+	if title._embark_btn.disabled or title._comic_btn.disabled or comp.record_act3_boss_clear("duo") != "":
+		errors.append("Dustbreaker unlock did not persist or was awarded twice")
+	main._on_hero_chosen("armadillo")
+	if rs.hero_id != "armadillo" or rs.hp != 78 or rs.deck.size() != 10 or not rs.has_relic("sunscale"):
+		errors.append("Dustbreaker starter deck or relic missing")
+		return
+	var cs = main._combat_screen
+	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
+	var player = cs.player_view
+	if player.get_status("momentum") != 2 or player.get_status("plating") != 2 or player.get_status("crystal") != 1:
+		errors.append("Sunscale opening bonuses wrong")
+	var roll = gd.make_card_instance("armadillo_burning_arc")
+	var slam = gd.make_card_instance("armadillo_shell_slam")
+	for enemy in cs.enemies:
+		enemy.hp = 100
+		enemy.block = 0
+		enemy.statuses.clear()
+		if cs._attack_preview(roll, enemy) != "20" or cs._attack_preview(slam, enemy) != "13":
+			errors.append("Missing Armadillo attack bonus in preview")
+	cs._resolve_card_effects(roll, null)
+	if player.get_status("momentum") != 0 or cs.enemies.any(func(e): return e.hp != 80):
+		errors.append("Impact must spend Momentum once after hitting everyone")
+	cs._buff_player("plating", 12)
+	cs._buff_player("momentum", 3)
+	player.block = 0
+	cs._resolve_shell()
+	if player.block != 10 or player.get_status("plating") != 9 or player.get_status("momentum") != 1:
+		errors.append("End turn shell or Momentum mismatch")
+	cs._resolve_card_effects(gd.make_card_instance("armadillo_deep_motherlode"), null)
+	if player.block != 20 or player.get_status("crystal") != 1 or player.get_status("resonance") != 2 or cs.enemies.any(func(e): return e.hp != 57):
+		errors.append("Sequential Crystal bursts or remainder failed")
+	cs.start_combat(["lioness_scout"], "combat")
+	if cs.player_view.get_status("resonance") != 0 or cs.player_view.get_status("crystal") != 1:
+		errors.append("Crystal bonuses carried between encounters")
+	cs.stop_combat()
 
 func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	var title = main._title_screen
@@ -388,7 +572,7 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 		errors.append("Dog & Cat did not start locked without Act III wins")
 	for hero in ["tiger", "chimp", "eagle", "shark", "wolf"]:
 		comp.record_act3_boss_clear(hero)
-	if comp.record_act3_boss_clear("wolf"):
+	if comp.record_act3_boss_clear("wolf") != "":
 		errors.append("A duplicate victory unlocked Dog & Cat")
 	title._select_hero("duo")
 	if comp.is_hero_unlocked("duo") or title._embark_btn.text != "LOCKED (5/6)":
@@ -444,6 +628,8 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 19:
 		errors.append("Shared cards broke the relay or Trail Bond failed to grant 7 Block")
 	cs._play_card(shield, null)
+	if enemy.get_status("scent") != 1:
+		errors.append("Trail Bond did not mark the second switch")
 	if cs.player_view.block != 31:
 		errors.append("Dog follow-up Block failed or repeat switch bonus failed")
 
@@ -457,6 +643,55 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	if not cs.last_partner.is_empty():
 		errors.append("Partner relay persisted into a new fight")
+
+	print("   Checking Scent, Fetch and discard order...")
+	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
+	for e in cs.enemies:
+		e.hp = 100
+		e.block = 0
+		e.statuses.clear()
+		e.add_status("scent", 7)
+	enemy = cs.enemies[0]
+	var flurry = gd.make_card_instance("duo_scarlet_flurry")
+	if cs._attack_preview(flurry, enemy) != "13 × 4":
+		errors.append("Scent cap or multi-hit preview wrong")
+	cs._resolve_card_effects(flurry, enemy)
+	if enemy.hp != 48 or enemy.get_status("scent") != 5:
+		errors.append("Scent must affect every hit and consume once before reapplication")
+	cs._resolve_card_effects(gd.make_card_instance("duo_run_them_down"), null)
+	if enemy.hp != 12 or cs.enemies[1].hp != 64 or cs.enemies.any(func(e): return e.get_status("scent") != 4):
+		errors.append("Pursuit did not resolve consistently on all targets")
+
+	cs.start_combat(["royal_lion_guard"], "combat")
+	enemy = cs.enemies[0]
+	var leap = gd.make_card_instance("duo_second_spring", true)
+	var fetch = gd.make_card_instance("duo_bring_it_back")
+	cs.discard_pile.assign([guard])
+	cs.hand.assign([fetch])
+	cs.energy = 2
+	cs._play_card(fetch, null)
+	if cs.energy != 1 or cs._fetched_this_turn() or cs.hand.size() != 0:
+		errors.append("A failed Fetch granted a benefit")
+	cs.discard_pile.assign([pounce, leap, guard])
+	cs.hand.assign([fetch])
+	cs._play_card(fetch, null)
+	if cs.energy != 1 or cs.hand.size() != 1 or not is_same(cs.hand[0], leap) or cs.discard_pile.has(leap):
+		errors.append("Fetch must move the latest Attack and preserve upgrades")
+	if cs._attack_preview(leap, enemy) != "16":
+		errors.append("Missing successful Fetch bonus")
+	cs._fetch_attack()
+	if cs.energy != 1 or not cs.hand.has(pounce):
+		errors.append("Fetch Energy should trigger once per turn")
+	cs.discard_pile.assign([leap])
+	while cs.hand.size() < 10:
+		cs.hand.append(guard)
+	cs._fetch_attack()
+	if cs.hand.size() != 10 or not cs.discard_pile.has(leap):
+		errors.append("Fetch lost a card when the hand was full")
+	cs.turn_number += 1
+	if cs._attack_preview(leap, enemy) != "10":
+		errors.append("Fetch bonus carried to the next turn")
+	cs.stop_combat()
 
 func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	var screen = main._blessing_screen
@@ -556,7 +791,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("HP-loss triggers")
 	var gold = rs.gold
 	cs._finish_victory()
-	if rs.gold != gold+8 or rs.max_hp != 75 or rs.hp != 20:
+	if rs.gold != gold+8 or rs.max_hp != 75 or rs.hp != 21:
 		errors.append("Post-victory relics")
 	rs.relics.clear()
 	for rid in ["amethyst_quill","moon_lantern","river_shell","sands_of_time","burning_hooves","cinder_crown","stampede_horn","emperors_bane","iron_gate","sun_star"]:
@@ -660,6 +895,53 @@ func _check_hero_after_defeat(main, errors: Array[String]) -> void:
 	if not cs.player_view.is_visible_in_tree() or cs.player_view._rig._tex == null or cs.player_view.fighter_id != "eagle":
 		errors.append("Eagle was invisible after a previous defeat")
 
+func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
+	var screen = main._event_screen
+	for shared in [false, true]:
+		main._return_to_title()
+		main._on_hero_chosen("tiger")
+		main._show_screen(screen)
+		rs.cub_den_seen = true
+		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1
+		var previous := ""
+		for cycle in 2:
+			var seen := {}
+			for i in count:
+				if shared:
+					screen.shared_event = screen.pick_coop_event()
+				screen.open_random_event()
+				await process_frame
+				var id: String = screen._last_event_id
+				if id == previous or id in seen or id == "orphaned_lion_cub" or screen._event_art.texture == null:
+					errors.append("Unexpected event in rotation: " + id)
+				seen[id] = true
+				previous = id
+				if i == 4:
+					rs.save_run(screen.resume_info())
+					rs.event_history.clear()
+					screen.open_random_event(rs.load_saved_run())
+					if rs.event_history.size() != 5 or screen._last_event_id != id:
+						errors.append("Event rotation lost on resume")
+	print("Solo and shared mystery rotations checked")
+	rs.potions.clear()
+	screen.open_random_event({"id":"reed_ferry"})
+	await process_frame
+	if not screen._choices_box.get_child(0).disabled:
+		errors.append("Allowed a sale without a potion")
+	rs.add_potion("healing_brew")
+	var gold: int = rs.gold
+	var price: int = rs.card_remove_cost
+	for id in ["reed_ferry", "buried_toll", "night_watch", "thorn_school"]:
+		screen.open_random_event({"id":id})
+		await process_frame
+		screen._choices_box.get_child(0).pressed.emit()
+	if not rs.potions.is_empty() or rs.gold != gold + 65 + mini(84, 20 + 8 * rs.relics.size()) or rs.card_remove_cost != price - 35:
+		errors.append("New mystery event costs or rewards incorrect")
+	if rs.deck.filter(func(card): return card.get("upgraded", false)).size() != 2:
+		errors.append("Thorn School should upgrade two distinct cards")
+	rs.delete_saved_run()
+	main._return_to_title()
+
 func _check_slash(main, rs, errors: Array[String]) -> void:
 	main._on_hero_chosen("tiger")
 	var cs = main._combat_screen
@@ -669,15 +951,22 @@ func _check_slash(main, rs, errors: Array[String]) -> void:
 	events._last_event_id = ""
 	for i in 30000:
 		var event = events._pick_event()
-		if event.id == events._last_event_id:
-			errors.append("Repeated event")
-			return
-		events._last_event_id = event.id
 		if event.id == "orphaned_lion_cub":
 			dens += 1
 	print("Slash dens per 30,000 solo events: ", dens)
 	if dens < 420 or dens > 740:
 		errors.append("Unexpected den frequency")
+	events.open_random_event({"id": "orphaned_lion_cub"})
+	rs.save_run({"screen": "map"})
+	rs.cub_den_seen = false
+	rs.load_saved_run()
+	if not rs.cub_den_seen:
+		errors.append("Forgot the den visit without recruiting Slash")
+	events._last_event_id = ""
+	for i in 1000:
+		if events._pick_event().id == "orphaned_lion_cub":
+			errors.append("Den offered twice without recruiting Slash")
+			break
 	main._show_screen(cs)
 	cs.start_combat(["lion_cub_30"], "elite", 30)
 	main._save_and_quit_to_title()
@@ -719,6 +1008,8 @@ func _check_slash(main, rs, errors: Array[String]) -> void:
 
 	main._return_to_title()
 	main._on_hero_chosen("tiger")
+	if rs.cub_den_seen:
+		errors.append("Den visit carried into a new run")
 	events._resolve_choice({"action": "fight_cub_60_curse"})
 	if cs._cub_reward_hp != 45 or rs.deck.back().id != "injury":
 		errors.append("Fierce challenge must grant Injury and offer 45 HP Slash")
@@ -853,7 +1144,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	widget.card_clicked.emit(widget)
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.max_hp != before + 6 or reward.offer.has("cards") or rs.gold != original_gold:
+	if rs.max_hp != before + 8 or reward.offer.has("cards") or rs.gold != original_gold:
 		errors.append("Claimed card was lost or offered twice")
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")

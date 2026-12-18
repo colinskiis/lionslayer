@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-10"
+const BEACON := "LionSlayer-LAN-13"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -15,6 +15,13 @@ const MAX_PLAYERS := 4
 # Peer IDs own independent hands, readiness barriers and action counters.
 var guests := {}
 var party_size := 1
+var party_ids := []
+var my_slot := 0
+var ballots := {}
+var resolving := false
+var voting_open := false
+var map_generation := 0
+var action_notes := []
 var deadline := 0
 var handshake := false
 var host_address := ""
@@ -46,6 +53,100 @@ var start := Button.new()
 var resume := Button.new()
 var host_btn := Button.new()
 var join_btn := Button.new()
+var mode_btn := Button.new()
+var nearby := false
+var bridge: Dictionary = {}
+var bridge_reply := ""
+var bridge_deadline := 0
+var room_code := ""
+const CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+func _bridge_path() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("LionNearby")
+
+func _supports_nearby() -> bool:
+	return OS.get_name() == "macOS" and OS.get_version().get_slice(".", 0).to_int() >= 12 and FileAccess.file_exists(_bridge_path())
+
+func _set_mode(use_nearby: bool) -> void:
+	if udp:
+		udp.close()
+		udp = null
+	nearby = use_nearby
+	mode_btn.text = "Switch to Wi-Fi LAN" if nearby else "Switch to Nearby Mac"
+	address.clear()
+	address.placeholder_text = "Enter the host’s Nearby code to join" if nearby else "Host IP address · auto-filled when discovered"
+	join_btn.text = "Join with code" if nearby else "Join game"
+	host_btn.text = ("Host nearby" if nearby else "Host game") + "  ·  " + RunState.LEVELS[level]
+	info.text = "Keep Wi-Fi on. Host to get a code, or enter a friend’s code." if nearby else "Your hero  ·  " + GameData.HEROES[hero].name
+
+	if not nearby:
+		udp = PacketPeerUDP.new()
+		if udp.bind(PORT + 1, "0.0.0.0") != OK:
+			udp = null
+			info.text = "Discovery unavailable. Enter the host’s Wi-Fi address below."
+
+func _start_bridge() -> void:
+	bridge = OS.execute_with_pipe(_bridge_path(), ["host" if hosting else "guest", str(PORT + 2)], false)
+	if bridge.is_empty():
+		_bridge_error("Could not launch Nearby. Check that both Macs have the full app.")
+		return
+	bridge.stdio.store_line(room_code)
+	bridge.stdio.flush()
+	bridge_reply = ""
+	bridge_deadline = Time.get_ticks_msec() + 35000
+	host_btn.hide()
+	join_btn.hide()
+	mode_btn.hide()
+	address.hide()
+	info.text = "Opening nearby room…" if hosting else "Looking for the nearby host… Keep both Macs awake with Wi-Fi on."
+
+func _bridge_error(message: String) -> void:
+	var retry := "" if hosting else room_code
+	close()
+	open(hero, message)
+	address.text = retry
+
+func _poll_bridge(now: int) -> void:
+	if not OS.is_process_running(bridge.pid):
+		if active:
+			_disconnected()
+		else:
+			_bridge_error("Nearby closed. Check Local Network access and try hosting again.")
+		return
+	if not bridge_deadline:
+		return
+	if now >= bridge_deadline:
+		_bridge_error("Nearby timed out. Check the code and Local Network access on both Macs.")
+		return
+	var pipe: FileAccess = bridge.stdio
+	for i in 8:
+		var part := pipe.get_buffer(1)
+		if part.is_empty(): return
+		if part[0] == 10:
+			bridge_deadline = 0
+			if hosting and bridge_reply == "0":
+				host_address = room_code.substr(0,4) + "  " + room_code.substr(4,4) + "  " + room_code.substr(8)
+				_lobby()
+			elif not hosting and bridge_reply.is_valid_int() and int(bridge_reply) > 0 and int(bridge_reply) <= 65535:
+				_join_peer("127.0.0.1", int(bridge_reply))
+			else:
+				_bridge_error("Nearby could not open the room.")
+			return
+		if part[0] < 48 or part[0] > 57 or bridge_reply.length() >= 5:
+			_bridge_error("Unexpected Nearby response.")
+			return
+		bridge_reply += char(part[0])
+
+func _stop_bridge() -> void:
+	bridge_deadline = 0
+	if not bridge.is_empty() and OS.is_process_running(bridge.pid):
+		OS.kill(bridge.pid)
+	bridge = {}
+	room_code = ""
+
+func _exit_tree() -> void:
+	_stop_bridge()
+
 
 func _ready() -> void:
 	hide()
@@ -72,7 +173,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	var rules := Label.new()
-	rules.text = "Use the same game version and Wi-Fi on every Mac.\nThe host picks the route and difficulty. Everyone must end their turn.\nEnemies attack everyone. If one hero falls, the run ends."
+	rules.text = "Use the same game version and connection mode on every Mac.\nVote on the route together. The host sets difficulty. Everyone must end their turn.\nEnemies attack everyone. If one hero falls, the run ends."
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(rules)
 	info.custom_minimum_size = Vector2(490, 64)
@@ -87,6 +188,8 @@ func _ready() -> void:
 		if join_btn.is_visible_in_tree():
 			join_game())
 	column.add_child(address)
+	_button(mode_btn, "", func(): _set_mode(not nearby))
+	nearby = _supports_nearby()
 	_button(host_btn, "Host game", host_game)
 	_button(join_btn, "Join game", join_game)
 	_button(resume, "Resume together", begin.bind(true))
@@ -115,24 +218,20 @@ func open(selected: String, message := "") -> void:
 	hosting = false
 	deadline = 0
 	level = main._title_screen.difficulty
-	host_btn.text = "Host game  ·  " + RunState.LEVELS[level]
+	_set_mode(nearby)
 	show()
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	info.text = message if message else "Your hero  ·  " + GameData.HEROES[hero].name
+	if message: info.text = message
 	var unlocked := Compendium.is_hero_unlocked(hero)
 	if not unlocked:
 		info.text = "Choose an unlocked hero first."
+	mode_btn.visible = unlocked and _supports_nearby()
 	host_btn.visible = unlocked
 	join_btn.visible = unlocked
 	address.visible = unlocked
 	address.clear()
 	resume.hide()
 	start.hide()
-	udp = PacketPeerUDP.new()
-	if udp.bind(PORT + 1, "0.0.0.0") != OK:
-		udp = null
-		if not message and unlocked:
-			info.text = "Discovery unavailable. Enter the host’s Wi-Fi address below."
 
 func _connect_peer() -> void:
 	if udp:
@@ -141,6 +240,7 @@ func _connect_peer() -> void:
 	# Guests only talk to the host. No guest-to-guest ENet channels are needed.
 	multiplayer.server_relay = false
 	multiplayer.multiplayer_peer = peer
+	mode_btn.hide()
 	host_btn.hide()
 	join_btn.hide()
 	address.hide()
@@ -155,13 +255,22 @@ func _connect_peer() -> void:
 
 func host_game() -> void:
 	peer = ENetMultiplayerPeer.new()
-	peer.set_bind_ip("0.0.0.0")
-	if peer.create_server(PORT, MAX_PLAYERS - 1) != OK:
+	if nearby:
+		peer.set_bind_ip("127.0.0.1")
+	else:
+		peer.set_bind_ip("0.0.0.0")
+	if peer.create_server(PORT + 2 if nearby else PORT, MAX_PLAYERS - 1) != OK:
 		info.text = "Could not host. Check for another game on this Mac."
 		peer = null
 		return
 	hosting = true
 	_connect_peer()
+	if nearby:
+		room_code = ""
+		for byte in Crypto.new().generate_random_bytes(12):
+			room_code += CODE_ALPHABET[byte % 32]
+		_start_bridge()
+		return
 	udp = PacketPeerUDP.new()
 	udp.set_broadcast_enabled(true)
 	udp.set_dest_address("255.255.255.255", PORT + 1)
@@ -187,7 +296,7 @@ func _lobby() -> void:
 		matches = matches and checkpoint in guest.keys_saved
 		old_matches = old_matches and previous_key in guest.keys_saved
 	var summary := ", ".join(names) if names.size() else "Waiting for players…"
-	info.text = "Host IP  ·  %s\n%d / 4 connected  ·  %s" % [host_address, party_size, summary]
+	info.text = ("Nearby code  ·  " if nearby else "Host IP  ·  ") + "%s\n%d / 4 connected  ·  %s" % [host_address, party_size, summary]
 	start.visible = not guests.is_empty()
 	resume.visible = start.visible and (matches or old_matches)
 	resume.set_meta("key", checkpoint if matches else previous_key)
@@ -195,19 +304,35 @@ func _lobby() -> void:
 	_send("lobby", [party_size, level, GameData.HEROES[hero].species])
 
 func join_game() -> void:
+	handshake = false
+	if nearby:
+		room_code = address.text.to_upper().replace(" ", "").replace("-", "")
+		if room_code.length() != 12 or not Array(room_code.split("")).all(func(c): return c in CODE_ALPHABET):
+			info.text = "Enter the 12 characters shown on the host Mac."
+			return
+		hosting = false
+		_start_bridge()
+		return
 	var ip := address.text.strip_edges()
 	if not ip.is_valid_ip_address() or ":" in ip:
 		info.text = "Enter the numeric IPv4 address shown on the host Mac."
 		return
+	_join_peer(ip, PORT)
+
+func _join_peer(ip: String, port: int) -> void:
 	hosting = false
 	peer = ENetMultiplayerPeer.new()
-	if peer.create_client(ip, PORT) != OK:
+	if peer.create_client(ip, port) != OK:
+		if nearby:
+			peer = null
+			_bridge_error("Nearby could not open the local game connection.")
+			return
 		info.text = "Could not join. Check the host address."
 		peer = null
 		return
 	_connect_peer()
 	deadline = Time.get_ticks_msec() + 12000
-	info.text = "Connecting to %s… Allow Local Network access on both Macs." % ip
+	info.text = "Found nearby host. Joining…" if nearby else "Connecting to %s… Allow Local Network access on both Macs." % ip
 
 func _new_game() -> void:
 	if hosting:
@@ -243,6 +368,9 @@ func _connected() -> void:
 func _join_failed() -> void:
 	if not peer:
 		return
+	if nearby:
+		_bridge_error("Nearby host found but the game did not reply. Check both game versions.")
+		return
 	var attempted := address.text
 	var issue := "Host reached, but the lobby didn’t respond. Check v%s on both Macs." % version if handshake else "No reply from %s. Check the IP and use the same non-guest Wi-Fi." % attempted
 	close()
@@ -268,6 +396,7 @@ func _disconnected() -> void:
 	open(hero, "Connection ended. Reconnect to resume the last shared map.")
 
 func _drop_connection() -> void:
+	_stop_bridge()
 	deadline = 0
 	if peer:
 		peer.close()
@@ -294,6 +423,11 @@ func close() -> void:
 	party_size = 1
 	confirming = false
 	local.network = null
+	_reset_ballots()
+	main._map_screen.party = null
+	main._map_screen.ink.party = null
+	main._map_screen.ink.set_party([])
+	party_ids.clear()
 	main._map_screen.can_choose = true
 	main._top_hud._potion_popup.set_item_disabled(1, false)
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
@@ -303,10 +437,12 @@ func close() -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
+	if not bridge.is_empty():
+		_poll_bridge(now)
 	if deadline and now >= deadline:
 		_join_failed()
 		return
-	if visible and udp:
+	if visible and udp and not nearby:
 		if hosting and peer:
 			if now >= next_beacon and not confirming and party_size < MAX_PLAYERS:
 				udp.put_packet(BEACON.to_utf8_buffer())
@@ -354,9 +490,15 @@ func _receive(kind: String, data: Array) -> void:
 		elif kind == "saved" and at_map and data == [checkpoint]:
 			guest.saved = true
 			if guests.values().all(func(g): return g.saved):
-				status.text = "Choose the route"
-				main._map_screen.can_choose = true
-				main._map_screen.refresh_map(false)
+				_send("voting", [checkpoint])
+				_open_ballot()
+		elif kind == "vote" and data.size() == 2 and data[0] == checkpoint and data[1] is String:
+			_record_vote(guest.slot, data[1])
+		elif kind == "click" and data.size() == 2 and data[0] == RunState.act_index and _valid_point(data[1]):
+			_relay_point(guest.slot, data[1], true)
+		elif kind == "mark" and data.size() == 4 and data[0] == RunState.act_index:
+			if data[1] in ["pen","eraser","clear"] and _valid_point(data[2]) and _valid_point(data[3]):
+				mark_map(data[1], data[2], data[3])
 		elif kind == "ready" and not guest.ready and not fighting:
 			if not _import_guest(data, guest.screen):
 				_disconnected()
@@ -377,19 +519,36 @@ func _receive(kind: String, data: Array) -> void:
 			awaiting_new_run = true
 			start.text = "Replace co-op save"
 			start.show()
-		elif kind == "begin" and data.size() == 3:
+		elif kind == "begin" and data.size() == 5:
 			if data[0] == "" and (checkpoint or previous_key) and not (awaiting_new_run and not start.visible):
 				_disconnected()
 				return
 			level = data[1]
 			party_size = data[2]
+			party_ids = data[3]
+			my_slot = data[4]
 			resume.set_meta("key", data[0])
 			begin(data[0] != "")
 		return
 	match kind:
+		"voting":
+			if at_map and data == [checkpoint]: _open_ballot()
+		"votes":
+			if at_map and data[0] == checkpoint: _display_votes(data[1], data[2])
+		"click":
+			if data[0] == RunState.act_index:
+				main._map_screen.ink.pointer(data[1], data[2], true)
+		"mark":
+			if data[0] == RunState.act_index:
+				main._map_screen.ink.apply_mark(data[1], data[2], data[3])
+		"played":
+			if fighting: _show_action(data)
 		"map":
 			if at_map:
 				RunState.map_rows = data[0]
+				RunState.map_marks.assign(data[2])
+				party_ids = data[3]
+				main._map_screen.ink.set_party(party_ids)
 				if _save_map(data[1]):
 					_send("saved", [checkpoint])
 					main._map_screen.refresh_map(false)
@@ -420,7 +579,13 @@ func begin(continuing: bool) -> void:
 	deadline = 0
 	if hosting:
 		peer.refuse_new_connections = true
-		_send("begin", [key, level, party_size])
+		party_ids = [RunState.hero_id if continuing else hero]
+		my_slot = 0
+		for g in guests.values():
+			g.slot = party_ids.size()
+			party_ids.append(g.hero)
+		for id in guests:
+			_send("begin", [key, level, party_size, party_ids, guests[id].slot], id)
 		for guest in guests.values():
 			var remote := CombatScreen.new()
 			remote.secondary = true
@@ -432,6 +597,9 @@ func begin(continuing: bool) -> void:
 			remote.hide()
 			add_child(remote)
 	active = true
+	main._map_screen.party = self
+	main._map_screen.ink.party = self
+	main._map_screen.ink.set_party(party_ids)
 	hide()
 	status.show()
 	status.text = "Co-op  ·  Choose a blessing"
@@ -513,7 +681,11 @@ func _try_map() -> void:
 		member.run_state.act_index = RunState.act_index
 	var key := checkpoint if resume_map else Crypto.new().generate_random_bytes(12).hex_encode()
 	if _save_map(key):
-		_send("map", [RunState.map_rows, key])
+		party_ids = [RunState.hero_id]
+		for member in local.teammates:
+			party_ids.append(member.run_state.hero_id)
+		main._map_screen.ink.set_party(party_ids)
+		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids])
 
 func _save_map(key: String) -> bool:
 	if not resume_map and RunState.has_saved_run():
@@ -531,7 +703,7 @@ func _save_map(key: String) -> bool:
 	if RunState.get_saved_run_info().get("checkpoint") != key:
 		_save_error()
 		return false
-	status.text = "Waiting for party…" if hosting else "Host choosing the route…"
+	status.text = "Waiting for party…"
 	return true
 
 func _save_error() -> void:
@@ -539,6 +711,8 @@ func _save_error() -> void:
 	info.text = "Could not save co-op progress. Check free space on this Mac."
 
 func _depart() -> void:
+	_reset_ballots()
+	main._map_screen.can_choose = false
 	for g in guests.values():
 		g.ready = false
 		g.saved = false
@@ -562,6 +736,9 @@ func choose(node: Dictionary) -> void:
 		_fight(ids, node.type)
 
 func _clear_ally() -> void:
+	for note in action_notes:
+		if is_instance_valid(note): note.queue_free()
+	action_notes.clear()
 	if is_instance_valid(ally):
 		ally.queue_free()
 		ally = null
@@ -745,3 +922,145 @@ func _sync(data: Array) -> void:
 	if local._dragging_card.is_empty():
 		local._refresh_all_ui()
 	RunState.state_changed.emit()
+
+func _reset_ballots() -> void:
+	map_generation += 1
+	resolving = false
+	voting_open = false
+	ballots.clear()
+	main._map_screen.ink.votes = {}
+	main._map_screen.ink.highlight = ""
+	main._map_screen.ink.chant = ""
+	main._map_screen.ink.queue_redraw()
+
+func _open_ballot() -> void:
+	_reset_ballots()
+	voting_open = true
+	main._map_screen.can_choose = true
+	main._map_screen.refresh_map(false)
+	status.text = "Vote for the next stop  ·  0/%d" % party_size
+
+func vote(id: String) -> void:
+	if not voting_open or resolving or ballots.get(my_slot) == id: return
+	if not id in RunState.get_available_next_node_ids(): return
+	if hosting:
+		_record_vote(0, id)
+	else:
+		_send("vote", [checkpoint, id])
+
+func _record_vote(slot: int, id: String) -> void:
+	if not at_map or not voting_open or resolving or not id in RunState.get_available_next_node_ids(): return
+	if ballots.get(slot) == id: return
+	ballots[slot] = id
+	var choices := []
+	for node in ballots.values():
+		if not choices.has(node): choices.append(node)
+	var winner := ""
+	if ballots.size() == party_size:
+		winner = choices[0] if choices.size() == 1 else choices[RunState.rng.randi_range(0, choices.size()-1)]
+	_send("votes", [checkpoint, ballots, winner])
+	_display_votes(ballots, winner)
+
+func _display_votes(votes: Dictionary, winner: String) -> void:
+	ballots = votes.duplicate()
+	var ink = main._map_screen.ink
+	ink.votes = ballots
+	ink.queue_redraw()
+	status.text = ("Vote cast" if ballots.has(my_slot) else "Choose a stop") + "  ·  %d/%d" % [ballots.size(), party_size]
+	if winner.is_empty(): return
+	resolving = true
+	main._map_screen.can_choose = false
+	var generation := map_generation
+	var choices := []
+	for id in ballots.values():
+		if not choices.has(id): choices.append(id)
+	if choices.size() > 1:
+		choices.sort()
+		var words := ["Eeny…", "Meeny…", "Miny…", "Mo!"]
+		for i in words.size():
+			var index := posmod(choices.find(winner) + i - 3, choices.size())
+			ink.highlight = choices[index]
+			ink.chant = words[i]
+			ink.queue_redraw()
+			status.text = "Split vote  ·  Drawing a path"
+			AudioManager.play("click" if i < 3 else "gold")
+			await get_tree().create_timer([0.24,0.29,0.36,0.54][i]).timeout
+			if generation != map_generation: return
+	if hosting:
+		main._on_map_node_selected(RunState.visit_node(winner))
+
+func _valid_point(point: Variant) -> bool:
+	return point is Vector2 and point.is_finite() and Rect2(0,0,2048,4096).has_point(point)
+
+func mark_map(tool: String, start_point: Vector2, end_point: Vector2) -> void:
+	# Echo edits in host order so simultaneous erasing and drawing agree.
+	if hosting: main._map_screen.ink.apply_mark(tool, start_point, end_point)
+	_send("mark", [RunState.act_index, tool, start_point, end_point])
+
+func point_map(pos: Vector2, click: bool) -> void:
+	if hosting:
+		_relay_point(0, pos, click)
+	elif click:
+		_send("click", [RunState.act_index, pos])
+	else:
+		_cursor.rpc_id(1, RunState.act_index, my_slot, pos)
+
+@rpc("any_peer","call_remote","unreliable_ordered", 1)
+func _cursor(act: int, slot: int, pos: Vector2) -> void:
+	if not active or act != RunState.act_index or not _valid_point(pos): return
+	var sender := multiplayer.get_remote_sender_id()
+	if hosting:
+		if guests.has(sender): _relay_point(guests[sender].slot, pos, false)
+	elif sender == 1 and slot >= 0 and slot < party_size and slot != my_slot:
+		main._map_screen.ink.pointer(slot, pos, false)
+
+func _relay_point(slot: int, pos: Vector2, click: bool) -> void:
+	if slot != 0: main._map_screen.ink.pointer(slot, pos, click)
+	for id in guests:
+		if guests[id].slot == slot: continue
+		if click:
+			_send("click", [RunState.act_index, slot, pos], id)
+		else:
+			_cursor.rpc_id(id, RunState.act_index, slot, pos)
+
+func played(actor: CombatScreen, title: String, kind: String, target: FighterView) -> void:
+	if not hosting or not fighting: return
+	var slot := 0 if actor == local else local.teammates.find(actor) + 1
+	var data := [slot, title, kind, local.enemies.find(target)]
+	_send("played", data)
+	_show_action(data)
+
+func _show_action(data: Array) -> void:
+	var slot: int = data[0]
+	if slot == my_slot: return
+	var aim: int = data[3]
+	var label := "P%d  %s  ·  %s" % [slot+1, GameData.HEROES[party_ids[slot]].species, data[1]]
+	if aim >= 0 and aim < local.enemies.size():
+		label += "  →  " + local.enemies[aim].display_name
+		local.enemies[aim].play_hit_flash()
+	if is_instance_valid(ally):
+		if data[2] == "attack": ally.play_attack_lunge(1)
+		elif data[2] != "end": ally.play_roar_anim()
+	elif ally_rows:
+		var index := slot if slot < my_slot else slot - 1
+		var row := ally_rows.get_child(index) as Control
+		var tween := row.create_tween()
+		tween.tween_property(row, "scale", Vector2.ONE*1.09, 0.1)
+		tween.tween_property(row, "scale", Vector2.ONE, 0.25)
+	var note := UITheme.inscription(label, 17, main._map_screen.ink.TINTS[slot])
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	local.add_child(note)
+	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	note.z_index = 20
+	note.size = Vector2(maxf(560, note.get_minimum_size().x), 26)
+	note.position = Vector2((local.size.x-note.size.x)/2, 98)
+	for old in action_notes:
+		old.position.y += 25
+	if action_notes.size() >= 3: action_notes.pop_front().queue_free()
+	action_notes.append(note)
+	var fade := note.create_tween()
+	fade.tween_interval(1.6)
+	fade.tween_property(note, "modulate:a", 0.0, 0.4)
+	fade.tween_callback(func():
+		action_notes.erase(note)
+		note.queue_free())

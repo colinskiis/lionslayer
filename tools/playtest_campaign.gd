@@ -36,6 +36,11 @@ const BUILDS := {
 		"Follow-ups": ["shielding_dash", "rooftop_step", "strike_from_cover", "crossing_paths", "two_against_the_pride"],
 		"Cat Ambush": ["rake_and_run", "rooftop_step", "bay_and_bite", "strike_from_cover", "ember_ambush"],
 		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
+		"Scent Hunt": ["rake_and_run", "ember_ambush"],
+		"Fetch": [],
+	},
+	"armadillo": {
+		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
 	},
 }
 const RELIC_VALUE := {
@@ -68,13 +73,18 @@ func _play_series() -> void:
 		return
 	var count := OS.get_environment("LION_PLAYTEST_COUNT").to_int()
 	var start_index := OS.get_environment("LION_PLAYTEST_START").to_int()
+	var policy := OS.get_environment("LION_PLAYTEST_POLICY")
 	var only_hero := OS.get_environment("LION_PLAYTEST_HERO")
 	for hero in BUILDS:
 		if not only_hero.is_empty() and hero != only_hero:
 			continue
 		for offset in range(count):
 			var index := start_index + offset
-			var build: String = BUILDS[hero].keys()[index % 3]
+			var build: String = BUILDS[hero].keys()[index % BUILDS[hero].size()]
+			if policy == "open":
+				build = "Open"
+			elif policy.is_valid_int() and policy.to_int() >= 1 and policy.to_int() <= BUILDS[hero].size():
+				build = BUILDS[hero].keys()[policy.to_int() - 1]
 			var run_seed := 824701 + index * 7919
 			await _play_run(hero, build, run_seed)
 			output.store_line(JSON.stringify(result))
@@ -89,7 +99,7 @@ func _play_series() -> void:
 
 func _play_run(hero: String, build: String, run_seed: int) -> void:
 	game._return_to_title()
-	theme_cards = BUILDS[hero][build].duplicate()
+	theme_cards = BUILDS[hero].get(build, []).duplicate()
 	for cid in data.CARDS:
 		var card: Dictionary = data.CARDS[cid]
 		if card.hero == hero and card.get("build") == build:
@@ -102,6 +112,7 @@ func _play_run(hero: String, build: String, run_seed: int) -> void:
 	seed(run_seed)
 	var level: int = run.LEVELS.find(OS.get_environment("LION_PLAYTEST_DIFFICULTY"))
 	game._on_hero_chosen(hero, maxi(0, level))
+	game._event_screen._last_event_id = ""
 	result.difficulty = run.LEVELS[run.difficulty]
 	for _step in range(250):
 		await process_frame
@@ -222,7 +233,13 @@ func _card_value(card: Dictionary) -> float:
 	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
 	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
+	value += int(debuffs.get("scent", 0)) * (3.5 if area else 2.4)
+	if card.get("fetch", false):
+		value += 5.5
+	if card.get("special") in ["replay", "pursuit", "echo_strike", "bank"]:
+		value += 3.0
 	var buff_values := {
+		"plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
 		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
@@ -239,6 +256,8 @@ func _card_value(card: Dictionary) -> float:
 	match special:
 		"double_if_vulnerable", "bleed_burst", "multiply_poison":
 			value += 8.0 if card.id in theme_cards else 4.0
+		"shell_bash", "impact":
+			value += 6.0
 		"soar_burst", "double_if_submerged":
 			value += 7.0
 		"energy_if_pack", "energy_if_soar", "energy_if_submerged":
@@ -362,7 +381,7 @@ func _shop() -> void:
 			var entry: Dictionary = screen._price_entries[index]
 			if entry.sold or entry.btn.disabled:
 				continue
-			var card: Dictionary = slots[index].get_child(1).card_data
+			var card: Dictionary = slots[index].get_child(0).card_data
 			offers.append(card.id)
 			var score := _draft_value(card) - _draft_threshold() - 0.042 * float(entry.price)
 			if score > best_score:
@@ -455,6 +474,10 @@ func _choose_event() -> void:
 		screen._leave_btn.pressed.emit()
 
 func _fight() -> void:
+	# Landmark before the first fight of Act III, independent of the final result.
+	if run.act_index == 2 and not result.has("mid_deck"):
+		result.mid_deck = run.deck.map(func(c): return c.id)
+		result.mid_plays = result.plays.duplicate()
 	var entry := {
 		"act": run.act_index + 1, "floor": run.floor_num, "kind": combat.encounter_kind,
 		"enemies": combat.current_enemy_ids.duplicate(), "enemy_hp": [],
@@ -714,6 +737,13 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		requested_draw += int(card.get("relay_draw", 0))
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var energy_after: int = combat.energy - int(card.cost) + int(card.get("gain_energy", 0))
+	value += int(debuffs.get("scent", 0)) * minf(turns_left, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
+	if card.get("fetch", false) and combat._fetch_index() >= 0:
+		if not combat._fetched_this_turn():
+			energy_after += 1
+			value += 6.0
+		if energy_after > 0:
+			value += 3.0
 	var refunded: bool = (
 		(special == "energy_if_soar" and player.get_status("soar") > 0)
 		or (special == "energy_if_submerged" and player.get_status("submerge") > 0)
@@ -733,6 +763,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if special == "climb_counter" and player.get_status("climb_counter") == 0:
 		value += minf(turns_left, 3.0)
 
+	value += mini(int(buffs.get("plating", 0)), 10 - player.get_status("plating")) * minf(2.0, turns_left) * defense_weight
+	value += float(buffs.get("momentum", 0)) * (1.5 + energy_after)
+	if buffs.has("crystal"):
+		var bursts := floori((int(buffs.crystal) + player.get_status("crystal")) / 3.0)
+		value += 2.0 * int(buffs.crystal) + bursts * ((11.0 + player.get_status("resonance")) * alive.size() + 5.0 * defense_weight)
 	var scaling := {
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,

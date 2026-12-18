@@ -21,6 +21,12 @@ const KEYWORD_DEFS := {
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Each Climb card played adds +25% chance (max 75%) to dodge incoming enemy attacks. Lasts 2 turns."},
+	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
+	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
+	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
+	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
+	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
+	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
 	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
 	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
@@ -42,7 +48,7 @@ func _ready() -> void:
 	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vbox)
 
-func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade := false) -> void:
+func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false) -> void:
 	var desc := GameData.get_card_description(card)
 	var width := 412 if AudioManager.reading_size >= 16 else 322
 	var found: Array[String] = []

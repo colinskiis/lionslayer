@@ -36,6 +36,8 @@ var _rig_holder: Control
 var _hero_rig: FighterRig
 var _locked_box: PanelContainer
 var _portrait_btns: Dictionary = {}
+var _comic_btn := Button.new()
+var _comic := preload("res://scripts/ui/ComicReader.gd").new()
 var _embark_btn: Button
 var _continue_row: CenterContainer
 var _continue_btn: Button
@@ -234,6 +236,26 @@ func _build_ui() -> void:
 	en_box.add_child(_energy_lbl)
 	stats_row.add_child(en_box)
 
+	_comic_btn.text = "My Comic"
+	_comic_btn.custom_minimum_size = Vector2(146, 40)
+	_comic_btn.add_theme_font_size_override("font_size", 17)
+	UITheme.set_btn_icon(_comic_btn, "ui", "compendium", 23)
+	UITheme.style_button(_comic_btn, UITheme.COL_GOLD)
+	_comic_btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color("321f16"), UITheme.COL_GOLD, 8, 1))
+	stats_row.add_child(_comic_btn)
+	_comic_btn.pressed.connect(func():
+		if not Compendium.is_hero_unlocked(_selected_hero):
+			return
+		AudioManager.play("card_draw")
+		_comic.open(_selected_hero)
+		root_vbox.visible = not _comic.visible
+	)
+	_comic.closed.connect(func():
+		root_vbox.show()
+		if is_visible_in_tree():
+			_comic_btn.grab_focus()
+	)
+
 	_desc_lbl = Label.new()
 	_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_lbl.custom_minimum_size = Vector2(480, 0)
@@ -341,13 +363,13 @@ func _build_ui() -> void:
 	var roster_row := HBoxContainer.new()
 	roster_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	roster_row.add_theme_constant_override("separation", 14)
+	roster_row.add_theme_constant_override("separation", 8)
 	bottom_bar.add_child(roster_row)
 
 	for hid in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[hid]
 		var pbtn := Button.new()
-		pbtn.custom_minimum_size = Vector2(100, 94)
+		pbtn.custom_minimum_size = Vector2(88, 94)
 		pbtn.tooltip_text = "%s — %s" % [h["name"], h["title"]]
 		pbtn.text = h["species"]
 		pbtn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -374,6 +396,7 @@ func _build_ui() -> void:
 		hero_chosen.emit(_selected_hero)
 	)
 	bottom_bar.add_child(_embark_btn)
+	add_child(_comic)
 
 func refresh_unlocks() -> void:
 	_refresh_profile_btn()
@@ -451,6 +474,7 @@ func _refresh_profile_btn() -> void:
 			_continue_btn.text = "  CONTINUE RUN  •  %s  •  %s  (Act %d, Floor %d  •  %d/%d HP)  →" % [sp, RunState.LEVELS[info.difficulty], act_num, flr, cur_hp, max_h]
 
 func _select_hero(hid: String) -> void:
+	_comic.close()
 	_selected_hero = hid
 	var h: Dictionary = GameData.HEROES[hid]
 	var accent: Color = h["accent"]
@@ -458,7 +482,7 @@ func _select_hero(hid: String) -> void:
 	var unlocked: bool = Compendium.is_hero_unlocked(hid)
 
 	# Smoothly cross-fade hero-themed title background
-	var bg_file := "title_bg_chimp.png" if hid == "chimp" else ("title_bg_eagle.png" if hid == "eagle" else ("title_bg_shark.png" if hid == "shark" else ("title_bg_wolf.png" if hid == "wolf" else "title_bg.png")))
+	var bg_file := "title_bg_%s.png" % hid if hid in ["chimp", "eagle", "shark", "wolf", "anteater"] else "title_bg.png"
 	var bg_path := GameData.ART_BG + bg_file
 	var new_bg := UITheme.load_tex(bg_path)
 	if new_bg != null and _bg_rect.texture != new_bg:
@@ -530,6 +554,8 @@ func _select_hero(hid: String) -> void:
 			UITheme.style_button(pb, Color(1.0, 0.88, 0.30) if is_sel else Color(0.34, 0.36, 0.40), Color(0.02, 0.02, 0.03, 0.98))
 			pb.modulate = Color.WHITE if is_sel else Color(0.82, 0.82, 0.86)
 
+	_comic_btn.disabled = not unlocked
+	_comic_btn.tooltip_text = "Read the story of " + h.name if unlocked else "Unlock this hero to read their comic."
 	_embark_btn.disabled = not unlocked
 	if unlocked:
 		_embark_btn.text = "EMBARK  →"
@@ -548,7 +574,9 @@ func _unlock_requirement(hero_id: String) -> Dictionary:
 	elif hero_id == "duo":
 		act = "III"
 		required = Compendium.DUO_UNLOCK_HEROES
-	var names := PackedStringArray()
+	elif hero_id == "armadillo":
+		act = "III"
+		required = Compendium.ARMADILLO_UNLOCK_HEROES
 	var checklist := PackedStringArray()
 	var count := 0
 	for hero in required:
@@ -558,13 +586,12 @@ func _unlock_requirement(hero_id: String) -> Dictionary:
 			"II": cleared = Compendium.has_beaten_act2_boss(hero)
 			_: cleared = Compendium.has_beaten_act3_boss(hero)
 		var species: String = GameData.HEROES[hero]["species"]
-		names.append(species)
-		checklist.append(("%s %s" % ["✓" if cleared else "○", species]))
+		checklist.append("%s\u00a0%s" % ["✓" if cleared else "○", species.replace(" ", "\u00a0")])
 		if cleared:
 			count += 1
 	var boss := "the Jade Queen (Act III)" if act == "III" else "the Act %s boss" % act
 	return {
-		"description": "Defeat %s with %s to unlock this hero." % [boss, ", ".join(names)],
+		"description": "Defeat %s with each hero below." % boss,
 		"progress": "%d/%d" % [count, required.size()],
 		"checklist": "  •  ".join(checklist),
 	}

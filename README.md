@@ -22,6 +22,10 @@ On Mac you can double-click **Play.command**. On Linux use the commands above. O
 
 You can also import `project.godot` in the Godot project manager and press **F5**.
 
+## Hero comics
+
+Select a hero before embarking and press **My Comic** beside their stats. Each profile can read the backstory of every hero it has unlocked. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
+
 ## Difficulty
 
 Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
@@ -34,25 +38,33 @@ Choose **Difficulty** beside the roster before embarking. Explorer is the defaul
 
 Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, remaining boss relics and other unowned relics replace further energy relic offers.
 
-For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with three rotating build preferences.
+For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with rotating build preferences.
 
 ## Local co-op for 2–4 players
 
 1. Run the same version on every computer. Pick a profile and unlocked hero, then click **Co-op**. The lobby shows the game version.
-2. On one computer choose **Host game**. Everyone else clicks **Join game** after the host address appears, or types the host’s IPv4 address and presses Return.
+2. Choose a connection method on all computers.
+   - **Nearby Mac** (Mac builds with the helper, macOS 12 or newer) — Keep Wi-Fi on and the Macs nearby. Choose **Host nearby** and share the 12-character room code only with your group. Guests enter it and choose **Join with code**. Allow Local Network access if prompted. A new room gets a new code. Apple peer-to-peer Wi-Fi and local network paths are tried automatically.
+   - **Wi-Fi LAN** (all platforms) — On Mac select **Switch to Wi-Fi LAN** if needed. Choose **Host game** on one computer. Guests click **Join game** after the host address appears, or enter the host’s IPv4 address and press Return.
 3. Wait for everyone to appear in the host’s lobby. The host chooses **Start together**. For **Resume together**, use the same profiles, host and party size.
 
-If Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
+If LAN Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
 
-The host chooses the route and difficulty. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
+Everyone votes on the next map stop. You can change your vote until the last player votes. Agreement moves the party immediately. A split triggers “Eeny, Meeny, Miny, Mo” and gives each distinct nominated stop an equal chance. Portraits mark votes, and everyone sees map cursors, clicks and drawings. Erasing or clearing affects the shared map.
+
+The host sets difficulty. During combat, teammate actions appear above the battlefield with the player's number and target. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
 
 Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Leaving a room disconnects the party. Resume from the last shared map after reconnecting. The first checkpoint follows the opening blessings. Solo combat events are excluded from shared mystery rooms.
 
 To test with disposable profiles after importing the project, run `python3 tools/verify_coop.py --players 4` with 2, 3 or 4 players. The test plays an opening fight, reconnects and accelerates subsequent encounters to check progression, victory and team defeat.
 
+To build Nearby with Xcode installed, run `tools/macos/build_nearby.sh /tmp/LionNearby`. Add `--nearby /tmp/LionNearby` to the co-op test command. To include the helper in a Mac export, run `tools/macos/install_nearby.sh "/path/to/Lion Slayer.app"` before signing the app. The helper forwards local ENet packets over an encrypted connection authenticated by the room code. It closes when the session ends.
+
 ## Slash the lion cub
 
-Find the rare Lion Cub’s Den in solo mystery rooms. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
+Mystery rooms cycle through 22 ordinary solo encounters or 14 shared co-op encounters before repeating. Saving and continuing keeps your place in the rotation.
+
+The Lion Cub’s Den can appear once per solo run, even if you choose the stash. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
 
 ## Guardian blessings
 
@@ -65,17 +77,23 @@ Use the pen in the bottom left to trace a route. The eraser removes ink inside t
 The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
-- **7 Playable Heroes** (3 starter + 4 unlockable):
+- **8 Playable Heroes** (3 starter + 5 unlockable):
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Bleed
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — **Living Deck** gives 6 Max HP per playable card in the permanent deck. Forage restores HP, Blood Price spends HP, and Earthen Armor builds Block and Thorns.
-  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with all six other heroes* — One deck and health bar, with follow-up effects for alternating Dog and Cat cards.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 8 Max HP and heals 8 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
+  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
+  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. The second Dog/Cat switch each turn marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
-- **368 Cards**, 39 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- The card expansion adds 30 illustrated cards per character. Each of the 21 builds gets four common, four uncommon and two rare cards, all upgradeable.
+- **441 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- There are 26 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
+
+### Bramble & Ember
+
+* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage to every hit of an Attack. The enemy loses one stack after the entire Attack. Apply Scent before a multi-hit card or spend a turn setting up Run Them Down.
+* **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring or Moonlit Relay after the retrieval for 6 extra damage per hit. Shared cards keep your current partner.
 
 ## Testing
 

@@ -35,7 +35,9 @@ func _check():
 			var upgraded = gd.make_card_instance(c.id, true)
 			if c.cost == upgraded.cost and gd.get_card_description(c) == gd.get_card_description(upgraded):
 				errors.append("No visible upgrade for " + c.id)
-		if builds.size() != 3 or builds.values().count(10) != 3:
+		var expected_builds := 5 if hero == "duo" else 3
+		var expected_cards := 16 if hero == "armadillo" else 10
+		if builds.size() != expected_builds or builds.values().count(expected_cards) != expected_builds:
 			errors.append("Wrong build counts for " + hero)
 		cs.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
 		await process_frame
@@ -50,9 +52,9 @@ func _check():
 				cs.last_partner = "dog" if card.get("partner") == "cat" else "cat"
 				cs.player_view.statuses.clear()
 				cs.player_view.climb_dodge_pct = 0
-				cs.player_view.hp = 40
+				cs.player_view.hp = mini(40, run.max_hp)
 				cs.player_view.block = 0
-				run.hp = 40
+				run.hp = cs.player_view.hp
 				for e in cs.enemies:
 					e.hp = e.max_hp
 					e.block = 0
@@ -89,7 +91,7 @@ func _check():
 			if i >= run.deck.size() or run.deck[i].id != cards[i] or run.deck[i].upgraded != (i % 2 == 0):
 				errors.append("Save mismatch for " + cards[i])
 		print(hero, " ", builds)
-	if played != 420 or art.size() != 210:
+	if played != 556 or art.size() != 278:
 		errors.append("Unexpected totals")
 	print("Played ", played, " variants. Art paths ", art.size(), ". Errors ", errors)
 	main.queue_free()

@@ -9,16 +9,35 @@ var main
 var net
 var run
 var screen
+var session := 0
 
 func _initialize() -> void:
 	call_deferred("_test")
 
 func _connect_pair(again: bool) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
-	net.open(["tiger", "chimp", "eagle", "tiger"][slot])
+	if slot in [2, 3]:
+		var comp = root.get_node("Compendium")
+		var required = comp.DUO_UNLOCK_HEROES if slot == 2 else comp.ARMADILLO_UNLOCK_HEROES
+		for id in required:
+			comp.act3_boss_beaten_heroes[id] = true
+	net.open(["tiger", "chimp", "duo", "armadillo"][slot])
+	session += 1
+	var room_dir := OS.get_environment("LS_ROOM")
+	var file := room_dir.path_join("room%d" % session)
+	var deadline := Time.get_ticks_msec() + 45000
 	if host:
 		net.host_game()
+		if room_dir != "":
+			assert(net.room_code.length() == 12)
+			var output := FileAccess.open(file, FileAccess.WRITE)
+			output.store_string(net.room_code)
+			output.close()
 		while not net.start.visible or net.party_size != count:
+			if Time.get_ticks_msec() > deadline:
+				push_error("Lobby timed out with %d players" % net.party_size)
+				quit(2)
+				return
 			await process_frame
 		assert(not again or net.resume.visible)
 		if again:
@@ -27,14 +46,24 @@ func _connect_pair(again: bool) -> void:
 			net.start.pressed.emit()
 	else:
 		await create_timer(0.5).timeout
-		if not again and count == 2 and ip == "127.0.0.1":
+		if room_dir != "":
+			while not FileAccess.file_exists(file):
+				await process_frame
+			net.address.text = FileAccess.get_file_as_string(file).to_lower()
+		elif not again and count == 2 and ip == "127.0.0.1":
 			while net.address.text.is_empty():
 				await process_frame
 			assert(net.address.text == "127.0.0.1")
 		else:
 			net.address.text = ip
 		net.join_game()
+		if room_dir != "":
+			assert(net.room_code.length() == 12)
 	while not net.active:
+		if Time.get_ticks_msec() > deadline:
+			push_error("Could not start co-op: " + net.info.text)
+			quit(2)
+			return
 		if net.awaiting_new_run and net.start.visible:
 			net.start.pressed.emit()
 		await process_frame
@@ -44,7 +73,7 @@ func _connect_pair(again: bool) -> void:
 	while net.status.text.contains("Waiting"):
 		await process_frame
 	print("SHARED MAP ", net.checkpoint, " ", run.hero_id, " ", run.floor_num)
-	assert(net.at_map and main._map_screen.can_choose == host)
+	assert(net.at_map and main._map_screen.can_choose)
 	assert(run.difficulty == 2)
 	if host:
 		await create_timer(0.18).timeout
@@ -60,18 +89,37 @@ func _test() -> void:
 	net = main.coop
 	screen = net.local
 	await _connect_pair(false)
+	net.point_map(Vector2(145,140), true)
+	net.mark_map("pen", Vector2(20,20+30*slot), Vector2(90,20+30*slot))
+	await create_timer(0.45).timeout
+	assert(run.map_marks.size() == count)
+	assert(main._map_screen.ink.pointers.size() == count-1)
 	if host:
-		var nid = run.get_available_next_node_ids()[0]
-		main._on_map_node_selected(run.visit_node(nid))
+		net.mark_map("eraser", Vector2(50,20), Vector2(50,20))
+	await create_timer(0.55).timeout
+	assert(run.map_marks.size() == count + 1)
+	await create_timer(0.25).timeout
+	if slot == 1: net.mark_map("clear", Vector2.ZERO, Vector2.ZERO)
+	await create_timer(0.55).timeout
+	assert(run.map_marks.is_empty())
+	var options = run.get_available_next_node_ids()
+	net.vote("invalid")
+	net.vote(options[slot % options.size()])
+	if options.size() > 1:
+		await create_timer(0.4).timeout
+		assert(net.resolving and main._map_screen.ink.highlight in options)
+		print("SPLIT VOTE PASS")
 	while not net.fighting or not screen.is_player_turn:
 		await process_frame
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
+	var saw_teammate := false
 	var turn := 0
 	if host:
 		while screen.teammates.any(func(m): return m.run_state.stats_cards_played == 0) and net.fighting:
 			await process_frame
 	while net.fighting:
 		await process_frame
+		if not net.action_notes.is_empty(): saw_teammate = true
 		if not screen.is_player_turn or screen.combat_over or net.pending or turn == screen.turn_number:
 			continue
 		if screen.turn_number == 1 and run.potions.size() > 0:
@@ -88,6 +136,8 @@ func _test() -> void:
 			turn = screen.turn_number
 			print("END ", turn," ", run.hp)
 			screen._on_end_turn_pressed()
+	assert(saw_teammate)
+	print("TEAM ACTION PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
 	var hp = run.hp
@@ -109,8 +159,9 @@ func _test() -> void:
 	main._return_to_title()
 	await create_timer(0.4).timeout
 	await _connect_pair(false)
+	net.vote(run.get_available_next_node_ids()[0])
+	while not net.fighting: await process_frame
 	if host:
-		main._on_map_node_selected(run.visit_node(run.get_available_next_node_ids()[0]))
 		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == "chimp").front()
 		victim._receive_party_damage(10000, true, "Defeat test")
 		victim._check_combat_end()
@@ -138,17 +189,18 @@ func _verify_transitions() -> void:
 			break
 		match main._current_screen:
 			main._map_screen:
-				if host and main._map_screen.can_choose:
+				if main._map_screen.can_choose and not net.ballots.has(net.my_slot):
 					var nid = run.get_available_next_node_ids()[0]
 					print("VISIT ", run.act_index, " ", nid, " ", run.get_node_by_id(nid).type)
-					main._on_map_node_selected(run.visit_node(nid))
+					net.vote(nid)
+					await create_timer(0.04).timeout
 			main._combat_screen:
 				if host and not screen.combat_over:
 					for enemy in screen._living_enemies():
 						enemy.receive_damage(10000, true)
 					screen._check_combat_end()
 					if not screen.combat_over:
-						await create_timer(0.25).timeout
+						await create_timer(0.55).timeout
 				if not phase_seen and run.act_index == 4 and screen.encounter_kind == "boss" and screen.enemies[0]._phase_name != "":
 					phase_seen = true
 					print("BLOODMOON ", screen.enemies[0].max_hp)

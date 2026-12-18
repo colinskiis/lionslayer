@@ -5,6 +5,7 @@ signal node_selected(node_data: Dictionary)
 signal peek_closed
 
 var can_choose := true
+var party = null
 var _peek_mode: bool = false
 var _close_peek_btn: Button
 var _boss_preview_box: VBoxContainer
@@ -268,8 +269,10 @@ func refresh_map(is_peek: bool = false) -> void:
 				AudioManager.play("click")
 				if not can_choose or _peek_mode or ink.mode != "":
 					return
-				var visited := RunState.visit_node(nid)
-				node_selected.emit(visited)
+				if party:
+					party.vote(nid)
+				else:
+					node_selected.emit(RunState.visit_node(nid))
 			)
 			mc.add_child(btn)
 			if is_avail or is_cur:

@@ -35,6 +35,9 @@ var cards_played_this_turn: int = 0
 var last_partner: String = ""
 var _starter_triggers := {}
 var _guardian_state := {}
+const BASE_ANT_CAP := 5
+var _red_label := Label.new()
+var _black_label := Label.new()
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var combat_over: bool = false
@@ -195,6 +198,19 @@ func _build_layout() -> void:
 	log_button.pressed.connect(func():
 		log_requested.emit("\n".join(_entries))
 	)
+	var colony := VBoxContainer.new()
+	colony.add_theme_constant_override("separation", 0)
+	for label in [_red_label, _black_label]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_constant_override("outline_size", 4)
+		label.mouse_filter = Control.MOUSE_FILTER_STOP
+		label.tooltip_text = KeywordTooltip.KEYWORD_DEFS.Ants.desc
+		label.hide()
+		colony.add_child(label)
+	_red_label.add_theme_color_override("font_color", Color("ff907b"))
+	_black_label.add_theme_color_override("font_color", Color("c0deff"))
+	left_col.add_child(colony)
 	left_col.add_child(log_button)
 	left_col.add_child(orb_center)
 
@@ -290,6 +306,11 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	last_partner = ""
 	_starter_triggers.clear()
 	_guardian_state.clear()
+	if run_state.hero_id == "anteater":
+		_guardian_state.ant_cap = BASE_ANT_CAP
+		_guardian_state.red_ants = 2
+		_guardian_state.black_ants = 2
+		_guardian_state.red_ants_out = false
 	max_energy = run_state.base_energy
 
 	var act := run_state.get_current_act()
@@ -365,6 +386,11 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
+	if run_state.has_relic("sunscale"):
+		_buff_player("momentum", 2)
+		_buff_player("plating", 2)
+		_buff_player("crystal", 1)
+		run_state.trigger_relic("sunscale")
 	if run_state.has_relic("ancient_footprints"):
 		player_view.gain_block(8)
 	if run_state.has_relic("heron_feather"):
@@ -443,6 +469,21 @@ func _tiger_guard(trigger: String, amount: int) -> void:
 	run_state.trigger_relic("savage_fang")
 
 func _buff_player(status: String, amount: int) -> void:
+	if status == "plating":
+		amount = mini(amount, 10 - player_view.get_status("plating"))
+	if status == "crystal":
+		var total := player_view.get_status("crystal") + amount
+		player_view.add_status("crystal", total % 3 - player_view.get_status("crystal"))
+		for burst in floori(total / 3.0):
+			var blast := 11 + player_view.get_status("resonance")
+			player_view.gain_block(5)
+			player_view.add_status("resonance", 1)
+			player_view.spawn_floating_text("Crystal burst! %d" % blast, Color("dd9aff"))
+			for enemy in _living_enemies():
+				run_state.stats_damage_dealt += enemy.receive_damage(blast)
+				CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", Color("c578ff"))
+			AudioManager.play("heavy_hit")
+		return
 	if player_view.add_status(status, amount) and status == "strength" and amount > 0:
 		_tiger_guard("strength", 4)
 
@@ -594,12 +635,54 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 		"bleed", "poison", "weak": return target != null and target.get_status(condition) > 0
 		_: return player_view.get_status(condition) > 0
 
+# Colony position belongs to this hand, so co-op partners have independent trails.
+func _ant_bonus(card: Dictionary) -> int:
+	if not _guardian_state.has("red_ants") or card.get("type") != "attack":
+		return 0
+	if _guardian_state.red_ants_out and not card.get("trail_strike", false):
+		return 0
+	return int(_guardian_state.red_ants) * (2 if card.get("double_ants", false) else 1)
+
+func _march_ants(card: Dictionary) -> void:
+	if not _guardian_state.has("red_ants"):
+		return
+	var red: int = _guardian_state.red_ants
+	var black: int = _guardian_state.black_ants
+	var recall: bool = card.type in ["skill", "power"] or card.get("recall_ants", false)
+	if card.type == "attack":
+		var bonus := _ant_bonus(card)
+		if bonus > 0:
+			CombatVFX.march(self, player_view.get_impact_center(), red, false)
+			_entries.append("Red Ants · +%d damage per hit" % bonus)
+		_guardian_state.red_ants_out = true
+	if recall or card.get("guard_ants", false):
+		CombatVFX.march(self, player_view.get_impact_center(), black, true)
+		player_view.gain_block(black)
+		_entries.append("Black Ants · +%d Block" % black)
+
+	# New recruits join after the hits and guard, alongside normal colony growth.
+	var add_red := int(card.get("hatch", 0))
+	var add_black := int(card.get("black_hatch", 0))
+	if recall and _guardian_state.red_ants_out:
+		_guardian_state.red_ants_out = false
+		add_red += 1
+		_entries.append("Red Ants return")
+	if card.type in ["skill", "power"] and not _starter_triggers.has("black_ants"):
+		_starter_triggers.black_ants = true
+		add_black += 1
+	var cap: int = _guardian_state.ant_cap + int(card.get("raise_cap", 0))
+	_guardian_state.ant_cap = cap
+	_guardian_state.red_ants = mini(cap, red + add_red)
+	_guardian_state.black_ants = mini(cap, black + add_black)
+	if _guardian_state.red_ants != red or _guardian_state.black_ants != black or card.has("raise_cap"):
+		_entries.append("Colony · Red %d/%d · Black %d/%d" % [_guardian_state.red_ants, cap, _guardian_state.black_ants, cap])
+
 func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	if not card.has("damage"):
 		return -1
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
-	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus)
+	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
 	if _is_partner_switch(card):
 		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
@@ -610,14 +693,25 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 			dmg *= 2.0
 	if card.get("special") == "double_if_submerged" and player_view.get_status("submerge") > 0:
 		dmg *= 2.0
-	return maxi(0, int(floor(dmg)))
+	return maxi(0, int(floor(dmg))) + _ant_bonus(card)
 
 func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 	var damage := _calc_card_damage(card, target)
+	if card.get("type") == "attack" and target != null:
+		var scent := target.get_status("scent")
+		damage += scent * (5 if card.get("special") == "pursuit" else 2)
+		if card.get("special") == "replay" and _fetched_this_turn():
+			damage += 6
+		if card.get("special") == "echo_strike":
+			damage += player_view.get_status("resonance")
 	# The hand lists conditional damage separately. Include it once in the arrow and hit.
 	if card.has("bonus_if") and _bonus_ready(card, target):
 		damage += int(card.bonus_damage)
-	if card.get("special") == "bleed_burst":
+	if card.get("special") == "impact":
+		damage += player_view.get_status("momentum") * 3
+	elif card.get("special") == "shell_bash":
+		damage += player_view.get_status("plating") * 2
+	elif card.get("special") == "bleed_burst":
 		damage += target.get_status("bleed") * 2
 	elif card.get("special") == "pack_burst":
 		damage += player_view.get_status("pack") * 2
@@ -636,6 +730,8 @@ func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	if card.get("special") == "bank":
+		blk += player_view.get_status("momentum")
 	if _is_partner_switch(card):
 		blk += int(card.get("relay_block", 0))
 	if player_view.get_status("frail") > 0:
@@ -662,6 +758,13 @@ func _refresh_all_ui() -> void:
 					artifact -= 1
 				elif debuff == "vulnerable":
 					p_vuln = true
+	_red_label.visible = _guardian_state.has("red_ants")
+	_black_label.visible = _red_label.visible
+	if _red_label.visible:
+		var red: int = _guardian_state.red_ants
+		var cap: int = _guardian_state.ant_cap
+		_red_label.text = "Red %d/%d · %s" % [red, cap, "Away" if _guardian_state.red_ants_out else "Ready"]
+		_black_label.text = "Black %d/%d · Block" % [_guardian_state.black_ants, cap]
 	_energy_label.text = "%d/%d" % [energy, max_energy]
 	_draw_btn.text = "Draw: %d" % draw_pile.size()
 	_discard_btn.text = "Discard: %d" % discard_pile.size()
@@ -714,6 +817,19 @@ func _refresh_all_ui() -> void:
 	_newly_drawn_cards.clear()
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
+	if card.get("fetch", false) and _fetch_index() >= 0:
+		return true
+	match card.get("special"):
+		"replay": return _fetched_this_turn()
+		"pursuit": return living.any(func(e): return e.get_status("scent") > 0)
+		"bank": return player_view.get_status("momentum") > 0
+		"echo_strike": return player_view.get_status("resonance") > 0
+	if card.get("special") == "impact" and player_view.get_status("momentum") > 0:
+		return true
+	if card.get("special") == "shell_bash" and player_view.get_status("plating") > 0:
+		return true
+	if card.get("buffs", {}).has("crystal") and card.buffs.crystal + player_view.get_status("crystal") >= 3:
+		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
 		return true
 	if card.has("bonus_if"):
@@ -1052,6 +1168,8 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 		network.request_action("potion", potion_idx, enemies.find(target))
 		return
 	var pid: String = run_state.potions[potion_idx]
+	var session = leader.network if secondary else network
+	if session: session.played(self, GameData.POTIONS[pid].name, "potion", target)
 	_entries.append(GameData.POTIONS[pid].name)
 	run_state.remove_potion_at(potion_idx)
 	AudioManager.play("potion")
@@ -1093,6 +1211,30 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if not combat_over:
 		_refresh_all_ui()
 
+func _fetch_index() -> int:
+	for i in range(discard_pile.size() - 1, -1, -1):
+		if discard_pile[i].type == "attack":
+			return i
+	return -1
+
+func _fetched_this_turn() -> bool:
+	return _guardian_state.get("fetch_turn", -1) == turn_number
+
+func _fetch_attack() -> void:
+	var index := _fetch_index()
+	if index < 0 or hand.size() >= 10:
+		return
+	var retrieved: Dictionary = discard_pile.pop_at(index)
+	hand.append(retrieved)
+	_newly_drawn_cards.append(retrieved)
+	_entries.append("Fetched " + GameData.get_card_display_name(retrieved))
+	AudioManager.play("card_draw")
+	if not _fetched_this_turn():
+		_guardian_state.fetch_turn = turn_number
+		energy += 1
+		_animate_energy_change(1)
+		player_view.spawn_floating_text("Fetch +1 Energy", Color("72caff"))
+
 func _is_partner_switch(card: Dictionary) -> bool:
 	var partner: String = card.get("partner", "")
 	return not last_partner.is_empty() and not partner.is_empty() and partner != last_partner
@@ -1116,6 +1258,8 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		_animate_energy_change(-cost)
 	run_state.stats_cards_played += 1
 	var title := GameData.get_card_display_name(card)
+	var session = leader.network if secondary else network
+	if session: session.played(self, title, card.type, target)
 	var tally: Dictionary = run_state.report.plays
 	tally[title] = tally.get(title, 0) + 1
 	_entries.append(title + (" → " + target.display_name if target else ""))
@@ -1164,10 +1308,12 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
 	var switched := _is_partner_switch(card)
+	var mark_trail := false
 	if switched and run_state.has_relic("trail_bond"):
-		var first_switch := int(run_state.relic_counters.get("trail_bond", 0)) == 0
-		run_state.set_relic_counter("trail_bond", 1)
-		player_view.gain_block(7 if first_switch else 2)
+		var switches := int(run_state.relic_counters.get("trail_bond", 0)) + 1
+		run_state.set_relic_counter("trail_bond", switches)
+		mark_trail = switches == 2
+		player_view.gain_block(7 if switches == 1 else 2)
 		run_state.trigger_relic("trail_bond")
 
 	if card.get("target") == "all_enemies" and card.type == "attack" and run_state.has_relic("storm_plume") and not _starter_triggers.has("gale"):
@@ -1251,12 +1397,26 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
 
+		# Every hit uses the same mark. New marks are applied after the Attack.
+		if is_attack:
+			for enemy in targets:
+				if not enemy.dead and enemy.get_status("scent") > 0:
+					enemy.add_status("scent", -1)
+
 	if is_attack:
 		attacks_played_this_turn += 1
 		_guardian_state.attacks = int(_guardian_state.get("attacks", 0)) + 1
 		if _guardian_state.attacks == 1 and run_state.has_relic("stampede_horn"):
 			energy += 1
 			run_state.trigger_relic("stampede_horn")
+
+	# All hits and targets use the colony's position before the card.
+	if not repeated:
+		_march_ants(card)
+
+	# Spend once after all targets get the same previewed bonus.
+	if card.get("special") == "impact":
+		player_view.add_status("momentum", -player_view.get_status("momentum"))
 
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
@@ -1302,6 +1462,11 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
 		AudioManager.play("poison" if card["debuffs"].has("poison") else "debuff")
 
+	if mark_trail:
+		for enemy in _living_enemies():
+			_apply_debuff(enemy, "scent", 1)
+		player_view.spawn_floating_text("On the trail!", Color("ff8055"))
+
 	# Buffs to self
 	if card.has("buffs"):
 		player_view.play_roar_anim()
@@ -1320,6 +1485,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		var ge := int(card["gain_energy"])
 		energy += ge
 		_animate_energy_change(ge)
+	if card.get("fetch", false):
+		_fetch_attack()
 	var draw_count := int(card.get("draw", 0))
 	if switched:
 		draw_count += int(card.get("relay_draw", 0))
@@ -1339,6 +1506,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		for e in _living_enemies():
 			e.receive_damage(cut_dmg)
 
+func _resolve_shell() -> void:
+	var plates := player_view.get_status("plating")
+	if plates > 0:
+		player_view.gain_block(plates)
+		player_view.add_status("plating", -1)
+	if player_view.get_status("momentum") > 0:
+		player_view.add_status("momentum", -2)
+
 func _resolve_soar() -> void:
 	if player_view.get_status("soar") > 0:
 		player_view.gain_block(mini(5, player_view.get_status("soar")))
@@ -1351,6 +1526,8 @@ func _on_end_turn_pressed() -> void:
 	if network and not network.hosting:
 		network.request_action("end", -1, -1)
 		return
+	var session = leader.network if secondary else network
+	if session: session.played(self, "Turn ended", "end", null)
 	is_player_turn = false
 	selected_card_widget = null
 	pending_potion_idx = -1
@@ -1387,6 +1564,7 @@ func _on_end_turn_pressed() -> void:
 		_receive_party_damage(player_view.get_status("bleed"), true, "Bleed")
 		player_view.add_status("bleed", -1)
 	_resolve_soar()
+	_resolve_shell()
 
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()
@@ -1628,8 +1806,10 @@ func _check_combat_end() -> void:
 func _finish_victory() -> void:
 	# Post-combat relics
 	if run_state.has_relic("ivory_heart"):
-		run_state.max_hp += 1
-		player_view.max_hp += 1
+		run_state.hp = player_view.hp
+		var healed := run_state.gain_max_hp(1)
+		player_view.max_hp = run_state.max_hp
+		player_view.heal_hp(healed)
 	if run_state.has_relic("golden_seed"):
 		run_state.add_gold(8)
 	if encounter_kind == "elite" and run_state.has_relic("moonlit_reed"):

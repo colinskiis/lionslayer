@@ -157,29 +157,37 @@ func _build_ui() -> void:
 
 var shared_event := ""
 
+# Only independent, nonlethal choices belong in the shared rotation.
+const COOP_EVENTS := [
+	"ancient_whetstone", "oasis_spring", "fallen_hunter", "cursed_vault",
+	"whispering_idol", "starlit_library", "root_supper", "reed_ferry",
+	"ash_steps", "buried_toll", "echo_choir", "dust_tracks", "night_watch", "thorn_school",
+]
+
+func _draw_event(ids: Array) -> String:
+	var available := ids.filter(func(id): return id not in RunState.event_history)
+	if available.is_empty():
+		available = ids.duplicate()
+		available.erase(RunState.event_history.back())
+		RunState.event_history.clear()
+	return available[RunState.rng.randi_range(0, available.size() - 1)]
+
 func pick_coop_event() -> String:
-	# Independent choices must never start a solo combat or kill one player.
-	var safe := ["ancient_whetstone", "oasis_spring", "fallen_hunter", "cursed_vault", "whispering_idol", "starlit_library"]
-	safe.erase(_last_event_id)
-	return safe[RunState.rng.randi() % safe.size()]
+	return _draw_event(COOP_EVENTS)
 
 func _pick_event() -> Dictionary:
-	var pool := []
+	var by_id := {}
 	for ev in GameData.EVENTS:
-		if shared_event != "" and ev.id == shared_event:
-			shared_event = ""
-			return ev
-		if ev.id == _last_event_id:
-			continue
-		# Each ordinary event has four tickets. The den has one until Slash joins.
-		if ev.id == "orphaned_lion_cub":
-			if RunState.cub_max_hp == 0:
-				pool.append(ev)
-		else:
-			for i in 4:
-				pool.append(ev)
+		by_id[ev.id] = ev
+	var requested := shared_event
 	shared_event = ""
-	return pool[RunState.rng.randi_range(0, pool.size() - 1)]
+	if requested in by_id:
+		return by_id[requested]
+	# Keep the den's original odds independent of the growing ordinary pool.
+	if not RunState.cub_den_seen and RunState.cub_max_hp == 0 and RunState.rng.randi_range(1, 53) == 1:
+		return by_id["orphaned_lion_cub"]
+	by_id.erase("orphaned_lion_cub")
+	return by_id[_draw_event(by_id.keys())]
 
 func open_random_event(saved: Dictionary = {}) -> void:
 	_picker.hide()
@@ -191,6 +199,10 @@ func open_random_event(saved: Dictionary = {}) -> void:
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
 	var ev := _pick_event()
 	_last_event_id = str(ev["id"])
+	if _last_event_id == "orphaned_lion_cub":
+		RunState.cub_den_seen = true
+	elif _last_event_id not in RunState.event_history:
+		RunState.event_history.append(_last_event_id)
 	_event_art.texture = UITheme.load_tex(str(ev.get("art", "")))
 	_title_label.text = ev["title"]
 	_body_label.text = ev["text"]
@@ -220,9 +232,16 @@ func open_random_event(saved: Dictionary = {}) -> void:
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.tooltip_text = _build_choice_tooltip(choice)
 		UITheme.style_button(btn, UITheme.COL_GOLD)
+		if choice.action == "sell_potion":
+			btn.disabled = RunState.potions.is_empty()
+			if not btn.disabled:
+				btn.text = "Sell %s for %d Gold" % [GameData.POTIONS[RunState.potions[0]].name, choice.amount]
+		if choice.action == "random_drills" and _drill_candidates().size() < 2:
+			btn.disabled = true
+			btn.tooltip_text = "You need two cards that can still be upgraded."
 		if choice.has("gold_cost") and RunState.gold < int(choice["gold_cost"]):
 			btn.disabled = true
-		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt", "gold_and_curse", "gamble_gold"]:
+		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt", "gold_and_curse", "gamble_gold", "sell_potion", "watch_pay"]:
 			btn.disabled = true
 			btn.text += " (Blocked by Shackled Mane)"
 		if choice.action in DECK_ACTIONS and not _can_choose(choice):
@@ -233,6 +252,7 @@ func open_random_event(saved: Dictionary = {}) -> void:
 				btn.tooltip_text = "Keep at least one card in your deck."
 		var ch: Dictionary = choice
 		btn.pressed.connect(func(): _resolve_choice(ch))
+		_frame_choice(btn)
 		_choices_box.add_child(btn)
 	if ev["id"] == "orphaned_lion_cub" and RunState.cub_max_hp > 0:
 		_body_label.text = "You recognize another lion cub's den. You can search the side stash before moving on."
@@ -242,11 +262,28 @@ func open_random_event(saved: Dictionary = {}) -> void:
 		leave.custom_minimum_size = Vector2(420, 46)
 		UITheme.style_button(leave, UITheme.COL_GOLD)
 		leave.pressed.connect(func(): _resolve_choice({"action": "leave"}))
+		_frame_choice(leave)
 		_choices_box.add_child(leave)
+
+func _drill_candidates() -> Array:
+	return range(RunState.deck.size()).filter(func(i):
+		var card: Dictionary = RunState.deck[i]
+		return card.has("upgrade") and not card.get("upgraded", false))
+
+func _watch_pay() -> int:
+	return mini(84, 20 + 8 * RunState.relics.size())
 
 func _build_choice_tooltip(ch: Dictionary) -> String:
 	var act: String = str(ch.get("action", "leave"))
 	match act:
+		"sell_potion":
+			return "Trade the leftmost potion on your belt for %d Gold." % ch.amount
+		"watch_pay":
+			return "Your current relics earn you %d Gold tonight." % _watch_pay()
+		"shop_discount":
+			return "Shop card removal will cost %d Gold next time. The usual increases still apply." % maxi(0, RunState.card_remove_cost - ch.amount)
+		"random_drills":
+			return "Upgrade two different eligible cards at random."
 		"hp_for_relic":
 			return "Lose %d HP to receive a random unowned Relic." % int(ch.get("hp_cost", 10))
 		"heal":
@@ -270,14 +307,14 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"transform_card":
 			return "Choose a card to replace with a different random card from your reward pool."
 		"remove_card":
-			return "Spend %d Gold to permanently remove a card you choose from your deck." % int(ch.get("gold_cost", 40)) + _removal_hint()
+			return "Spend %d Gold to permanently remove a card you choose from your deck." % int(ch.get("gold_cost", 40))
 		"heal_oasis":
 			var amt := maxi(18, int(float(RunState.max_hp - RunState.hp) * 0.5))
 			return "Restores %d HP right now." % amt
 		"relic_and_gold":
 			return "Gain a random unowned Relic plus %d Gold." % int(ch.get("gold", 35))
 		"honor_heal":
-			return "Permanently gain +4 Max HP and restore up to 16 HP."
+			return "Permanently gain +4 Max HP and restore up to 20 HP total."
 		"three_card_rewards":
 			return "Pick from 3 sequential card rewards (choose 1 of 3 cards each time, or skip)."
 		"fight_cub_60_curse":
@@ -287,7 +324,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"buy_two_potions":
 			return "Spend %d Gold to gain 2 random Potions." % int(ch.get("gold_cost", 55))
 		"mystery_brew":
-			return "50% chance to heal 25 HP; 50% chance to take 8 damage and gain +8 Max HP."
+			return "50% chance to heal 25 HP; 50% chance to take 8 damage, then gain 8 Max HP and heal 8."
 		"ambush_fight":
 			return "Fight a surprise pride patrol from the current Act for full combat rewards."
 		"pay_escape":
@@ -297,9 +334,9 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"gold_and_curse":
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
-			return "Choose a card to copy, keeping its upgrades." + (" Playable cards add 6 HP and Max HP." if RunState.hero_id == "anteater" else "")
+			return "Choose a card to copy, keeping its upgrades." + (" Gain 8 Max HP and heal 8." if RunState.has_relic("living_deck") else "")
 		"hurt_remove_card":
-			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6)) + _removal_hint()
+			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6))
 		"gamble_gold":
 			return "50% chance to win 120 Gold; 50% chance to lose 10 HP."
 		"gamble_relic":
@@ -336,6 +373,27 @@ func _resolve_choice(ch: Dictionary) -> void:
 			run_lost.emit()
 			return
 	match act:
+		"sell_potion":
+			if not RunState.potions.is_empty() and not RunState.has_relic("shackled_mane"):
+				RunState.remove_potion_at(0)
+				_body_label.text = "The ferryman tucks the bottle into his coat and hands you %d Gold." % RunState.add_gold(ch.amount)
+				AudioManager.play("gold")
+		"watch_pay":
+			_body_label.text = "The wire jingles just once. A curious mouse. At dawn you collect %d Gold." % RunState.add_gold(_watch_pay())
+			AudioManager.play("gold")
+		"shop_discount":
+			RunState.card_remove_cost = maxi(0, RunState.card_remove_cost - ch.amount)
+			RunState.state_changed.emit()
+			_body_label.text = "The merchants stamp your ledger. Your next shop removal costs %d Gold." % RunState.card_remove_cost
+		"random_drills":
+			var candidates := _drill_candidates()
+			var names := PackedStringArray()
+			for i in mini(2, candidates.size()):
+				var index: int = candidates.pop_at(RunState.rng.randi_range(0, candidates.size() - 1))
+				RunState.upgrade_card_in_deck(index)
+				names.append(GameData.get_card_display_name(RunState.deck[index]))
+			_body_label.text = "The coach whistles. Upgraded " + " and ".join(names) + "."
+			AudioManager.play("smith")
 		"hp_for_relic":
 			var rid := RunState.get_random_unowned_relic()
 			RunState.add_relic(rid)
@@ -371,8 +429,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 				_body_label.text = "Your belt is full, so you drink it immediately (+%d HP)." % healed
 		"max_hp":
 			var amt := int(ch.get("amount", 6))
-			RunState.max_hp += amt
-			RunState.heal(amt)
+			RunState.gain_max_hp(amt)
 			AudioManager.play("heal")
 			_body_label.text = "Steadied by ancient resolve, you gain +%d Max HP!" % amt
 		"heal_oasis":
@@ -387,8 +444,8 @@ func _resolve_choice(ch: Dictionary) -> void:
 			_body_label.text = "You claim %s from the fallen scout's satchel." % GameData.RELICS[rid]["name"]
 			_body_label.text += " You also take %d Gold." % g if g > 0 else " Shackled Mane prevents you from taking the gold."
 		"honor_heal":
-			RunState.max_hp += 4
-			var healed := RunState.heal(16)
+			var healed := RunState.gain_max_hp(4)
+			healed += RunState.heal(16)
 			AudioManager.play("heal")
 			_body_label.text = "You lay stones over the rebel scout. Gained +4 Max HP and healed %d HP." % healed
 		"three_card_rewards":
@@ -425,10 +482,9 @@ func _resolve_choice(ch: Dictionary) -> void:
 					_leave_btn.hide()
 					run_lost.emit()
 					return
-				RunState.max_hp += 8
-				RunState.state_changed.emit()
+				RunState.gain_max_hp(8)
 				AudioManager.play("buff")
-				_body_label.text = "Bitter fire scorches your throat (-8 HP), but hardens your body (+8 Max HP)!"
+				_body_label.text = "You withstand 8 damage, gain 8 Max HP and heal 8 HP."
 		"ambush_fight":
 			var act_num := RunState.act_index + 1
 			var pool: Array = GameData.ENCOUNTERS["act%d_normal" % act_num]
@@ -484,8 +540,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 			var gcost := int(ch.get("gold_cost", 50))
 			var amt := int(ch.get("amount", 10))
 			if RunState.spend_gold(gcost):
-				RunState.max_hp += amt
-				RunState.heal(amt)
+				RunState.gain_max_hp(amt)
 				AudioManager.play("heal")
 				_body_label.text = "Golden warmth floods your limbs! Gained +%d Max HP and healed %d HP." % [amt, amt]
 		"rare_card_pick":
@@ -537,7 +592,10 @@ func _advance_card_reward() -> void:
 
 func resume_info() -> Dictionary:
 	var info := {"screen": "event"}
-	if not _deck_result.is_empty() or _choices_box.visible:
+	if _leave_btn.visible:
+		info.id = _last_event_id
+		info.deck_result = _body_label.text
+	elif not _deck_result.is_empty() or _choices_box.visible:
 		info.id = _last_event_id
 		info.deck_result = _deck_result
 	return info
@@ -608,14 +666,14 @@ func _commit_cards(indices: Array) -> void:
 			var replacement := GameData.make_card_instance(pool[RunState.rng.randi() % pool.size()])
 			RunState.replace_card_in_deck(index, replacement)
 			changes[0][1] = replacement
-			_deck_result = "The incense swirls violet. %s becomes %s!" % [before, GameData.get_card_display_name(replacement)]
+			_deck_result = ch.get("result", "The incense swirls violet. %s becomes %s!") % [before, GameData.get_card_display_name(replacement)]
 		"Remove":
 			RunState.remove_card_from_deck(index)
-			_deck_result = "The mirror shatters, taking %s with it." % before if damage else "The mystic burns %s into violet ash." % before
+			_deck_result = "The mirror shatters, taking %s with it." % before if damage else ch.get("result", "The mystic burns %s into violet ash.") % before
 		"Duplicate":
 			RunState.add_card_to_deck(changes[0][0])
 			changes[0][1] = RunState.deck.back()
-			_deck_result = "The mirror gives you a second copy of %s." % before
+			_deck_result = ch.get("result", "The mirror gives you a second copy of %s.") % before
 		"Upgrade":
 			var names := PackedStringArray()
 			for slot in indices.size():
@@ -634,5 +692,27 @@ func _commit_cards(indices: Array) -> void:
 	else:
 		_reveal.play(verb, changes)
 
-func _removal_hint() -> String:
-	return " Removing a playable card also costs 6 Max HP and up to 6 HP." if RunState.hero_id == "anteater" else ""
+# Open-ended gold filigree keeps the scenery visible between choices.
+func _frame_choice(btn: Button) -> void:
+	var blank := StyleBoxEmpty.new()
+	blank.content_margin_left = 28
+	blank.content_margin_right = 28
+	for state in ["normal","disabled","hover","pressed","focus"]:
+		btn.add_theme_stylebox_override(state, blank)
+	if not btn.disabled: btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	btn.draw.connect(func():
+		var lit := not btn.disabled and (btn.is_hovered() or btn.has_focus())
+		var tint := UITheme.COL_GOLD if lit else Color("c69a61")
+		if btn.disabled: tint.a = 0.35
+		var w := btn.size.x
+		var h := btn.size.y * 0.5
+		for side in [0,1]:
+			var origin := Vector2(w * side, h)
+			var dir := 1.0 if side == 0 else -1.0
+			var diamond := origin + Vector2(dir * 13,0)
+			btn.draw_colored_polygon(PackedVector2Array([diamond+Vector2(-4,0),diamond+Vector2(0,-6),diamond+Vector2(4,0),diamond+Vector2(0,6)]),tint)
+			for sign_y in [-1,1]:
+				var elbow := origin + Vector2(23 * dir, (h-2)*sign_y)
+				btn.draw_line(origin, elbow, tint, 1.25, true)
+				btn.draw_line(elbow, elbow+Vector2(dir * (w*0.5-23),0), Color(tint, tint.a * (0.85 if lit else 0.38)),1,true)
+	)

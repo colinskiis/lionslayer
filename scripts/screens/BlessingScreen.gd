@@ -298,8 +298,7 @@ func _apply_blessing(opt: Dictionary) -> void:
 	for i in int(opt.get("upgrade", 0)):
 		details.append("Upgraded " + _upgrade_random_card())
 	if opt.has("life"):
-		RunState.max_hp += int(opt.life)
-		RunState.heal(int(opt.life))
+		RunState.gain_max_hp(int(opt.life))
 	if opt.has("gold"): RunState.add_gold(int(opt.gold))
 	for i in int(opt.get("potions", 0)):
 		var pid := RunState.get_random_potion()

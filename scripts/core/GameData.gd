@@ -168,16 +168,15 @@ func _init_heroes() -> void:
 			"name": "Moundwarden",
 			"species": "Anteater",
 			"title": "Living Deck",
-			"max_hp": 66,
-			"deck_card_hp": 6,
+			"max_hp": 20,
 			"energy": 3,
 			"gold": 99,
 			"starter_relic": "living_deck",
 			"sprite": ART_HERO + "hero_anteater.png",
 			"accent": Color(0.84, 0.59, 0.33),
-			"description": "Your deck is your life. Each playable card in it adds 6 Max HP. Forage for healing, brace behind earthen armor, or spend HP to power attacks.",
+			"description": "Start with 20 HP. Red Ants boost attacks. Black Ants grant Block on Skills and Powers. Grow your colony as you fight.",
 			"starter_deck": [
-				"anteater_strike", "anteater_strike", "anteater_strike", "anteater_strike",
+				"anteater_strike", "anteater_strike", "split_patrol", "tongue_snap",
 				"anteater_defend", "anteater_defend", "anteater_defend", "anteater_defend",
 				"mound_rake", "root_supper", "clay_wall"
 			],
@@ -193,11 +192,23 @@ func _init_heroes() -> void:
 			"starter_relic": "trail_bond",
 			"sprite": ART_HERO + "hero_duo.png",
 			"accent": Color(0.87, 0.67, 0.36),
-			"description": "Bramble the dog holds the line while Ember the cat finds an opening. They share one deck and one health bar. Alternate Dog and Cat cards to activate follow-up effects.",
+			"description": "Bramble and Ember share one deck and one health bar. Switch partners for follow-ups, mark enemies with Scent, or Fetch your last discarded Attack.",
 			"starter_deck": [
 				"ember_swipe", "ember_swipe", "ember_swipe", "ember_swipe",
 				"bramble_guard", "bramble_guard", "bramble_guard", "bramble_guard",
 				"warning_bark", "darting_pounce",
+			],
+		},
+		"armadillo": {
+			"id": "armadillo", "name": "Dustbreaker", "species": "Armadillo",
+			"title": "Keeper of the Deep Roads", "max_hp": 78, "energy": 3, "gold": 99,
+			"starter_relic": "sunscale", "sprite": ART_HERO + "hero_armadillo.png",
+			"accent": Color("54dfce"),
+			"description": "A canyon courier with a shell of living bronze. Build Momentum for rolling strikes, turn Plating into crushing blows, or dig up Crystals for a burst of damage and Block.",
+			"starter_deck": [
+				"armadillo_strike", "armadillo_strike", "armadillo_strike", "armadillo_strike",
+				"armadillo_defend", "armadillo_defend", "armadillo_defend",
+				"armadillo_tumble", "armadillo_tuck", "armadillo_dig",
 			],
 		},
 	}
@@ -893,7 +904,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "mound_rake", "name": "Mound Rake", "hero": "anteater", "type": "attack", "rarity": "starter",
-			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_mound_rake.png",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "anteater_rake.png",
 			"health_cost": 3, "damage": 13, "upgrade": {"damage": 17},
 		},
 		{
@@ -905,6 +916,96 @@ func _init_cards() -> void:
 			"id": "clay_wall", "name": "Clay Wall", "hero": "anteater", "type": "skill", "rarity": "starter",
 			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_clay_wall.png",
 			"block": 7, "buffs": {"thorns": 1}, "upgrade": {"block": 9, "buffs": {"thorns": 2}},
+		},
+		{
+			"id": "tongue_snap", "name": "Tongue Snap", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tongue_snap.png",
+			"damage": 3, "bonus_if": "rapid", "bonus_damage": 4, "upgrade": {"damage": 5},
+		},
+		{
+			"id": "clay_crusher", "name": "Clay Crusher", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_clay_crusher.png",
+			"damage": 7, "debuffs": {"vulnerable": 1}, "upgrade": {"damage": 10},
+		},
+		{
+			"id": "dust_wake", "name": "Dust Wake", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_dust_wake.png",
+			"damage": 5, "debuffs": {"weak": 1}, "upgrade": {"damage": 8},
+		},
+		{
+			"id": "pincer_trap", "name": "Pincer Trap", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_pincer_trap.png",
+			"damage": 7, "trail_strike": true, "debuffs": {"bleed": 3}, "upgrade": {"damage": 10},
+		},
+		{
+			"id": "twin_talons", "name": "Twin Talons", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_twin_talons.png",
+			"damage": 4, "hits": 2, "upgrade": {"damage": 6},
+		},
+		{
+			"id": "colony_quake", "name": "Colony Quake", "hero": "anteater", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "all_enemies", "art": ART_CARD + "moundwarden_colony_quake.png",
+			"damage": 13, "double_ants": true, "upgrade": {"damage": 18},
+		},
+		{
+			"id": "red_rally", "name": "Red Rally", "hero": "anteater", "type": "skill", "rarity": "common",
+			"cost": 0, "target": "self", "art": ART_CARD + "moundwarden_red_rally.png",
+			"hatch": 2, "draw": 1, "exhaust": true, "upgrade": {"draw": 2},
+		},
+		{
+			"id": "black_watch", "name": "Black Watch", "hero": "anteater", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_black_watch.png",
+			"block": 5, "black_hatch": 2, "upgrade": {"block": 8},
+		},
+		{
+			"id": "split_patrol", "name": "Split Patrol", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_split_patrol.png",
+			"damage": 6, "hatch": 1, "black_hatch": 1, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "fire_line", "name": "Fire Line", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_fire_line.png",
+			"damage": 7, "hatch": 1, "trail_strike": true, "upgrade": {"damage": 10},
+		},
+		{
+			"id": "jaw_guard", "name": "Jaw Guard", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_jaw_guard.png",
+			"damage": 6, "black_hatch": 1, "guard_ants": true, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "royal_nursery", "name": "Royal Nursery", "hero": "anteater", "type": "power", "rarity": "rare",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_royal_nursery.png",
+			"raise_cap": 2, "hatch": 1, "black_hatch": 1, "upgrade": {"hatch": 2, "black_hatch": 2},
+		},
+		{
+			"id": "scout_column", "name": "Scout Column", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_scout_column.png",
+			"damage": 6, "hatch": 1, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "homeward_hook", "name": "Homeward Hook", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_homeward_hook.png",
+			"damage": 5, "recall_ants": true, "upgrade": {"damage": 8},
+		},
+		{
+			"id": "tunnel_rush", "name": "Tunnel Rush", "hero": "anteater", "type": "attack", "rarity": "common",
+			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tunnel_rush.png",
+			"damage": 3, "trail_strike": true, "upgrade": {"damage": 5},
+		},
+		{
+			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "moundwarden_soldier_swarm.png",
+			"damage": 10, "double_ants": true, "upgrade": {"damage": 14},
+		},
+		{
+			"id": "living_bridge", "name": "Living Bridge", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_living_bridge.png",
+			"damage": 5, "trail_strike": true, "upgrade": {"damage": 8},
+		},
+		{
+			"id": "queen_march", "name": "Queen’s March", "hero": "anteater", "type": "attack", "rarity": "rare",
+			"cost": 2, "target": "enemy", "art": ART_CARD + "moundwarden_queen_march.png",
+			"damage": 7, "hits": 2, "recall_ants": true, "upgrade": {"damage": 10},
 		},
 		{
 			"id": "split_the_mound", "name": "Split the Mound", "hero": "anteater", "type": "attack", "rarity": "common",
@@ -939,7 +1040,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "deep_forage", "name": "Deep Forage", "hero": "anteater", "type": "skill", "rarity": "uncommon",
-			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_deep_forage.png",
+			"cost": 1, "target": "self", "art": ART_CARD + "anteater_forage.png",
 			"block": 5, "special": "heal_from_exhaust", "special_val": 10, "exhaust": true,
 			"upgrade": {"block": 8, "special_val": 14},
 		},
@@ -1008,7 +1109,7 @@ func _init_cards() -> void:
 		{
 			"id": "rake_and_run", "name": "Rake and Run", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "common", "cost": 1, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 7, "debuffs": {"bleed": 3},
+			"art": ART_CARD + "duo_cat.png", "damage": 7, "debuffs": {"bleed": 3, "scent": 1},
 			"upgrade": {"damage": 9, "debuffs": {"bleed": 5}},
 		},
 		{
@@ -1073,7 +1174,7 @@ func _init_cards() -> void:
 		{
 			"id": "ember_ambush", "name": "Ember's Ambush", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "rare", "cost": 2, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 19, "relay_damage": 11, "debuffs": {"bleed": 4},
+			"art": ART_CARD + "duo_cat.png", "damage": 19, "relay_damage": 11, "debuffs": {"bleed": 4, "scent": 2},
 			"upgrade": {"damage": 24, "relay_damage": 14, "debuffs": {"bleed": 6}},
 		},
 
@@ -1127,6 +1228,29 @@ func _init_cards() -> void:
 			"upgrade": {"buffs": {"metallicize": 5, "regen": 3}}
 		},
 
+		{
+			"id": "armadillo_strike", "name": "Claw Strike", "hero": "armadillo", "type": "attack",
+			"rarity": "starter", "cost": 1, "target": "enemy", "damage": 6, "upgrade": {"damage": 9},
+		},
+		{
+			"id": "armadillo_defend", "name": "Curl Up", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "block": 5, "upgrade": {"block": 8},
+		},
+		{
+			"id": "armadillo_tumble", "name": "Tumble", "hero": "armadillo", "type": "attack",
+			"rarity": "starter", "cost": 1, "target": "enemy", "damage": 5, "buffs": {"momentum": 2},
+			"upgrade": {"damage": 7, "buffs": {"momentum": 3}}, "art": ART_CARD + "expansion/armadillo_01.png",
+		},
+		{
+			"id": "armadillo_tuck", "name": "Buckle In", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "block": 4, "buffs": {"plating": 2},
+			"upgrade": {"block": 6, "buffs": {"plating": 3}}, "art": ART_CARD + "expansion/armadillo_11.png",
+		},
+		{
+			"id": "armadillo_dig", "name": "Dig Deep", "hero": "armadillo", "type": "skill",
+			"rarity": "starter", "cost": 1, "target": "self", "draw": 1, "buffs": {"crystal": 2},
+			"upgrade": {"draw": 2}, "art": ART_CARD + "expansion/armadillo_22.png",
+		},
 		# ==================== STATUS CARDS ====================
 		{
 			"id": "wound", "name": "Wound", "hero": "status", "type": "status", "rarity": "special",
@@ -1150,7 +1274,7 @@ func _init_cards() -> void:
 		},
 	]
 	for c in list:
-		if c["hero"] not in ["anteater", "duo"]:
+		if c["hero"] not in ["anteater", "duo"] and not (c.hero == "armadillo" and c.has("art")):
 			c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
 		CARDS[c["id"]] = c
 
@@ -1297,6 +1421,11 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("[color=#d4b48c]Exhaust.[/color]")
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
+	if card.get("special") == "impact":
+		parts.append("Spend all Momentum for +3 damage each.")
+	elif card.get("special") == "shell_bash":
+		parts.append("+2 damage per Plating.")
+	parts.append_array(_describe_tricks(card, preview_blk))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
@@ -1399,8 +1528,40 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("Exhaust.")
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
+	if card.get("special") == "impact":
+		parts.append("Spend all Momentum for +3 damage each.")
+	elif card.get("special") == "shell_bash":
+		parts.append("+2 damage per Plating.")
+	parts.append_array(_describe_tricks(card, preview_blk))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
+
+func _describe_tricks(card: Dictionary, preview_blk: int) -> Array[String]:
+	var parts: Array[String] = []
+	if card.has("raise_cap"):
+		parts.append("Raise both Ant caps by %d this combat." % card.raise_cap)
+	if card.get("guard_ants", false):
+		parts.append("Gain 1 Block per Black Ant.")
+	if card.has("hatch") and card.get("black_hatch", 0) == card.hatch:
+		parts.append("Red and Black Ants +%d each." % card.hatch)
+	elif card.has("hatch"):
+		parts.append("Red Ants +%d." % card.hatch)
+	elif card.has("black_hatch"):
+		parts.append("Black Ants +%d." % card.black_hatch)
+	if card.get("recall_ants", false):
+		parts.append("Recall Red Ants and trigger Black Ants.")
+	if card.get("trail_strike", false):
+		parts.append("Red Ants also hit while away.")
+	if card.get("double_ants", false):
+		parts.append("Double the Red Ants bonus.")
+	if card.get("fetch", false):
+		parts.append("Fetch an Attack.")
+	match card.get("special", ""):
+		"pursuit": parts.append("+3 extra damage per Scent.")
+		"replay": parts.append("+6 damage per hit if you used Fetch this turn.")
+		"bank": parts.append("Includes Momentum." if preview_blk >= 0 else "+1 Block per Momentum already held.")
+		"echo_strike": parts.append("+1 damage per hit for each prior Crystal burst.")
+	return parts
 
 func _describe_partner(card: Dictionary) -> Array[String]:
 	var parts: Array[String] = []
@@ -1687,8 +1848,9 @@ func _init_relics() -> void:
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "At the start of combat, apply 1 Bleed to ALL enemies. Gain 1 Block when a card applies Bleed."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
-		{"id": "living_deck", "name": "Living Deck", "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent playable card gives 6 Max HP. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
-		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 2 Block per Dog/Cat switch, plus 5 on the first switch each turn. Shared cards keep the previous partner."},
+		{"id": "living_deck", "name": "Living Deck", "card_hp": 8, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Each permanent card gained adds 8 Max HP and heals 8. Gain 1 Strength on your first heal each turn and 3 Block after paying HP for a card."},
+		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Begin each fight with 2 Momentum, 2 Plating and 1 Crystal."},
+		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Each turn, gain 7 Block on your first switch and 2 on later switches. Your second switch marks all enemies with 1 Scent."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
 		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
 		{"id": "amber_shard", "name": "Amber Shard", "rarity": "common", "icon": "🔶", "color": Color(0.95, 0.65, 0.2), "desc": "Start each combat with 1 Dexterity."},
@@ -1716,7 +1878,7 @@ func _init_relics() -> void:
 		{"id":"ember_heart", "name":"Ember Heart", "guardian":3, "rarity":"guardian", "color":Color("fa7154"), "desc":"Gain 1 Energy every third turn."},
 		{"id":"rhino_aegis", "name":"Mbeki’s Aegis", "guardian":4, "rarity":"guardian", "color":Color("afcdf3"), "desc":"Start each fight with 12 Block and 1 Artifact."},
 		{"id":"eclipse_seal", "name":"Eclipse Seal", "guardian":4, "rarity":"guardian", "color":Color("fa637d"), "desc":"Start boss battles with 3 Strength and 2 Dexterity."},
-		{"id":"ivory_heart", "name":"Ivory Heart", "guardian":0, "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 1 Max HP after each victory."},
+		{"id":"ivory_heart", "name":"Ivory Heart", "guardian":0, "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 1 Max HP and heal 1 after each victory."},
 		{"id":"ancient_footprints", "name":"Ancient Footprints", "guardian":0, "rarity":"guardian", "color":Color("eeb745"), "desc":"Start combat with 8 Block."},
 		{"id":"golden_seed", "name":"Golden Seed", "guardian":0, "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 8 Gold after each victory."},
 		{"id":"trail_satchel", "name":"Trail Satchel", "guardian":0, "rarity":"guardian", "color":Color("eeb745"), "desc":"Draw 2 extra cards on turn 1."},
@@ -1765,6 +1927,83 @@ func _init_potions() -> void:
 
 func _init_events() -> void:
 	EVENTS = [
+		{
+			"id": "root_supper", "title": "Supper Under the Roots",
+			"art": "res://assets/art/cards/moundwarden_root_supper.png",
+			"text": "Steam curls out of a termite mound. An anteater lifts the lid off a clay pot. 'One bowl now, or a bundle of roots for the road?'",
+			"choices": [
+				{"label": "Pull up a stool · Heal 24 HP", "action": "heal", "amount": 24},
+				{"label": "Pack the roots · Gain 5 Max HP", "action": "max_hp", "amount": 5},
+				{"label": "Ask for the cook's special · Gain a random Potion", "action": "potion"},
+			]
+		},
+		{
+			"id": "reed_ferry", "title": "The Last Reed Ferry",
+			"art": "res://assets/art/backgrounds/mangroves.png",
+			"text": "The ferryman counts your bottles as you board. 'Glass is worth more than gold this far upriver. I'll buy the first one on your belt.'",
+			"choices": [
+				{"label": "Sell your first Potion for 65 Gold", "action": "sell_potion", "amount": 65},
+				{"label": "Help pole the ferry · Gain 25 Gold", "action": "gold", "amount": 25},
+				{"label": "Sleep through the crossing · Heal 13 HP", "action": "heal", "amount": 13},
+			]
+		},
+		{
+			"id": "ash_steps", "title": "The Race Up Ash Stair",
+			"art": "res://assets/art/backgrounds/ashen_stair.png",
+			"text": "A young runner taps the first step. 'The trick is to land before the ash gives way.' She offers to teach you her footwork on the climb.",
+			"choices": [
+				{"label": "Match her pace · Choose a card to upgrade", "action": "upgrade_card"},
+				{"label": "Run the stairs twice · Gain 7 Max HP", "action": "max_hp", "amount": 7},
+			]
+		},
+		{
+			"id": "buried_toll", "title": "The Toll Keeper's Ledger",
+			"art": "res://assets/art/cards/moundwarden_hollow_log.png",
+			"text": "A hollow log holds the emperor's toll money and a book of merchant debts. Tear out a page and the shopkeepers will owe you a favor.",
+			"choices": [
+				{"label": "Cancel a debt · Reduce shop card removal prices by 35 Gold", "action": "shop_discount", "amount": 35},
+				{"label": "Empty the coin box · Gain 50 Gold", "action": "gold", "amount": 50},
+				{"label": "Take the keeper's flask · Gain a random Potion", "action": "potion"},
+			]
+		},
+		{
+			"id": "echo_choir", "title": "The Canyon Choir",
+			"art": "res://assets/art/backgrounds/act2_canyon.png",
+			"text": "You call across the ravine. A hundred voices answer in perfect time. One voice keeps singing long after the rest fall quiet.",
+			"choices": [
+				{"label": "Teach the choir a refrain · Choose a card to duplicate", "action": "duplicate_card", "result": "The choir sings %s back to you. A second copy joins your deck."},
+				{"label": "Learn the solo · Choose a card to transform", "action": "transform_card", "result": "The last voice fades. %s becomes %s."},
+				{"label": "Stay for the chorus · Heal 15 HP", "action": "heal", "amount": 15},
+			]
+		},
+		{
+			"id": "dust_tracks", "title": "Tracks in the Red Dust",
+			"art": "res://assets/art/cards/moundwarden_red_dust.png",
+			"text": "A patrol is following your prints. A tracker offers to sweep the trail clean, but you'll have to leave something behind.",
+			"choices": [
+				{"label": "Pay the tracker · Remove a card for 25 Gold", "action": "remove_card", "gold_cost": 25, "result": "The tracker brushes %s out of the dust. The patrol passes by."},
+				{"label": "Take the long way · Gain 4 Max HP", "action": "max_hp", "amount": 4},
+			]
+		},
+		{
+			"id": "night_watch", "title": "The Midnight Watch",
+			"art": "res://assets/art/backgrounds/campfire_bg.png",
+			"text": "A guard nods off beside the last coals. The caravan pays extra for every relic you can hang from the alarm wire.",
+			"choices": [
+				{"label": "Stand watch · Gain 20 Gold plus 8 per Relic (max 84)", "action": "watch_pay"},
+				{"label": "Take the spare bedroll · Heal 20 HP", "action": "heal", "amount": 20},
+			]
+		},
+		{
+			"id": "thorn_school", "title": "The Thorn School",
+			"art": "res://assets/art/cards/moundwarden_thorn_bastion.png",
+			"text": "A porcupine coach rattles a sack of painted stones. 'Pick your own drill, or draw two and let chance decide what you practice.'",
+			"choices": [
+				{"label": "Draw two stones · Upgrade two random cards", "action": "random_drills"},
+				{"label": "Practice one move · Choose a card to upgrade", "action": "upgrade_card"},
+				{"label": "Carry the equipment · Gain 4 Max HP", "action": "max_hp", "amount": 4},
+			]
+		},
 		{
 			"id": "baobab_shrine",
 			"title": "The Hollow Baobab",
@@ -1821,7 +2060,7 @@ func _init_events() -> void:
 			"text": "You find a fallen rebel scout clutching a leather satchel marked with anti-pride symbols. Inside gleams a rare artifact and a pouch of coins.",
 			"choices": [
 				{"label": "Claim the satchel: Gain a Relic & 35 Gold", "action": "relic_and_gold", "gold": 35},
-				{"label": "Honor the fallen: Gain +4 Max HP and heal up to 16 HP", "action": "honor_heal"},
+				{"label": "Honor the fallen: Gain 4 Max HP and heal up to 20 HP total", "action": "honor_heal"},
 			]
 		},
 		{
@@ -1840,7 +2079,7 @@ func _init_events() -> void:
 			"text": "A cackling hyena stirs a glowing emerald cauldron beneath a tattered awning. 'Fresh brews, traveler! Or dare you sip my mystery elixir?'",
 			"choices": [
 				{"label": "Pay 55 Gold: Buy 2 Random Potions", "action": "buy_two_potions", "gold_cost": 55},
-				{"label": "Sip the mystery cauldron: Heal 25 HP OR -8 HP & +8 Max HP", "action": "mystery_brew"},
+				{"label": "Sip the mystery cauldron: Heal 25 HP OR take 8 damage, then gain 8 Max HP and heal 8", "action": "mystery_brew"},
 				{"label": "Leave the awning", "action": "leave"},
 			]
 		},
@@ -1916,7 +2155,8 @@ func _init_events() -> void:
 		},
 	]
 	for ev in EVENTS:
-		ev["art"] = "res://assets/art/events/" + str(ev["id"]) + ".png"
+		if not ev.has("art"):
+			ev["art"] = "res://assets/art/events/" + str(ev["id"]) + ".png"
 
 func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	var tags := PackedStringArray()
@@ -1927,7 +2167,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+	for keyword in ["Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)
 	return tags
