@@ -13,6 +13,7 @@ const SHARK_UNLOCK_HEROES := ["tiger", "chimp", "eagle"]
 const WOLF_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark"]
 const ANTEATER_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf"]
 const DUO_UNLOCK_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater"]
+const ARMADILLO_UNLOCK_HEROES := DUO_UNLOCK_HEROES + ["duo"]
 
 const PROFILE_ICON_OPTIONS := [
 	{"key": "hero:tiger", "label": "Tiger"},
@@ -274,6 +275,8 @@ func is_hero_unlocked(hero_id: String) -> bool:
 		return is_anteater_unlocked()
 	if hero_id == "duo":
 		return is_duo_unlocked()
+	if hero_id == "armadillo":
+		return is_armadillo_unlocked()
 	return true
 
 func has_beaten_act3_boss(hero_id: String) -> bool:
@@ -284,6 +287,9 @@ func is_duo_unlocked() -> bool:
 		if not has_beaten_act3_boss(hero):
 			return false
 	return true
+
+func is_armadillo_unlocked() -> bool:
+	return is_duo_unlocked() and has_beaten_act3_boss("duo")
 
 func record_act1_boss_clear(hero_id: String) -> bool:
 	var was_unlocked := is_shark_unlocked()
@@ -301,14 +307,20 @@ func record_act2_boss_clear(hero_id: String) -> bool:
 		updated.emit()
 	return (not was_unlocked) and is_wolf_unlocked()
 
-func record_act3_boss_clear(hero_id: String) -> bool:
+# Return the newly unlocked hero for the reward screen.
+func record_act3_boss_clear(hero_id: String) -> String:
 	if not GameData.HEROES.has(hero_id) or has_beaten_act3_boss(hero_id):
-		return false
-	var was_unlocked := is_duo_unlocked()
+		return ""
+	var had_duo := is_duo_unlocked()
+	var had_armadillo := is_armadillo_unlocked()
 	act3_boss_beaten_heroes[hero_id] = true
 	save_data()
 	updated.emit()
-	return not was_unlocked and is_duo_unlocked()
+	if not had_armadillo and is_armadillo_unlocked():
+		return "armadillo"
+	if not had_duo and is_duo_unlocked():
+		return "duo"
+	return ""
 
 func save_data() -> void:
 	var payload := {

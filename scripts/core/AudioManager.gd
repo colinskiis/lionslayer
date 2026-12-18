@@ -10,8 +10,8 @@ var _pools: Dictionary = {} # sfx_name -> Array[AudioStream] (multi-sample CC0 F
 var _last_pool_idx: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
-const ACTS := ["savanna", "canyon", "savanna", "canyon", "citadel"]
-const BOSSES := ["warden", "jaguar", "warden", "jaguar", "emperor"]
+const ACTS := ["savanna", "canyon", "mangroves", "ash", "citadel"]
+const BOSSES := ["warden", "jaguar", "queen", "marshal", "emperor"]
 const MUSIC := "Lion Music"
 const AIR := "Lion Ambience"
 
@@ -147,7 +147,7 @@ func _start_voice(key: String, bus: String) -> AudioStreamPlayer:
 	player.bus = bus
 	player.volume_db = -80
 	if key in ACTS:
-		# One playback clock keeps the percussion on the same beat as the orchestra.
+		# One playback clock keeps the combat guitars in sync with the backing track.
 		var layers := AudioStreamSynchronized.new()
 		layers.stream_count = 2
 		layers.set_sync_stream(0, _track(key))

@@ -21,6 +21,7 @@ const KEYWORD_DEFS := {
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Each Climb card played adds +25% chance (max 75%) to dodge incoming enemy attacks. Lasts 2 turns."},
+	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},

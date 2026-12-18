@@ -26,20 +26,22 @@ func _check() -> void:
 	expect(audio._voices.title.player.playing, "Title playback")
 	expect(AudioServer.get_bus_peak_volume_left_db(bus,0) > -75, "No music in mixer")
 	for i in range(audio.ACTS.size()):
+		expect(audio.ACTS.count(audio.ACTS[i]) == 1, "Repeated act music")
+		expect(audio.BOSSES.count(audio.BOSSES[i]) == 1, "Repeated boss music")
 		audio.set_act_music(i)
 		var player = audio._voices[audio.ACTS[i]].player
 		var mix = player.stream
 		expect(mix.get_sync_stream(0).loop and mix.get_sync_stream(1).loop, "Loop flag")
 		expect(absf(mix.get_sync_stream(0).get_length()-mix.get_sync_stream(1).get_length()) < 0.0001, "Stem length")
 		await wait_seconds(0.25)
-		# Isolate the percussion in the actual mixer, then restore the orchestra.
+		# Isolate the combat layer in the mixer, then restore the backing track.
 		mix.set_sync_stream_volume(0, -80)
 		await wait_seconds(1.65)
 		expect(AudioServer.get_bus_peak_volume_left_db(bus,0) < -65, "Stem separation")
 		var before: float = player.get_playback_position()
 		audio.start_encounter(i,false)
 		await wait_seconds(1.55)
-		expect(AudioServer.get_bus_peak_volume_left_db(bus,0) > -74, "Percussion missing from mixer")
+		expect(AudioServer.get_bus_peak_volume_left_db(bus,0) > -74, "Combat layer missing from mixer")
 		mix.set_sync_stream_volume(0, 0)
 		expect(mix.get_sync_stream_volume(1) > -1, "Stem did not fade up")
 		expect(player.get_playback_position() > before and player == audio._voices[audio.ACTS[i]].player, "Combat restarted score")

@@ -42,6 +42,8 @@ var base_energy: int = 3
 var max_potions: int = 3
 var cub_hp: int = 0
 var cub_max_hp: int = 0
+var cub_den_seen := false
+var event_history: Array[String] = []
 
 var deck: Array = []       # Array of card Dictionaries
 var relics: Array = []     # Array of relic_id Strings
@@ -93,6 +95,8 @@ func start_new_run(selected_hero: String, level: int = 0) -> void:
 	card_remove_cost = 75
 	cub_hp = 0
 	cub_max_hp = 0
+	cub_den_seen = false
+	event_history.clear()
 	relic_counters.clear()
 	stats_enemies_slain = 0
 	stats_bosses_slain = 0
@@ -135,11 +139,9 @@ func add_relic(relic_id: String) -> void:
 		return
 	relics.append(relic_id)
 	if relic_id == "herbal_pouch":
-		max_hp += 12
-		hp = mini(max_hp, hp + 12)
+		gain_max_hp(12)
 	elif relic_id == "sacred_bark_idol":
-		max_hp += 18
-		hp = mini(max_hp, hp + 18)
+		gain_max_hp(18)
 	elif relic_id in ENERGY_RELICS and not energy_capped():
 		base_energy += 1
 	relic_added.emit(relic_id)
@@ -178,6 +180,15 @@ func revive_cub() -> bool:
 	state_changed.emit()
 	return true
 
+func gain_max_hp(amount: int) -> int:
+	if amount <= 0:
+		return 0
+	max_hp += amount
+	if hp <= 0:
+		state_changed.emit()
+		return 0
+	return heal(amount)
+
 func heal(amount: int) -> int:
 	var before := hp
 	hp = mini(max_hp, hp + maxi(0, amount))
@@ -206,37 +217,23 @@ func spend_gold(amount: int) -> bool:
 func add_card_to_deck(card: Dictionary) -> void:
 	Compendium.mark_card(str(card.get("id", "")))
 	deck.append(card.duplicate(true))
-	_adjust_deck_hp(_card_deck_hp(card))
-	state_changed.emit()
+	if has_relic("living_deck"):
+		gain_max_hp(GameData.RELICS.living_deck.card_hp)
+		trigger_relic("living_deck")
+	else:
+		state_changed.emit()
 
 func remove_card_from_deck(index: int) -> void:
 	if index >= 0 and index < deck.size():
-		var loss := _card_deck_hp(deck[index])
 		deck.remove_at(index)
-		_adjust_deck_hp(-loss)
 		state_changed.emit()
 
 func replace_card_in_deck(index: int, card: Dictionary) -> void:
 	if index < 0 or index >= deck.size():
 		return
-	var change := _card_deck_hp(card) - _card_deck_hp(deck[index])
 	deck[index] = card.duplicate(true)
 	Compendium.mark_card(str(card.get("id", "")))
-	_adjust_deck_hp(change)
 	state_changed.emit()
-
-func _card_deck_hp(card: Dictionary) -> int:
-	if card.get("unplayable", false):
-		return 0
-	return int(GameData.HEROES[hero_id].get("deck_card_hp", 0))
-
-func _adjust_deck_hp(change: int) -> void:
-	if change == 0:
-		return
-	var previous_max := max_hp
-	max_hp = maxi(1, max_hp + change)
-	if hp > 0:
-		hp = clampi(hp + max_hp - previous_max, 1, max_hp)
 
 func upgrade_card_in_deck(index: int) -> bool:
 	if index < 0 or index >= deck.size():
@@ -317,12 +314,28 @@ func get_reward_cards(count: int = 3, boss_rare: bool = false) -> Array:
 					var upg: bool = (act_index >= 1 and rng.randf() < (0.15 * act_index))
 					result.append(GameData.make_card_instance(cid, upg))
 					break
+		_ensure_attack_choice(result)
 		return result
 	pool.shuffle()
 	var out: Array = []
 	for i in range(mini(count, pool.size())):
 		out.append(GameData.make_card_instance(pool[i], false))
+	_ensure_attack_choice(out)
 	return out
+
+func _is_direct_attack(card: Dictionary) -> bool:
+	return card.type == "attack" and card.get("damage", 0) > 0 and not card.has("heal")
+
+func _ensure_attack_choice(offer: Array) -> void:
+	if hero_id != "anteater" or offer.size() < 2 or offer.any(_is_direct_attack):
+		return
+	# Preserve the rolled rarity and upgrade. No qualifying ID is already in the offer.
+	var slot := rng.randi_range(0, offer.size() - 1)
+	var old: Dictionary = offer[slot]
+	var attacks := GameData.get_reward_card_pool(hero_id, old.rarity).filter(
+		func(id): return _is_direct_attack(GameData.CARDS[id]))
+	if not attacks.is_empty():
+		offer[slot] = GameData.make_card_instance(attacks[rng.randi_range(0, attacks.size() - 1)], old.upgraded)
 
 func get_current_act() -> Dictionary:
 	return GameData.ACTS[clampi(act_index, 0, GameData.ACTS.size() - 1)]
@@ -421,7 +434,8 @@ func _pick_node_type(row: int, num_rows: int) -> String:
 	var roll := rng.randf()
 	if row >= 3 and roll < 0.09:
 		return "elite"
-	elif roll < 0.41:
+	# Convert ten percentage points of ordinary fights without moving shops or camps.
+	elif roll < 0.41 or roll >= 0.90:
 		return "event"
 	elif roll < 0.53:
 		return "shop"
@@ -511,6 +525,8 @@ func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 		"max_potions": max_potions,
 		"cub_hp": cub_hp,
 		"cub_max_hp": cub_max_hp,
+		"cub_den_seen": cub_den_seen,
+		"event_history": event_history,
 		"act_index": act_index,
 		"floor_num": floor_num,
 		"card_remove_cost": card_remove_cost,
@@ -565,6 +581,10 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	max_potions = int(parsed.get("max_potions", 3))
 	cub_hp = int(parsed.get("cub_hp", 0))
 	cub_max_hp = int(parsed.get("cub_max_hp", 0))
+	cub_den_seen = bool(parsed.get("cub_den_seen", cub_max_hp > 0))
+	event_history.clear()
+	for id in parsed.get("event_history", []):
+		event_history.append(str(id))
 	act_index = clampi(int(parsed.get("act_index", 0)), 0, GameData.ACTS.size() - 1)
 	floor_num = int(parsed.get("floor_num", 1))
 	card_remove_cost = int(parsed.get("card_remove_cost", 75))
@@ -642,8 +662,8 @@ func delete_saved_run(profile_idx: int = -1) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
-func deck_hp_preview(card: Dictionary, direction: int) -> String:
-	if hero_id != "anteater" or direction == 0:
+func deck_hp_preview(_card: Dictionary, direction: int) -> String:
+	if not has_relic("living_deck") or direction <= 0:
 		return ""
-	var new_max := maxi(1, max_hp + direction * _card_deck_hp(card))
-	return "Living Deck   %d/%d → %d/%d HP" % [hp, max_hp, clampi(hp + new_max - max_hp, 1, new_max), new_max]
+	var gain: int = GameData.RELICS.living_deck.card_hp
+	return "Living Deck   %d/%d → %d/%d HP" % [hp, max_hp, hp + gain, max_hp + gain]

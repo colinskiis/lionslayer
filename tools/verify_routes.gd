@@ -36,6 +36,7 @@ func go():
 					assert(child.type != node.type or not node.type in ["shop","elite"])
 					reachable[next_id] = true
 					streaks[next_id] = maxi(streaks.get(next_id,0),streak)
+	assert(events/5000.0 > 14 and events/5000.0 < 15.5)
 	print("Random camps per map ", camps/5000.0, ", mystery nodes ", events/5000.0)
 	print("5000 maps valid, average elites ",elite/5000.0, ", double campfire nodes ",doubles)
 	var main = load("res://scenes/Main.tscn").instantiate()

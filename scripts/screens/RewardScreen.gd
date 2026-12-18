@@ -238,7 +238,10 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	else:
 		kind = offer.kind
 		recruited_cub = offer.cub
-		unlocked_hero = offer.unlock
+		if unlocked_hero != "":
+			offer.unlock = unlocked_hero
+		else:
+			unlocked_hero = offer.unlock
 	# kind: combat | elite | boss | treasure
 	_was_boss = (kind == "boss")
 	_title_label.text = "TREASURE CHEST!" if kind == "treasure" else ("ACT BOSS SLAIN!" if _was_boss else "SPOILS OF BATTLE")

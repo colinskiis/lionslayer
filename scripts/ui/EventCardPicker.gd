@@ -92,12 +92,7 @@ func _update_selection() -> void:
 		info += "    →    A different random card"
 	elif verb == "Remove":
 		info += "    ·    Permanent removal"
-	if not selected.is_empty() and RunState.hero_id == "anteater":
-		var value := RunState._card_deck_hp(_cards[selected[0]])
-		var change := deck_change * value
-		if verb == "Transform":
-			change = int(GameData.HEROES[RunState.hero_id].deck_card_hp) - value
-		if change != 0:
-			info += "    ·    %s%d Max HP" % ["+" if change > 0 else "", change]
+	if not selected.is_empty() and verb == "Duplicate" and RunState.has_relic("living_deck"):
+		info += "    ·    " + RunState.deck_hp_preview(_cards[selected[0]], 1)
 	_summary.text = info
 	_summary.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM if selected.is_empty() else UITheme.COL_GOLD)

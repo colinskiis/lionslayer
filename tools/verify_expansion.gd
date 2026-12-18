@@ -52,9 +52,9 @@ func _check():
 				cs.last_partner = "dog" if card.get("partner") == "cat" else "cat"
 				cs.player_view.statuses.clear()
 				cs.player_view.climb_dodge_pct = 0
-				cs.player_view.hp = 40
+				cs.player_view.hp = mini(40, run.max_hp)
 				cs.player_view.block = 0
-				run.hp = 40
+				run.hp = cs.player_view.hp
 				for e in cs.enemies:
 					e.hp = e.max_hp
 					e.block = 0

@@ -35,6 +35,9 @@ var cards_played_this_turn: int = 0
 var last_partner: String = ""
 var _starter_triggers := {}
 var _guardian_state := {}
+const BASE_ANT_CAP := 5
+var _red_label := Label.new()
+var _black_label := Label.new()
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var combat_over: bool = false
@@ -195,6 +198,19 @@ func _build_layout() -> void:
 	log_button.pressed.connect(func():
 		log_requested.emit("\n".join(_entries))
 	)
+	var colony := VBoxContainer.new()
+	colony.add_theme_constant_override("separation", 0)
+	for label in [_red_label, _black_label]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_constant_override("outline_size", 4)
+		label.mouse_filter = Control.MOUSE_FILTER_STOP
+		label.tooltip_text = KeywordTooltip.KEYWORD_DEFS.Ants.desc
+		label.hide()
+		colony.add_child(label)
+	_red_label.add_theme_color_override("font_color", Color("ff907b"))
+	_black_label.add_theme_color_override("font_color", Color("c0deff"))
+	left_col.add_child(colony)
 	left_col.add_child(log_button)
 	left_col.add_child(orb_center)
 
@@ -290,6 +306,11 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	last_partner = ""
 	_starter_triggers.clear()
 	_guardian_state.clear()
+	if run_state.hero_id == "anteater":
+		_guardian_state.ant_cap = BASE_ANT_CAP
+		_guardian_state.red_ants = 2
+		_guardian_state.black_ants = 2
+		_guardian_state.red_ants_out = false
 	max_energy = run_state.base_energy
 
 	var act := run_state.get_current_act()
@@ -614,6 +635,48 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 		"bleed", "poison", "weak": return target != null and target.get_status(condition) > 0
 		_: return player_view.get_status(condition) > 0
 
+# Colony position belongs to this hand, so co-op partners have independent trails.
+func _ant_bonus(card: Dictionary) -> int:
+	if not _guardian_state.has("red_ants") or card.get("type") != "attack":
+		return 0
+	if _guardian_state.red_ants_out and not card.get("trail_strike", false):
+		return 0
+	return int(_guardian_state.red_ants) * (2 if card.get("double_ants", false) else 1)
+
+func _march_ants(card: Dictionary) -> void:
+	if not _guardian_state.has("red_ants"):
+		return
+	var red: int = _guardian_state.red_ants
+	var black: int = _guardian_state.black_ants
+	var recall: bool = card.type in ["skill", "power"] or card.get("recall_ants", false)
+	if card.type == "attack":
+		var bonus := _ant_bonus(card)
+		if bonus > 0:
+			CombatVFX.march(self, player_view.get_impact_center(), red, false)
+			_entries.append("Red Ants · +%d damage per hit" % bonus)
+		_guardian_state.red_ants_out = true
+	if recall or card.get("guard_ants", false):
+		CombatVFX.march(self, player_view.get_impact_center(), black, true)
+		player_view.gain_block(black)
+		_entries.append("Black Ants · +%d Block" % black)
+
+	# New recruits join after the hits and guard, alongside normal colony growth.
+	var add_red := int(card.get("hatch", 0))
+	var add_black := int(card.get("black_hatch", 0))
+	if recall and _guardian_state.red_ants_out:
+		_guardian_state.red_ants_out = false
+		add_red += 1
+		_entries.append("Red Ants return")
+	if card.type in ["skill", "power"] and not _starter_triggers.has("black_ants"):
+		_starter_triggers.black_ants = true
+		add_black += 1
+	var cap: int = _guardian_state.ant_cap + int(card.get("raise_cap", 0))
+	_guardian_state.ant_cap = cap
+	_guardian_state.red_ants = mini(cap, red + add_red)
+	_guardian_state.black_ants = mini(cap, black + add_black)
+	if _guardian_state.red_ants != red or _guardian_state.black_ants != black or card.has("raise_cap"):
+		_entries.append("Colony · Red %d/%d · Black %d/%d" % [_guardian_state.red_ants, cap, _guardian_state.black_ants, cap])
+
 func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	if not card.has("damage"):
 		return -1
@@ -630,7 +693,7 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 			dmg *= 2.0
 	if card.get("special") == "double_if_submerged" and player_view.get_status("submerge") > 0:
 		dmg *= 2.0
-	return maxi(0, int(floor(dmg)))
+	return maxi(0, int(floor(dmg))) + _ant_bonus(card)
 
 func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 	var damage := _calc_card_damage(card, target)
@@ -695,6 +758,13 @@ func _refresh_all_ui() -> void:
 					artifact -= 1
 				elif debuff == "vulnerable":
 					p_vuln = true
+	_red_label.visible = _guardian_state.has("red_ants")
+	_black_label.visible = _red_label.visible
+	if _red_label.visible:
+		var red: int = _guardian_state.red_ants
+		var cap: int = _guardian_state.ant_cap
+		_red_label.text = "Red %d/%d · %s" % [red, cap, "Away" if _guardian_state.red_ants_out else "Ready"]
+		_black_label.text = "Black %d/%d · Block" % [_guardian_state.black_ants, cap]
 	_energy_label.text = "%d/%d" % [energy, max_energy]
 	_draw_btn.text = "Draw: %d" % draw_pile.size()
 	_discard_btn.text = "Discard: %d" % discard_pile.size()
@@ -1340,6 +1410,10 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			energy += 1
 			run_state.trigger_relic("stampede_horn")
 
+	# All hits and targets use the colony's position before the card.
+	if not repeated:
+		_march_ants(card)
+
 	# Spend once after all targets get the same previewed bonus.
 	if card.get("special") == "impact":
 		player_view.add_status("momentum", -player_view.get_status("momentum"))
@@ -1732,8 +1806,10 @@ func _check_combat_end() -> void:
 func _finish_victory() -> void:
 	# Post-combat relics
 	if run_state.has_relic("ivory_heart"):
-		run_state.max_hp += 1
-		player_view.max_hp += 1
+		run_state.hp = player_view.hp
+		var healed := run_state.gain_max_hp(1)
+		player_view.max_hp = run_state.max_hp
+		player_view.heal_hp(healed)
 	if run_state.has_relic("golden_seed"):
 		run_state.add_gold(8)
 	if encounter_kind == "elite" and run_state.has_relic("moonlit_reed"):

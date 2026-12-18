@@ -378,8 +378,7 @@ func _on_continue_run() -> void:
 			var unlocked_hero := ""
 			# A save may be paused after defeating the third boss.
 			if was_boss and RunState.act_index == 2 and RunState.stats_bosses_slain >= 3:
-				if Compendium.record_act3_boss_clear(RunState.hero_id):
-					unlocked_hero = "duo"
+				unlocked_hero = Compendium.record_act3_boss_clear(RunState.hero_id)
 			_reward_screen.setup_rewards("boss" if was_boss else "combat", false, unlocked_hero, resume.get("offer", {}), not resume.has("offer"))
 		_:
 			_open_map()
@@ -457,8 +456,7 @@ func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void
 		if not anteater_was_unlocked and Compendium.is_anteater_unlocked():
 			unlocked_hero = "anteater"
 	elif encounter_kind == "boss" and RunState.act_index == 2:
-		if Compendium.record_act3_boss_clear(RunState.hero_id):
-			unlocked_hero = "duo"
+		unlocked_hero = Compendium.record_act3_boss_clear(RunState.hero_id)
 	_show_screen(_reward_screen)
 	_reward_screen.setup_rewards(encounter_kind, recruited_cub, unlocked_hero)
 
@@ -523,7 +521,7 @@ func _show_end_screen(victory: bool) -> void:
 	for id in RunState.relics:
 		relics.append(GameData.RELICS[id].name)
 	var unlocks := PackedStringArray()
-	for id in ["shark", "wolf", "anteater", "duo"]:
+	for id in ["shark", "wolf", "anteater", "duo", "armadillo"]:
 		unlocks.append("%s %s" % [GameData.HEROES[id].species, _title_screen._unlock_requirement(id).progress])
 	var seconds := int(RunState.elapsed_ms() / 1000.0)
 	var headline := "%s   ·   %s   ·   Act %d / Floor %d   ·   %d:%02d" % [

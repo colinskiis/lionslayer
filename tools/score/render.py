@@ -5,27 +5,11 @@ import sys
 import numpy as np
 import soundfile as sf
 from scipy import signal
-from samples import CACHE, drums, folders
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/music'
 OUT.mkdir(exist_ok=True)
 SR = 44100
-bank = {name: {int(f.stem.split('_')[1]) - (12 if name=='harp' else 0): f
-               for f in CACHE.glob(name+'_*.wav')} for name in [*folders,*drums]}
-short = set(drums) | {'wood','harp','pizz','spic'}
 
-@lru_cache(180)
-def voice(inst, note):
-    key = min(sorted(bank[inst]), key=lambda n: abs(note-n))
-    x, sr = sf.read(bank[inst][key],frames=SR*7,always_2d=True,dtype='float32')
-    x = x.mean(axis=1)
-    # Leave room for bow and breath attacks, remove varying recording lead-ins.
-    onset = np.argmax(np.abs(x) > abs(x).max() * .035)
-    x = x[max(0,onset-750):]
-    ratio = sr/SR * 2**((note-key)/12)
-    x = np.interp(np.arange(0,len(x)-1,ratio),np.arange(len(x)),x).astype('f')
-    level = np.sqrt(np.mean(x[:SR]**2))
-    return x/max(level,abs(x).max()/12,1e-6)
 
 def master(name, buf, level=-23, loop=True, room=.29):
     # Stereo hall, convolve across the bar line so tails persist into the first bar.
@@ -45,163 +29,186 @@ def master(name, buf, level=-23, loop=True, room=.29):
     buf *= 10**(level/20)/max(1e-8,np.sqrt(np.mean(buf**2)))
     buf[:] = .85*np.tanh(buf/.85)
     for edge in [buf,buf[::-1]]:
-        n = 650 if loop else (180 if edge.strides[0]>0 else SR)
+        n = 60 if loop else (180 if edge.strides[0]>0 else SR)
         edge[:n] *= np.linspace(0,1,n)[:,None]
     with sf.SoundFile(OUT/(name+'.ogg'),'w',SR,2,format='OGG',subtype='VORBIS',compression_level=.48) as output:
         for pos in range(0,len(buf),16384):
             output.write(buf[pos:pos+16384])
     print(name,round(len(buf)/SR,2),'seconds',round(10*np.log10(np.mean(buf**2)),1),'dB RMS',flush=True)
 
-# Each eight-bar phrase has its own bass line, melody, rhythmic grouping and cadence.
-# Scale degrees are zero-based. Upper-case letters continue above the octave.
-phrases = {
-'A': ('05532640', '0.2.4... 6.54.... 2..34.21 0....... 2.4.7... 8.76.4.. 3..21... 0.......'),
-'B': ('53064010', '4...5.7. 9...8.7. 4..20... ........ 3.4.6.54 2..10... 1.32.1.. 0.......'),
-'C': ('02536340', '0..42... 2...46.. 7.98.7.. 5....... 6...4..3 2.34..5. 4..1.... 0.......'),
-'D': ('30652540', '5..47... 4..20... ........ 2...04.. 6.74.2.. 0..2..3. 1....... 0.......'),
-'E': ('06435340', '7..64... 3...1... 4..32.1. 0....... 5...42.. 3.2.0... 1..4.3.. 2.......'),
-'F': ('04530140', '0...1.2. 4..31... 2..0.... ........ 7...6.4. 3..21... 4.1..... 0.......'),
-'G': ('05304620', '4.42..0. 5..54.2. 3...5.4. 0....... 1.4.6..4 3..1.6.. 4.2.1... 0.......'),
-'H': ('03654210', '7.4..70. 5...3..5 6.3..64. 2....... 4.1.4.6. 4..2.0.. 3.21..4. 0.......'),
-'I': ('06105430', '7...4.2. 1.6..... 3..1.... 0....... 5..42... 4..31... 3...2.1. 0.......'),
-'J': ('04506140', '0..04.2. 1..14.6. 5.42.0.. 4....... 6..63.1. 3..35.4. 1.4..61. 0.......'),
-'K': ('02534640', '0.4.7..9 8.76.4.. 5..42... 3....... 1..46... 8.76.3.. 4.31.... 0.......'),
-'L': ('03601540', '4.20.4.. 5..32... 6.43.1.. 0....... 1...3.5. 7.54.2.. 1.41.6.. 7.......'),
-}
-# tonic, tempo, sequence, lead players, orchestral intensity by phrase
+
+acts = ('savanna', 'canyon', 'citadel', 'mangroves', 'ash')
+# BPM, low tonic, eight-bar semitone changes, kick positions in sixteenths,
+# and the hook's chord-tone indices (root, second, third, fifth, sixth, octave).
 cues = {
-'title': (50,72,'ABCA','cello horn strings flute',[.50,.82,1,.42]),
-'savanna': (53,84,'CBDAKGB','wood flute harp cello flute harp wood',[.5,.8,.34,.6,.9,.57,.4]),
-'canyon': (47,76,'EFDHFE','cello flute pizz viola harp cello',[.55,.38,.82,.92,.3,.62]),
-'citadel': (48,80,'IFEGHFI','horn cello viola brass strings harp horn',[.65,.42,.82,.48,1,.38,.5]),
-'warden': (50,96,'GCKGAH','horn cello strings horn viola horn',[.9,.58,1,.65,.52,1]),
-'jaguar': (47,112,'JHFLJHE','viola cello flute strings horn cello viola',[.86,.58,.47,1,.75,.95,.58]),
-'emperor': (48,88,'IEGHLFI','brass horn strings cello horn viola brass',[.83,.54,1,.46,.95,.69,.8]),
-'bloodmoon': (48,128,'LIJHLKGJ','strings horn cello brass strings viola horn strings',[1,.8,.97,.56,1,.76,.9,1]),
+    'title': (116, 28, [0,0,5,10,0,5,10,7], [0,3,6,10], '03235032'),
+    'savanna': (110, 31, [0,5,0,7,5,0,7,5], [0,6,9,11], '23435310'),
+    'canyon': (114, 30, [0,10,5,0,0,5,10,5], [0,3,7,8,14], '50321032'),
+    'mangroves': (112, 29, [0,7,5,10,5,7,0,0], [0,3,6,9,14], '42351032'),
+    'ash': (132, 28, [0,0,3,5,0,10,7,5], [0,2,4,7,10,12], '00313250'),
+    'queen': (122, 32, [0,5,7,10,7,5,10,0], [0,3,5,8,11,14], '54320315'),
+    'marshal': (138, 30, [0,3,0,7,5,3,10,7], [0,2,4,6,8,11,13], '03530321'),
+    'citadel': (120, 29, [0,0,10,5,0,7,5,7], [0,2,6,8,11], '00325312'),
+    'warden': (124, 28, [0,5,10,5,0,0,5,7], [0,3,6,8,10], '03553210'),
+    'jaguar': (128, 32, [0,10,0,5,10,5,7,7], [0,3,7,10,14], '32305302'),
+    'emperor': (126, 29, [0,0,5,5,10,5,0,7], [0,4,6,8,12], '05325320'),
+    'bloodmoon': (136, 28, [0,10,5,7,0,5,10,7], [0,2,6,8,10,14], '53230325'),
 }
-acts = ['savanna','canyon','citadel']
-pan = dict(strings=-.46,viola=.25,cello=.29,horn=-.28,flute=.22,harp=-.42,wood=.38,brass=.15,spic=.22,pizz=-.2)
 
-class Score:
-    def __init__(self,seconds,beat,seed):
-        self.beat = beat
-        self.buf = np.zeros((round(seconds*SR),2),'f')
-        self.rng = np.random.default_rng(seed)
 
-    def play(self,inst,time,note,length,volume):
-        src = voice(inst,note)
-        start = round((time*self.beat+self.rng.uniform(-.012,.012))*SR)%len(self.buf)
-        release = .093 if inst in short else .24
-        n = min(len(src),round((length*self.beat+release)*SR),len(self.buf))
-        y = src[:n]*self.rng.uniform(.89,1.09)*volume
-        a = min(n//3,int(SR*(.002 if inst in short else .08)))
-        b = min(n//2,int(SR*release))
-        y[:a] *= np.linspace(0,1,a)
-        y[-b:] *= np.linspace(1,0,b)
-        angle = (.5+.5*pan.get(inst,0)+self.rng.uniform(-.07,.07))*np.pi/2
-        m = min(n,len(self.buf)-start)
-        for channel,gain in enumerate((np.cos(angle),np.sin(angle))):
-            self.buf[start:start+m,channel] += y[:m]*gain
-            if m<n:
-                self.buf[:n-m,channel] += y[m:]*gain
+def band(x, lo, hi):
+    return signal.sosfilt(signal.butter(3, [lo, hi], 'bandpass', fs=SR, output='sos'), x)
+
+
+@lru_cache(256)
+def sound(kind, note):
+    t = np.arange(SR * 2) / SR
+    rng = np.random.default_rng(note + 45)
+    noise = rng.standard_normal(len(t))
+    phase = 2*np.pi*440*2**((note-69)/12)*t
+    if kind == 'kick':
+        x = np.sin(2*np.pi*(52*t - 2.1*np.exp(-66*t))) * np.exp(-9*t)
+        x = np.tanh(1.8*x + .45*noise*np.exp(-320*t))
+    elif kind == 'snare':
+        body = np.sin(2*np.pi*(182*t - .6*np.exp(-85*t))) * np.exp(-20*t)
+        clap = band(noise, 950, 10500)
+        x = body + clap*(np.exp(-14*t) + .7*np.exp(-180*abs(t-.019)))
+    elif kind in ('hat','open','crash'):
+        rate = {'hat': 54, 'open': 11, 'crash': 3.6}[kind]
+        x = band(noise, 3800 if kind=='crash' else 6800, 15000)*np.exp(-rate*t)
+    elif kind == 'bass':
+        x = np.tanh(1.25*np.sin(phase) + .46*np.sin(2*phase) + .24*np.sin(3*phase))
+        x *= np.exp(-1.6*t)
+    elif kind == 'bell':
+        x = (np.sin(phase) + .48*np.sin(2.76*phase)*np.exp(-14*t))*np.exp(-5*t)
+    elif kind == 'drive':
+        x = band(np.tanh(2*np.sin(phase)+np.sin(phase*1.006)), 120, 2450)*np.exp(-4*t)
+    elif kind == 'keys':
+        x = np.sin(phase + 1.6*np.exp(-9*t)*np.sin(2.003*phase))
+        x = (x + .38*np.sin(phase*1.004))*np.exp(-3*t)
+    else:
+        # Two takes, with slightly different tuning, pick position and strum timing.
+        side = 1 if kind=='right' else -1
+        x = np.zeros_like(t)
+        for string, ratio in enumerate([1, 1.5, 2]):
+            age = np.maximum(0, t-string*(.005+side*.001))
+            p = phase[-1]/t[-1]*age*ratio*(1+side*.002+.006*np.exp(-28*age))
+            for h in range(1, 15):
+                pick = np.sin(h*(.52+.09*side))/h
+                x += pick*np.sin(h*p)*np.exp(-(1.9+.46*h)*age)
+        x += .16*noise*np.exp(-76*t)
+        x = band(np.tanh(3.7*x), 105, 3800)
+    return (x / np.max(abs(x))).astype('f')
+
+
+class Track:
+    def __init__(self, bars, bpm):
+        self.step = SR*15/bpm
+        self.buf = np.zeros((round(bars*16*self.step), 2), 'f')
+
+    def add(self, kind, on, gain, note=0, length=16, pan=0):
+        start = round(on*self.step) % len(self.buf)
+        x = sound(kind, note)[:round(length*self.step)].copy()
+        x[-900:] *= np.linspace(1, 0, 900)
+        stereo = x[:, None]*np.array([1-pan, 1+pan], 'f')*gain
+        n = min(len(x), len(self.buf)-start)
+        self.buf[start:start+n] += stereo[:n]
+        self.buf[:len(x)-n] += stereo[n:]
+
+    def chord(self, on, root, length, gain):
+        self.add('left', on, gain, root+12, length, -.68)
+        self.add('right', on+.07, gain, root+12, length, .68)
+
 
 def arrange(name):
-    tonic,bpm,sequence,players,energy = cues[name]
-    beat = 60/bpm
-    scale = [0,2,3,5,7,9 if name=='savanna' else 8,10]
-    def pitch(i):
-        return tonic+12*(i//7)+scale[i%7]
-    base = Score(32*len(sequence)*beat,beat,bpm)
-    play = base.play
-    battle = Score(len(base.buf)/SR,beat,bpm+1) if name in acts else base
-    boss = name not in acts+['title']
-    for part,letter in enumerate(sequence):
-        bassline,melody = phrases[letter]
-        lead = players.split()[part]
-        power = energy[part]
-        for bar,pat in enumerate(melody.split()):
-            t = part*32+bar*4
-            root = int(bassline[bar])
-            low = root-7 if root<4 else root-14
-            chord = [root,root+2,root+4]
-            chord = sorted(i if i<7 else i-7 for i in chord)
-            vol = (.64+power*.42)*[1,.89,.92,.80,1.02,.97,.85,.76][bar]
-            # Space for solo lines in the middle of each cue.
-            if bar!=7 or part%2==0:
-                play('bass',t,pitch(low),3.83,.43*vol)
-            if power>.45 or bar%2==0:
-                play('cello',t+.05,pitch(chord[0]),3.74,.29*vol)
-                play('viola',t+.11,pitch(chord[2]),3.59,.21*vol)
-            if power>.73 and bar not in (3,7):
-                play('strings',t+.25,pitch(chord[1]+7),3.4,.15*vol)
-            if name in ('canyon','citadel','jaguar','bloodmoon') and bar in (2,5,6):
-                play('trem',t+1,pitch(chord[1]),2.83,.25*vol)
-            # Lead phrase. Dots extend the preceding note, empty bars breathe.
-            events = [(i/2,int(s)) for i,s in enumerate(pat) if s!='.']
-            for j,(on,degree) in enumerate(events):
-                off = events[j+1][0] if j+1<len(events) else 4
-                octave = 7 if lead in ('flute','strings','wood','harp') else 0
-                if lead=='brass':
-                    octave=-7
-                note = pitch(degree+octave)
-                duration = (off-on)*(.89 if bar not in (3,7) else .61)
-                play(lead,t+on,note,duration,(.56 if lead in ('flute','strings') else .79)*vol*(1 if j==0 else .83))
-                if power>.89 and j==0 and bar%2==0:
-                    play('horn' if octave else 'strings',t+on+.06,pitch(degree+(0 if octave else 7)),duration,.22)
-            if name in ('title','savanna','canyon') or (bar in (3,7) and not boss):
-                arp = [(0,0),(.75,2),(1.5,1),(2.5,3),(3,2)] if part%2==0 else [(0,1),(1,2),(1.5,3),(3.5,2)]
-                if name=='canyon':
-                    arp = [(0,0),(1.5,1),(2.25,2),(3.5,1)]
-                if bar not in (3,7) or power>.65:
-                    for j,(on,k) in enumerate(arp):
-                        play('pizz' if name=='canyon' else 'harp',t+on,pitch(chord[k%3]+7*(k//3)),1.9,.33 if j==0 else .18)
-            if name in ('citadel','emperor','bloodmoon') and bar%2==0:
-                play('brass',t,pitch(low+7),1.75,.4*vol)
-            if bar==0:
-                play('wash',t,60,5,.13*vol)
-                if boss or part==2:
-                    play('boom',t,60,3,.69)
-            if name=='title':
-                if part in (1,2):
-                    play('skin',t+2.5,58,.84,.27)
-                    play('boom',t,60,2,.32)
-                continue
-            if name=='savanna' and part in (1,4):
-                play('rim',t+1.5,62,.72,.23)
-            # Independent combat stem for acts. Boss rhythms are orchestrated directly.
-            strike = battle.play
-            pattern = {'savanna':[0,1.5,3], 'canyon':[0,.75,2.5,3.5], 'citadel':[0,2,2.5],
-                       'warden':[0,1.5,2,3.5], 'jaguar':[0,.75,1.5,2.75,3.5],
-                       'emperor':[0,1,2.5], 'bloodmoon':[0,.5,1.5,2,2.5,3.5]}[name]
-            if bar==7:
-                pattern = [0,3,3.5] if part%2 else [0]
-            if bar==3 and part%2:
-                pattern = [0,2.5]
-            for j,on in enumerate(pattern):
-                v = vol*(1 if j==0 else .6)
-                strike('boom' if j==0 else ('rim' if j%2 else 'skin'), t+on,60 if j==0 else 58+(bar+j)%5,2.6 if j==0 else .7,.53*v)
-                if power>.42 or j%2==0:
-                    strike('spic',t+on,pitch(chord[(j+bar%2)%3]),.65,.43*v)
-            if bar in (2,6) and power>.6:
-                for i in range(3):
-                    strike('skin',t+3.25+i*.25,56+i,.55,.13+.08*i)
-            if boss and bar in (0,4) and power>.7:
-                play('horn',t+.5,pitch(chord[2]),1.2,.34)
-    master(name,base.buf)
-    if battle!=base:
-        master(name+'_combat',battle.buf,-27)
+    bpm, tonic, roots, kicks, hook = cues[name]
+    act = name in acts
+    water = name in ('mangroves', 'queen')
+    fire = name in ('ash', 'marshal')
+    lead = 'bell' if water else 'drive' if fire else 'keys'
+    bars = 72 if act else 56
+    base = Track(bars, bpm)
+    rock = Track(bars, bpm) if act else base
+    for bar in range(bars):
+        part, i = divmod(bar, 8)
+        t = bar*16
+        bridge = part in (2, 5)
+        root = tonic + (roots[(i+2)%8] if bridge else roots[i])
+        low = root-12 if root >= 38 else root
+        fill = i == 7
+        sparse = bridge and i < 4
+        hits = [0, 6, 10] if sparse else kicks[:]
+        if i%2 and 14 not in hits:
+            hits.append(14)
+        if fill:
+            hits = [0, 3, 8]
+        for j, k in enumerate(hits):
+            on = t+k+.11*(k%2)
+            base.add('kick', on, .94 if k%4==0 else .77)
+            gap = (hits+[16])[j+1]-k
+            bass = low + (12 if k==14 else 7 if j==2 and i%2 else 0)
+            base.add('bass', on+.05, .46, bass, min(gap-.2, 4.6))
+        for k in (4,12):
+            base.add('snare', t+k+.075, .84)
+        if i%2:
+            base.add('snare', t+7.13, .19)
+        for k in range(0,16,2):
+            base.add('open' if k==14 and i%2 else 'hat', t+k, .17 if k%4 else .1, k, pan=.23)
+        if fill:
+            for j, k in enumerate([10,11,13,14,15]):
+                rock.add('snare', t+k, .24+.085*j, pan=.12*j-.25)
+        if i==0:
+            rock.add('crash', t, .37, pan=-.25)
+        riff = [(0,6),(6,2),(10,5)] if i%2==0 else [(0,3),(3,4),(8,2),(11,4)]
+        if water:
+            riff = [(2,2),(5,1.5),(9,3),(14,1.5)]
+        elif fire:
+            riff = [(0,1.8),(2,1.6),(4,3),(8,1.6),(10,1.6),(12,3)]
+            base.chord(t, low, 3, .14)
+        if bridge:
+            riff = [(0,10),(12,3)]
+        if name=='bloodmoon' or (part==4 and not fill):
+            riff = [(k,1.6 if k%4 else 2) for k in range(0,16,2)]
+        for k, duration in riff:
+            rock.chord(t+k, low, duration, .23 if sparse else .34)
+        # Offbeat electric piano stabs alternate with the higher response.
+        chord = [0,2,4,7,9,12]
+        for k in ([2,10] if bridge else [6, 14]):
+            for interval in (0,4,7):
+                base.add('keys', t+k, .12, low+24+interval, 2, -.28)
+        if part in (1,5) and i%2==0:
+            continue
+        rhythm = ([0,3,6,10], [2,6,8,11], [0,2,6,12])[part%3]
+        if water:
+            rhythm = [1,4,7,11] if i%2 else [0,3,9,14]
+        elif fire:
+            rhythm = [0,2,4,10] if i%2 else [0,6,8,12]
+        for j,k in enumerate(rhythm):
+            degree = int(hook[j+4*(i%2)])
+            pitch = low+36+chord[degree]
+            if fill and j>=2:
+                break
+            base.add(lead, t+k+.1*(k%2), .24, pitch, 4 if j==3 else 2, .12)
+            base.add(lead, t+k+3, .055, pitch, 3, -.5)
+    master(name, base.buf, room=.12)
+    if act:
+        master(name+'_combat', rock.buf, -27, room=.16)
+
 
 def ending(name):
-    score = Score(8,.62,52)
-    notes = {'victory':[50,53,57,62,65,64,62],'defeat':[57,53,52,50,45],'unlock':[62,69,74,77,81,79,81]}[name]
-    for i,note in enumerate(notes):
-        score.play('harp' if name=='unlock' else ('cello' if name=='defeat' else 'horn'),.05+i*.86,note,2.7 if i==len(notes)-1 else .82,.75)
-        score.play('harp',.13+i*.86,note+12 if note<66 else note,2,.32)
-    for i,note in enumerate([38,50,57,65]):
-        score.play(['bass','cello','viola','strings'][i],.04+i*.14,note,7,.28)
-    score.play('wash',.15,60,6,.19)
-    master(name,score.buf,-24,False)
+    track = Track(4, 120)
+    notes = {'victory':[0,4,7,12,16,19], 'unlock':[7,12,14,16,19,24],
+             'defeat':[12,7,4,2,0,-12]}[name]
+    for k, note in zip([0,3,6,8,12,16], notes):
+        track.add('keys', k, .38, 64+note, 12 if k==16 else 3)
+        track.add('snare' if k in (6,12) else 'kick', k, .55)
+    for k, root in [(0,28),(8,35),(16,28),(32,28)]:
+        track.chord(k, root, 14, .21)
+        track.add('bass', k, .4, root, 12)
+    track.add('crash', 16, .36)
+    master(name, track.buf, -24, False)
 
-if __name__=='__main__':
+
+if __name__ == '__main__':
     for key in sys.argv[1:] or list(cues)+['victory','defeat','unlock']:
         (arrange if key in cues else ending)(key)

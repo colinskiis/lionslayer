@@ -16,9 +16,10 @@ func _initialize() -> void:
 
 func _connect_pair(again: bool) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
-	if slot == 2:
+	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
-		for id in comp.DUO_UNLOCK_HEROES:
+		var required = comp.DUO_UNLOCK_HEROES if slot == 2 else comp.ARMADILLO_UNLOCK_HEROES
+		for id in required:
 			comp.act3_boss_beaten_heroes[id] = true
 	net.open(["tiger", "chimp", "duo", "armadillo"][slot])
 	session += 1

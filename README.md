@@ -22,6 +22,10 @@ On Mac you can double-click **Play.command**. On Linux use the commands above. O
 
 You can also import `project.godot` in the Godot project manager and press **F5**.
 
+## Hero comics
+
+Select a hero before embarking and press **My Comic** beside their stats. Each profile can read the backstory of every hero it has unlocked. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
+
 ## Difficulty
 
 Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Continuing restores the saved difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
@@ -59,7 +63,9 @@ To build Nearby with Xcode installed, run `tools/macos/build_nearby.sh /tmp/Lion
 
 ## Slash the lion cub
 
-Find the rare Lion Cub’s Den in solo mystery rooms. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
+Mystery rooms cycle through 22 ordinary solo encounters or 14 shared co-op encounters before repeating. Saving and continuing keeps your place in the rotation.
+
+The Lion Cub’s Den can appear once per solo run, even if you choose the stash. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
 
 ## Guardian blessings
 
@@ -72,14 +78,14 @@ Use the pen in the bottom left to trace a route. The eraser removes ink inside t
 The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
-- **8 Playable Heroes** (4 starter + 4 unlockable):
+- **8 Playable Heroes** (3 starter + 5 unlockable):
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Bleed
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — **Living Deck** gives 6 Max HP per playable card in the permanent deck. Forage restores HP, Blood Price spends HP, and Earthen Armor builds Block and Thorns.
-  - **Dustbreaker (Armadillo)** — Available immediately in beta. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 8 Max HP and heals 8 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
+  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. The second Dog/Cat switch each turn marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
 - **441 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.

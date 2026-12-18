@@ -108,8 +108,6 @@ func open_remove_preview(card: Dictionary, gold_cost: int) -> void:
 	_title_label.text = "REMOVE CARD?"
 	_title_label.add_theme_color_override("font_color", UITheme.COL_CRIMSON)
 	_subtitle_label.text = "Permanently remove %s from your deck for %d Gold?" % [GameData.get_card_display_name(card), gold_cost]
-	if RunState.hero_id == "anteater":
-		_subtitle_label.text += "\n" + RunState.deck_hp_preview(card, -1)
 	_confirm_btn.text = "Confirm Remove"
 	UITheme.style_button(_confirm_btn, UITheme.COL_CRIMSON, Color(0.36, 0.10, 0.10, 0.96))
 
