@@ -379,7 +379,7 @@ func _shop() -> void:
 			func(slot): return not slot.is_queued_for_deletion())
 		for index in range(slots.size()):
 			var entry: Dictionary = screen._price_entries[index]
-			if entry.sold or entry.btn.disabled:
+			if entry.sold or entry.btn.disabled or entry.price > run.gold:
 				continue
 			var card: Dictionary = slots[index].get_child(0).card_data
 			offers.append(card.id)
@@ -389,7 +389,7 @@ func _shop() -> void:
 				best_score = score
 				best_card = card
 		for entry in screen._price_entries.slice(slots.size()):
-			if entry.sold or entry.btn.disabled:
+			if entry.sold or entry.btn.disabled or entry.price > run.gold:
 				continue
 			var score := 0.0
 			if entry.category == "relics":
@@ -406,6 +406,9 @@ func _shop() -> void:
 		if not best_card.is_empty():
 			result.drafts.append({"floor": run.floor_num, "source": "shop", "offered": offers, "picked": best_card.id})
 		best.pressed.emit()
+		screen._pull_btn.pressed.emit()
+		if screen._busy:
+			screen._drop.custom_step(1.0)
 	if run.gold >= run.card_remove_cost:
 		for index in range(run.deck.size()):
 			var card: Dictionary = run.deck[index]

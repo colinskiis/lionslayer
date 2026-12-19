@@ -8,6 +8,22 @@ A five-act roguelike deckbuilder for solo play or 2–4 players on the same loca
 
 Unzip the download, move **Lion Slayer** to Applications and open it. The build supports Apple silicon and Intel Macs. It is signed locally and has no Apple notarization. If macOS blocks the download, you can run the source with Godot using the steps below.
 
+## Update on Mac
+
+Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. Both players should use the same version for co-op.
+
+Checks contact GitHub only when requested. Only newer stable releases with signed Mac archives are eligible. If the app is outside Applications, the download cannot be verified, or your account lacks permission to install there, the current app stays in place.
+
+### Preparing a Mac update
+
+1. On the release Mac, set a new three-part `config/version` in `project.godot`. Use Godot 4.7.2 and Xcode. Run `tools/macos/package_release.sh` from the checkout. It uses the installed Mac runtime by default, or accepts a standard Lion Slayer app bundle path as an argument. It does not install or publish anything.
+2. Test the ZIP from `build/v<version>/`. Publish a stable GitHub release for the matching `v<version>` tag in `colinskiis/lionslayer`. Add plain-text release notes. Attach **both** `Lion-Slayer-macOS.zip` and `Lion-Slayer-macOS.zip.sig` with those exact names. Each version needs a new tag. Pushing to main alone does not distribute an update.
+3. Check from a Mac on an earlier updater-enabled version. The first move from a pre-1.6.6 version requires a manual install.
+
+The helper verifies the archive with the Ed25519 public key in `tools/macos/update.pub` before extracting it. Keep an encrypted backup of the private key at `~/Library/Application Support/Lion Slayer Release/update.key` outside the repository. Never distribute that key or replace the public key in an existing update channel. Update signing is separate from Apple notarization.
+
+Run the version and integrity tests with `xcrun swiftc -DTESTING tools/macos/Updater.swift tools/macos/TestUpdate.swift -o /tmp/test-lion-update && /tmp/test-lion-update`.
+
 ## Play from source
 
 Install [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) (standard edition). The game includes the art and music. No Python, asset downloads or export templates are required to play.
@@ -22,9 +38,21 @@ On Mac you can double-click **Play.command**. On Linux use the commands above. O
 
 You can also import `project.godot` in the Godot project manager and press **F5**.
 
+## Savanna Vending Co.
+
+At a merchant, press a card, price button, relic or potion to select it. Pull the red lever down, click it, or press **Buy** to pay and collect the item. You can still remove one card per visit. Saving and continuing keeps that shop’s stock, sale and purchases.
+
+Press **Grab** on the left to spend 200 gold for a guaranteed random common, uncommon or rare relic you don’t own. Play again while you have enough gold and there are prizes left. Winning a relic that was for sale marks it sold.
+
+## Combat indicators
+
+The knife signals less than 8 damage, the sword 8–15, and the scythe 16 or more. The weapon counts all hits before Block. For example, 6 × 3 shows a scythe. If Slash and your hero take different amounts per hit, the number shows the total. Hover over the badge for targets and effect amounts. Icons above enemies show planned effects, while those below the health bar show current effects. A broken purple blade means Weak.
+
+Each hero’s energy frame dims when you have no energy left.
+
 ## Hero comics
 
-Select a hero before embarking and press **My Comic** beside their stats. Each profile can read the backstory of every hero it has unlocked. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
+Select a hero before embarking and press **My Comic** beside their stats. Each of the eight comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
 
 ## Difficulty
 

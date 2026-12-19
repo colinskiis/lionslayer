@@ -3,84 +3,139 @@ extends Control
 
 signal finished
 
-var _cards_row: HBoxContainer
-var _items_row: HBoxContainer
-var _remove_btn: Button
+const CLAW_PRICE := 200
+const CABINET := Vector2(1280, 630)
+var _machine := Control.new()
+var _stock := Control.new()
+var _cards_row := HBoxContainer.new()
+var _items_row := HBoxContainer.new()
+var _claw := preload("res://scripts/ui/RelicClaw.gd").new()
+var _lever := preload("res://scripts/ui/ShopLever.gd").new()
+var _pull_btn := Button.new()
+var _claw_btn := Button.new()
+var _leave_btn := Button.new()
+var _remove_btn := Button.new()
 var _remove_panel: PanelContainer
 var _remove_grid: GridContainer
 var _status_label: Label
+var _claw_label: Label
+var _receipt: Label
+var _delivery := TextureRect.new()
 var _confirm_modal: CardConfirmModal
 var _keyword_tooltip: KeywordTooltip
-var _pending_remove_idx: int = -1
-var _removed_here: bool = false
-var _price_entries: Array = [] # [{btn: Button, price: int, accent: Color, sold: bool}]
+var _pending_remove_idx := -1
+var _removed_here := false
+var _price_entries: Array = []
+var _selected := {}
+var _busy := false
+var _drop: Tween
+
+func _place(parent: Control, node: Control, x: int, y: int, w: int, h: int) -> void:
+	parent.add_child(node)
+	node.position = Vector2(x,y)
+	node.size = Vector2(w,h)
+
+func _label(words: String, px: int, x: int, y: int, w: int, h: int, tint := UITheme.COL_GOLD) -> Label:
+	var label := UITheme.inscription(words, px, tint)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(_machine, label, x,y,w,h)
+	return label
+
+func _key(btn: Button, color: Color, lit := false) -> void:
+	UITheme.style_button(btn, color)
+	var style := UITheme.make_panel_style(color.darkened(.65 if lit else .85), color, 9, 1)
+	style.set_content_margin_all(3)
+	style.border_color = color if lit else color.darkened(.28)
+	style.set_border_width_all(2 if lit else 1)
+	style.border_width_bottom = 4
+	style.shadow_size = 5
+	if lit:
+		style.shadow_color = Color(color, .65)
+	btn.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = color.darkened(.58)
+	hover.border_color = color.lightened(.35)
+	for state in ["hover","focus","pressed"]:
+		btn.add_theme_stylebox_override(state, hover)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_build_ui()
-
-func _build_ui() -> void:
-	var bg := TextureRect.new()
+	var bg := ColorRect.new()
+	bg.color = Color("100a0b")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.texture = UITheme.load_tex(GameData.ART_BG + "campfire_bg.png")
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(bg)
+	add_child(_machine)
+	_machine.size = CABINET
+	# Preserve the header and control panel while giving the shelves room for text.
+	var art := UITheme.load_tex(GameData.ART_BG + "merchant.png")
+	for band in [[0,164,0,95],[164,605,95,465],[605,887,465,630]]:
+		var slice := AtlasTexture.new()
+		slice.atlas = art
+		slice.region = Rect2(0,band[0],1774,band[1]-band[0])
+		var image := TextureRect.new()
+		image.texture = slice
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.flip_h = true
+		image.mouse_filter = MOUSE_FILTER_IGNORE
+		_place(_machine, image, 0,band[2],1280,band[3]-band[2])
+	resized.connect(_resize_cabinet)
+	_resize_cabinet()
 
-	var veil := ColorRect.new()
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.08, 0.05, 0.06, 0.75)
-	add_child(veil)
-
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = 94
-	vbox.offset_left = 28
-	vbox.offset_right = -28
-	vbox.offset_bottom = -16
-	vbox.add_theme_constant_override("separation", 7)
-	add_child(vbox)
-
-	var hdr_row := HBoxContainer.new()
-	hdr_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hdr_row.add_theme_constant_override("separation", 10)
-	hdr_row.add_child(UITheme.make_icon("map", "shop", 32))
-	var hdr := Label.new()
-	hdr.text = "Savanna Merchant"
-	hdr.add_theme_font_size_override("font_size", 25)
-	hdr.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	hdr_row.add_child(hdr)
-	vbox.add_child(hdr_row)
-
-	_status_label = Label.new()
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 14)
-	_status_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
-	vbox.add_child(_status_label)
-
-	_cards_row = HBoxContainer.new()
-	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_cards_row.add_theme_constant_override("separation", 14)
-	vbox.add_child(_cards_row)
-	resized.connect(func():
-		var width := _shop_card_width()
-		for slot in _cards_row.get_children():
-			for child in slot.get_children():
-				if child is CardWidget:
-					child.set_card_width(width)
+	_label("SAVANNA VENDING CO.", 24, 535, 32, 480, 44)
+	_label("RELIC CLAW", 21, 58, 48, 211, 40, Color("affff0"))
+	_claw.mouse_filter = MOUSE_FILTER_IGNORE
+	_place(_machine, _claw, 46, 130, 236, 320)
+	_claw_label = _label("One random relic", 16, 45, 491, 240, 31, Color("b0fff5"))
+	_place(_machine, _claw_btn, 63, 525, 204, 42)
+	_key(_claw_btn, Color("43ffda"), true)
+	_claw_btn.text = "Grab  •  200"
+	UITheme.set_btn_icon(_claw_btn, "ui", "gold", 20)
+	_claw_btn.pressed.connect(_play_claw)
+	_place(_machine, _leave_btn, 68, 578, 194, 34)
+	_leave_btn.text = "Leave Shop  →"
+	UITheme.style_button(_leave_btn)
+	_leave_btn.pressed.connect(func():
+		if not _busy:
+			AudioManager.play("click")
+			finished.emit()
 	)
 
-	_items_row = HBoxContainer.new()
-	_items_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_items_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(_items_row)
-
+	_place(_machine, _stock, 0,0,1280,465)
+	_stock.mouse_filter = MOUSE_FILTER_IGNORE
+	for row in [_cards_row, _items_row]:
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+	_place(_stock, _cards_row, 370, 100, 822, 259)
+	_place(_stock, _items_row, 370, 359, 822, 100)
+	_status_label = _label("", 16, 407, 491, 468, 30, UITheme.COL_TEXT)
+	_place(_machine, _remove_btn, 408, 533, 212, 40)
+	_key(_remove_btn, Color("fcaa82"))
+	_remove_btn.add_theme_font_size_override("font_size", 15)
+	_remove_btn.pressed.connect(func():
+		if not close_card_picker():
+			_on_open_remove()
+	)
+	_place(_machine, _pull_btn, 637, 533, 165, 40)
+	_key(_pull_btn, UITheme.COL_GOLD, true)
+	_pull_btn.pressed.connect(_vend)
+	_place(_machine, _lever, 813, 510, 68, 105)
+	_lever.pressed.connect(_vend)
+	_label("ONCE PER SHOP", 13, 400, 581, 206, 30)
+	_label("PULL TO BUY  →", 13, 672, 581, 151, 30)
+	_delivery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_delivery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_delivery.mouse_filter = MOUSE_FILTER_IGNORE
+	_place(_machine, _delivery, 930, 540, 50, 50)
+	_receipt = _label("", 14, 984, 534, 180, 62)
+	_receipt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Card removal panel (hidden until clicked)
 	_remove_panel = PanelContainer.new()
 	_remove_panel.visible = false
 	_remove_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_remove_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_CRIMSON, 10, 2))
-	vbox.add_child(_remove_panel)
+	_place(_machine, _remove_panel, 364, 96, 833, 366)
 
 	var rv := VBoxContainer.new()
 	_remove_panel.add_child(rv)
@@ -96,34 +151,10 @@ func _build_ui() -> void:
 	rv.add_child(rscroll)
 
 	_remove_grid = GridContainer.new()
-	_remove_grid.columns = 6
+	_remove_grid.columns = 4
 	_remove_grid.add_theme_constant_override("h_separation", 10)
 	_remove_grid.add_theme_constant_override("v_separation", 10)
 	rscroll.add_child(_remove_grid)
-
-	var footer := HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_CENTER
-	footer.add_theme_constant_override("separation", 24)
-	vbox.add_child(footer)
-
-	_remove_btn = Button.new()
-	_remove_btn.custom_minimum_size = Vector2(240, 44)
-	UITheme.style_button(_remove_btn, UITheme.COL_CRIMSON)
-	_remove_btn.pressed.connect(func():
-		if not close_card_picker():
-			_on_open_remove()
-	)
-	footer.add_child(_remove_btn)
-
-	var leave_btn := Button.new()
-	leave_btn.text = "Leave Shop →"
-	leave_btn.custom_minimum_size = Vector2(200, 44)
-	UITheme.style_button(leave_btn, UITheme.COL_GOLD)
-	leave_btn.pressed.connect(func():
-		AudioManager.play("click")
-		finished.emit()
-	)
-	footer.add_child(leave_btn)
 
 	_confirm_modal = CardConfirmModal.new()
 	_confirm_modal.confirmed.connect(_on_confirm_remove)
@@ -133,198 +164,268 @@ func _build_ui() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
-func _shop_card_width() -> int:
-	return clampi(roundi(size.y * 0.237), 170, 177)
+func _resize_cabinet() -> void:
+	var ratio := maxf(.01, minf(size.x / CABINET.x, (size.y - 90) / CABINET.y))
+	_machine.scale = Vector2.ONE * ratio
+	_machine.position = (size - CABINET * ratio + Vector2(0,90)) / 2
 
-func open_shop() -> void:
-	_removed_here = false
+func _relic_pool() -> Array:
+	return GameData.RELICS.keys().filter(func(id):
+		return not RunState.has_relic(id) and GameData.RELICS[id].rarity in ["common","uncommon","rare"]
+	)
+
+func _new_stock() -> Array:
+	var stock := []
+	var cards := RunState.get_reward_cards(5, false)
+	var sale := RunState.rng.randi_range(0, maxi(0, cards.size()-1))
+	for i in cards.size():
+		var c: Dictionary = cards[i]
+		var price := (48 if c.rarity == "common" else (78 if c.rarity == "uncommon" else 135)) + RunState.rng.randi_range(-6,8)
+		stock.append({"category":"cards", "id":c.id, "upgraded":c.upgraded, "sale":i == sale,
+			"price":int(price/2) if i == sale else price})
+	var pool := _relic_pool()
+	for i in mini(2, pool.size()):
+		var id: String = pool.pop_at(RunState.rng.randi_range(0, pool.size()-1))
+		var rarity: String = GameData.RELICS[id].rarity
+		stock.append({"category":"relics", "id":id, "price":145 if rarity == "common" else (210 if rarity == "uncommon" else 270)})
+	for i in 2:
+		stock.append({"category":"potions", "id":RunState.get_random_potion(), "price":52 + RunState.rng.randi_range(-4,10)})
+	return stock
+
+func resume_info() -> Dictionary:
+	var stock := []
+	for entry in _price_entries:
+		var item: Dictionary = entry.item.duplicate()
+		item.sold = entry.sold
+		stock.append(item)
+	return {"screen":"shop", "removed":_removed_here, "stock":stock}
+
+func open_shop(saved: Dictionary = {}) -> void:
+	if _drop:
+		_drop.kill()
+	_claw.reset()
+	_busy = false
+	_selected = {}
+	_removed_here = saved.get("removed", false)
 	_pending_remove_idx = -1
-	_confirm_modal.visible = false
+	_confirm_modal.hide()
 	_keyword_tooltip.hide_tooltip()
-	_remove_panel.visible = false
-	_cards_row.visible = true
-	_items_row.visible = true
+	_remove_panel.hide()
+	_stock.show()
+	_delivery.hide()
+	_receipt.text = ""
+	_claw_label.text = "One random relic"
+	_delivery.tooltip_text = ""
+	_status_label.text = "Choose an item, then pull the lever."
 	_price_entries.clear()
-	_status_label.text = ""
-	_update_remove_btn()
-
-	for c in _cards_row.get_children(): c.queue_free()
-	for c in _items_row.get_children(): c.queue_free()
-
-	# 5 Cards for sale (1 random card gets a 50% OFF SALE tag like Slay the Spire!)
-	var shop_cards := RunState.get_reward_cards(5, false)
-	var sale_idx := RunState.rng.randi() % maxi(1, shop_cards.size())
-	for ci in range(shop_cards.size()):
-		var card: Dictionary = shop_cards[ci]
-		Compendium.mark_card(str(card.get("id", "")))
-		var price := 48 if card["rarity"] == "common" else (78 if card["rarity"] == "uncommon" else 135)
-		price += RunState.rng.randi_range(-6, 8)
-		var is_sale := (ci == sale_idx)
-		if is_sale:
-			price = maxi(15, int(price / 2))
-		var slot := VBoxContainer.new()
-		slot.alignment = BoxContainer.ALIGNMENT_CENTER
-		slot.add_theme_constant_override("separation", 1)
-
-		var cw := CardWidget.new()
-		cw.setup(card, -1, -1, true)
-		cw.set_card_width(_shop_card_width())
-		slot.add_child(cw)
-
-		var pbtn := Button.new()
-		pbtn.text = str(price) + ("   −50%" if is_sale else "")
-		pbtn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		pbtn.custom_minimum_size.x = 102 if is_sale else 62
-		pbtn.add_theme_font_size_override("font_size", 15)
-		UITheme.set_btn_icon(pbtn, "ui", "gold", 18)
-		var entry := {"btn": pbtn, "price": price, "accent": UITheme.COL_GOLD, "sold": false}
+	for row in [_cards_row, _items_row]:
+		for child in row.get_children():
+			row.remove_child(child)
+			child.queue_free()
+	var stock: Array = saved.stock if saved.has("stock") else _new_stock()
+	for item in stock:
+		var entry := {"item":item, "category":item.category, "id":item.id, "price":int(item.price), "sold":false}
 		_price_entries.append(entry)
-		var buy_fn := func():
-			if RunState.spend_gold(price):
-				RunState.add_card_to_deck(card)
-				AudioManager.play("gold")
-				cw.modulate = Color(0.35, 0.35, 0.35, 0.30)
-				entry["sold"] = true
-				pbtn.disabled = true
-				pbtn.icon = null
-				pbtn.text = "Sold"
-				_status_label.text = "Purchased %s!" % GameData.get_card_display_name(card)
-				_refresh_affordability()
-			else:
-				_status_label.text = "Not enough Gold!"
-		pbtn.pressed.connect(buy_fn)
-		cw.card_clicked.connect(func(_w): if not pbtn.disabled: buy_fn.call())
-		cw.card_hovered.connect(func(w, hov):
-			if hov and not pbtn.disabled:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
-			else:
-				_keyword_tooltip.hide_tooltip()
-		)
-		slot.add_child(pbtn)
-		_cards_row.add_child(slot)
-
-	var relic_shelf := _shelf("RELICS")
-	var potion_shelf := _shelf("POTIONS")
-	# 2 Relics
-	var used_relics: Array = []
-	for _i in range(2):
-		var rid := RunState.get_random_unowned_relic(["common", "uncommon", "rare"])
-		if used_relics.has(rid):
-			continue
-		used_relics.append(rid)
-		Compendium.mark_relic(rid)
-		var rdata: Dictionary = GameData.RELICS[rid]
-		var price := 145 if rdata["rarity"] == "common" else (210 if rdata["rarity"] == "uncommon" else 270)
-		var rentry := _merchandise("relics", rid, rdata, price)
-		var btn: Button = rentry.btn
-		btn.pressed.connect(func():
-			if RunState.spend_gold(price):
-				RunState.add_relic(rid)
-				AudioManager.play("gold")
-				_sold(rentry)
-				_status_label.text = "Bought Relic: %s!" % rdata["name"]
-				_refresh_affordability()
-			else:
-				_status_label.text = "Not enough Gold!"
-		)
-		relic_shelf.add_child(btn)
-
-	# 2 Potions
-	for _i in range(2):
-		var pid := RunState.get_random_potion()
-		Compendium.mark_potion(pid)
-		var pdata: Dictionary = GameData.POTIONS[pid]
-		var price := 52 + RunState.rng.randi_range(-4, 10)
-		var pentry := _merchandise("potions", pid, pdata, price)
-		var btn: Button = pentry.btn
-		btn.pressed.connect(func():
-			if RunState.potions.size() >= RunState.max_potions:
-				_status_label.text = "Potion belt is full (max %d)!" % RunState.max_potions
-				return
-			if RunState.spend_gold(price):
-				RunState.add_potion(pid)
-				AudioManager.play("potion")
-				_sold(pentry)
-				_status_label.text = "Bought Potion: %s!" % pdata["name"]
-				_refresh_affordability()
-			else:
-				_status_label.text = "Not enough Gold!"
-		)
-		potion_shelf.add_child(btn)
-
+		if item.category == "cards":
+			_card_slot(entry)
+		else:
+			_item_slot(entry)
+		entry.btn.pressed.connect(_select.bind(entry))
+		if item.get("sold", false) or (item.category == "relics" and RunState.has_relic(item.id)):
+			_sold(entry)
 	_refresh_affordability()
 
-func _shelf(title: String) -> HBoxContainer:
-	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 5)
-	_items_row.add_child(group)
-	var caption := HBoxContainer.new()
-	caption.add_theme_constant_override("separation", 14)
-	group.add_child(caption)
-	for side in 2:
-		var line := ColorRect.new()
-		line.color = Color(UITheme.COL_GOLD_DIM, 0.55)
-		line.custom_minimum_size = Vector2(0,1)
-		line.size_flags_horizontal = SIZE_EXPAND_FILL
-		line.size_flags_vertical = SIZE_SHRINK_CENTER
-		caption.add_child(line)
-		if side == 0:
-			caption.add_child(UITheme.inscription(title, 12, UITheme.COL_GOLD))
-	var shelf := HBoxContainer.new()
-	shelf.add_theme_constant_override("separation", 4)
-	group.add_child(shelf)
-	return shelf
-
-func _merchandise(category: String, id: String, data: Dictionary, price: int) -> Dictionary:
+func _card_slot(e: Dictionary) -> void:
+	var card := GameData.make_card_instance(e.id, e.item.upgraded)
+	Compendium.mark_card(e.id)
+	e.name = GameData.get_card_display_name(card)
+	e.card = card
+	var slot := VBoxContainer.new()
+	slot.add_theme_constant_override("separation", 2)
+	_cards_row.add_child(slot)
+	var cw := CardWidget.new()
+	cw.setup(card)
+	cw.set_card_width(155)
+	e.widget = cw
+	slot.add_child(cw)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(201, 100)
+	e.btn = btn
+	btn.text = str(e.price) + ("   −50%" if e.item.sale else "")
+	btn.custom_minimum_size = Vector2(120,31)
+	btn.size_flags_horizontal = SIZE_SHRINK_CENTER
+	btn.add_theme_font_size_override("font_size", 15)
+	UITheme.set_btn_icon(btn, "ui", "gold", 18)
+	slot.add_child(btn)
+	cw.card_clicked.connect(func(_w): _select(e))
+	cw.card_hovered.connect(func(w, hovered):
+		if hovered and not e.sold:
+			_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
+		else:
+			_keyword_tooltip.hide_tooltip()
+	)
+
+func _item_slot(e: Dictionary) -> void:
+	var data: Dictionary
+	if e.category == "relics":
+		Compendium.mark_relic(e.id)
+		data = GameData.RELICS[e.id]
+	else:
+		Compendium.mark_potion(e.id)
+		data = GameData.POTIONS[e.id]
+	e.name = data.name
+	var btn := Button.new()
+	e.btn = btn
+	_items_row.add_child(btn)
+	btn.custom_minimum_size = Vector2(196, 96)
 	btn.tooltip_text = data.name + "\n" + data.desc
-	btn.accessibility_name = "%s, %d gold" % [data.name, price]
-	UITheme.style_button(btn)
+	btn.accessibility_name = "%s, %d gold" % [data.name, e.price]
 	var stack := VBoxContainer.new()
+	e.stack = stack
 	stack.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stack.add_theme_constant_override("separation", 2)
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 0)
 	btn.add_child(stack)
-	var art := UITheme.make_icon(category, id, 52)
+	var art := UITheme.make_icon(e.category, e.id, 47)
 	stack.add_child(art)
 	UITheme.illuminate(btn, art)
-	var name_label := UITheme.inscription(data.name, 14, UITheme.COL_TEXT)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stack.add_child(name_label)
+	var title := UITheme.inscription(data.name, 14, UITheme.COL_TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	stack.add_child(title)
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_child(UITheme.make_icon("ui", "gold", 18))
-	var amount := UITheme.inscription(str(price), 15, UITheme.COL_GOLD)
-	line.add_child(amount)
+	line.add_child(UITheme.make_icon("ui","gold",18))
+	e.amount = UITheme.inscription(str(e.price), 15, UITheme.COL_GOLD)
+	line.add_child(e.amount)
 	stack.add_child(line)
-	var entry := {"category":category, "id":id, "price":price, "art":art, "amount":amount,
-			"btn":btn, "sold":false, "stack":stack}
-	_price_entries.append(entry)
-	return entry
 
-func _sold(entry: Dictionary) -> void:
-	entry.sold = true
-	entry.btn.disabled = true
-	entry.stack.hide()
-	entry.btn.text = "Sold"
-	entry.btn.tooltip_text = ""
-	entry.btn.accessibility_name = "Sold"
+func _sold(e: Dictionary) -> void:
+	e.sold = true
+	e.btn.disabled = true
+	if e.has("widget"):
+		e.widget.modulate = Color(0.45,0.45,0.45,.45)
+	else:
+		e.stack.hide()
+	e.btn.icon = null
+	e.btn.text = "Sold"
+	e.btn.tooltip_text = ""
+	e.btn.accessibility_name = "Sold"
+
+func _select(e: Dictionary) -> void:
+	if _busy or e.sold or _remove_panel.visible:
+		return
+	AudioManager.play("click")
+	_selected = e
+	_status_label.text = e.name + "   •   " + str(e.price) + " gold"
+	if RunState.gold < e.price:
+		_status_label.text = "Need %d more gold for %s." % [e.price - RunState.gold, e.name]
+	elif e.category == "potions" and RunState.potions.size() >= RunState.max_potions:
+		_status_label.text = "Potion belt is full."
+	_refresh_affordability()
+
+func _vend() -> void:
+	if _busy or _selected.is_empty() or _remove_panel.visible:
+		return
+	var e := _selected
+	if e.sold or (e.category == "relics" and RunState.has_relic(e.id)):
+		return
+	if e.category == "potions" and RunState.potions.size() >= RunState.max_potions:
+		_status_label.text = "Potion belt is full."
+		return
+	if not RunState.spend_gold(e.price):
+		_status_label.text = "Not enough gold."
+		return
+	_busy = true
+	_selected = {}
+	_sold(e)
+	_keyword_tooltip.hide_tooltip()
+	match e.category:
+		"cards": RunState.add_card_to_deck(e.card)
+		"potions": RunState.add_potion(e.id)
+		"relics": RunState.add_relic(e.id)
+	_status_label.text = "Dispensing…"
+	_refresh_affordability()
+	AudioManager.play("card_discard")
+	_delivery.tooltip_text = e.name
+	_delivery.texture = e.widget._art_rect.texture if e.category == "cards" else UITheme.icon(e.category,e.id)
+	_delivery.position = _machine.get_global_transform().affine_inverse() * e.btn.get_global_rect().get_center() - Vector2(25,25)
+	_delivery.show()
+	_receipt.text = ""
+	_drop = create_tween()
+	_drop.tween_property(_delivery,"position",Vector2(930,540),.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	_drop.tween_callback(func():
+		AudioManager.play("gold")
+		_receipt.text = e.name
+		_status_label.text = "Delivered! Choose another item."
+		_busy = false
+		_refresh_affordability()
+	)
+
+func _play_claw() -> void:
+	if _busy or _remove_panel.visible:
+		return
+	var pool := _relic_pool()
+	if pool.is_empty() or not RunState.spend_gold(CLAW_PRICE):
+		return
+	_busy = true
+	_selected = {}
+	var id: String = pool[RunState.rng.randi_range(0, pool.size()-1)]
+	var data: Dictionary = GameData.RELICS[id]
+	# Commit immediately so saving during the animation cannot lose the prize.
+	RunState.add_relic(id)
+	for e in _price_entries:
+		if e.category == "relics" and e.id == id:
+			_sold(e)
+	_claw_label.text = "Grabbing…"
+	_status_label.text = "The claw is moving…"
+	_refresh_affordability()
+	AudioManager.play("click")
+	_claw.grab(UITheme.icon("relics",id), randi_range(0,2), func():
+		AudioManager.play("buff")
+		_claw_label.text = data.name
+		_status_label.text = "Won %s!" % data.name
+		_delivery.texture = UITheme.icon("relics",id)
+		_delivery.position = Vector2(930,540)
+		_delivery.show()
+		_receipt.text = data.name
+		_delivery.mouse_filter = MOUSE_FILTER_STOP
+		_delivery.tooltip_text = data.desc
+		_busy = false
+		_refresh_affordability()
+	)
 
 func _refresh_affordability() -> void:
 	for e in _price_entries:
-		if e["sold"]:
+		if e.sold:
 			continue
-		var b: Button = e["btn"]
-		var can_afford: bool = RunState.gold >= int(e["price"])
-		var tint := UITheme.COL_GOLD if can_afford else Color("f28b76")
-		if e.has("art"):
-			e.art.self_modulate = Color.WHITE if can_afford else Color(0.72,0.72,0.72,0.82)
+		var tint := UITheme.COL_GOLD if RunState.gold >= e.price else Color("f28b76")
+		if e.has("amount"):
 			e.amount.add_theme_color_override("font_color", tint)
-		else:
-			UITheme.style_button(b, tint)
-			b.add_theme_color_override("font_color", tint)
+		var selected := is_same(e, _selected)
+		var color := Color("72fff0") if selected else tint
+		if e.item.get("sale",false) and not selected:
+			color = Color("ff9550")
+		_key(e.btn, color, selected)
+		e.btn.add_theme_color_override("font_color", color.lightened(.22))
+	var empty := _relic_pool().is_empty()
+	_claw_btn.disabled = _busy or _remove_panel.visible or empty or RunState.gold < CLAW_PRICE
+	_claw_btn.text = "Empty" if empty else "Grab  •  200"
+	_claw_btn.add_theme_color_override("font_disabled_color", Color("ffac84"))
+	if not _busy and RunState.gold < CLAW_PRICE and (_claw_label.text == "One random relic" or _claw_label.text.begins_with("Random relic")):
+		_claw_label.text = "Random relic  •  Need %d" % (CLAW_PRICE - RunState.gold)
+	_claw_btn.tooltip_text = "No unowned shop relics left." if empty else "200 gold for a random unowned relic."
+	_leave_btn.disabled = _busy
+	var can_buy: bool = not _busy and not _selected.is_empty() and RunState.gold >= _selected.price
+	if can_buy and _selected.category == "potions":
+		can_buy = RunState.potions.size() < RunState.max_potions
+	_pull_btn.disabled = not can_buy
+	_lever.disabled = not can_buy
+	_lever.modulate = Color.WHITE if can_buy else Color(.72,.66,.66)
+	_pull_btn.text = "Pull Lever" if _selected.is_empty() else "Buy  •  %d gold" % _selected.price
 	_update_remove_btn()
+	if _busy:
+		_remove_btn.disabled = true
 
 func _update_remove_btn() -> void:
 	if _remove_panel.visible:
@@ -336,12 +437,13 @@ func _update_remove_btn() -> void:
 	UITheme.set_btn_icon(_remove_btn, "map", "rest", 20)
 
 func _on_open_remove() -> void:
-	if _removed_here or RunState.gold < RunState.card_remove_cost:
+	if _busy or _removed_here or RunState.gold < RunState.card_remove_cost:
 		return
-	_cards_row.visible = false
-	_items_row.visible = false
+	_stock.hide()
+	_selected = {}
+	_status_label.text = "Choose a card to remove."
 	_remove_panel.visible = true
-	_update_remove_btn()
+	_refresh_affordability()
 	for c in _remove_grid.get_children():
 		c.queue_free()
 	for i in range(RunState.deck.size()):
@@ -370,14 +472,14 @@ func close_card_picker() -> bool:
 		return false
 	_keyword_tooltip.hide_tooltip()
 	_remove_panel.hide()
-	_cards_row.show()
-	_items_row.show()
-	_update_remove_btn()
+	_stock.show()
+	_status_label.text = "Choose an item, then pull the lever."
+	_refresh_affordability()
 	AudioManager.play("click")
 	return true
 
 func _on_confirm_remove() -> void:
-	if _pending_remove_idx < 0 or _pending_remove_idx >= RunState.deck.size():
+	if _removed_here or _busy or _pending_remove_idx < 0 or _pending_remove_idx >= RunState.deck.size():
 		return
 	var idx := _pending_remove_idx
 	_pending_remove_idx = -1
@@ -388,7 +490,6 @@ func _on_confirm_remove() -> void:
 		_removed_here = true
 		AudioManager.play("gold")
 		_remove_panel.visible = false
-		_cards_row.visible = true
-		_items_row.visible = true
+		_stock.show()
 		_status_label.text = "Removed %s from your deck!" % cname
 		_refresh_affordability()

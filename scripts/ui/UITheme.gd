@@ -131,7 +131,8 @@ static func load_tex(path: String) -> Texture2D:
 	return tex
 
 static func icon(category: String, id: String) -> Texture2D:
-	return load_tex("res://assets/art/icons/%s/%s.png" % [category, id])
+	var file := id if id.ends_with(".svg") else id + ".png"
+	return load_tex("res://assets/art/icons/%s/%s" % [category, file])
 
 static func make_icon(category: String, id: String, px: int = 20) -> TextureRect:
 	var tr := TextureRect.new()

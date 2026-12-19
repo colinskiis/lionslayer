@@ -842,10 +842,44 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Potion price missing or incorrect")
 		var gold = rs.gold
 		entry.btn.pressed.emit()
+		if rs.gold != gold or entry.sold:
+			errors.append("Vending selection charged before pulling the lever")
+		shop._lever.pressed.emit()
+		shop._drop.custom_step(1.0)
 		if rs.gold != gold - entry.price or not entry.sold or entry.stack.visible:
 			errors.append("Potion charge or sold state incorrect")
 	if count != 2:
 		errors.append("Expected both potion prices")
+	var owned = rs.relics.duplicate()
+	rs.gold = 199
+	shop._play_claw()
+	if rs.gold != 199 or rs.relics != owned:
+		errors.append("Relic claw accepted too little gold")
+	rs.gold = 400
+	shop._play_claw()
+	shop._play_claw()
+	if rs.gold != 200 or rs.relics.size() != owned.size()+1 or owned.has(rs.relics.back()):
+		errors.append("Relic claw double charged or awarded a duplicate")
+	var snapshot = main._capture_resume_info()
+	rs.save_run(snapshot)
+	shop.open_shop(rs.load_saved_run())
+	if rs.gold != 200 or rs.relics.size() != owned.size()+1 or shop._busy:
+		errors.append("Saving during a claw pull lost the prize")
+	for i in snapshot.stock.size():
+		var offer = snapshot.stock[i]
+		var restored = shop._price_entries[i]
+		if restored.id != offer.id or restored.sold != offer.sold or restored.price != offer.price:
+			errors.append("Shop changed on reload")
+	shop._play_claw()
+	shop._claw.motion.custom_step(3.0)
+	if rs.gold != 0 or shop._busy or rs.relics.size() != owned.size()+2:
+		errors.append("Second claw pull did not complete")
+	rs.relics.assign(gd.RELICS.keys())
+	rs.gold = 200
+	shop._play_claw()
+	if rs.gold != 200:
+		errors.append("Empty claw machine spent gold")
+	main._on_hero_chosen("eagle")
 	var cs = main._combat_screen
 	main._show_screen(cs)
 	cs.start_combat(["boss_lion_emperor"], "boss")

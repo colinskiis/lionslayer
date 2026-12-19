@@ -59,12 +59,17 @@ var _hand_arc: Control
 var _hand_widgets: Array[CardWidget] = []
 var _hovered_hand_widget: CardWidget = null
 var _newly_drawn_cards: Array = []
+const ENERGY_ART := preload("res://assets/art/icons/ui/hero_energy.png")
+const ENERGY_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo"]
+var _energy_hero := ""
+var _energy_art: TextureRect
 var _energy_orb: PanelContainer
 var _energy_label: Label
-var _draw_btn: Button
-var _discard_btn: Button
+const CombatButton := preload("res://scripts/ui/CombatButton.gd")
+var _draw_btn: CombatButton
+var _discard_btn: CombatButton
 var _exhaust_label: Label
-var _end_turn_btn: Button
+var _end_turn_btn: CombatButton
 var _banner_label: Label
 var _cancel_aim_btn: Button
 var _targeting_arrow: TargetingArrow
@@ -138,7 +143,6 @@ func _build_layout() -> void:
 	_arena_row = HBoxContainer.new()
 	_arena_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_arena_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_arena_row.add_theme_constant_override("separation", 60)
 	main_vbox.add_child(_arena_row)
 
 	var allies := HBoxContainer.new()
@@ -151,10 +155,6 @@ func _build_layout() -> void:
 	_cub_slot.custom_minimum_size.x = 174
 	_cub_slot.hide()
 	allies.add_child(_cub_slot)
-
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(60, 10)
-	_arena_row.add_child(spacer)
 
 	_enemy_box = HBoxContainer.new()
 	_enemy_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -174,21 +174,19 @@ func _build_layout() -> void:
 	# Left controls
 	var left_col := VBoxContainer.new()
 	left_col.alignment = BoxContainer.ALIGNMENT_END
-	left_col.custom_minimum_size = Vector2(115, 0)
+	left_col.custom_minimum_size = Vector2(140, 0)
 	left_col.add_theme_constant_override("separation", 8)
 	bottom.add_child(left_col)
 
 	_energy_orb = PanelContainer.new()
 	_energy_orb.custom_minimum_size = Vector2(84, 84)
 	_energy_orb.pivot_offset = Vector2(42, 42)
-	var osb := StyleBoxFlat.new()
-	osb.bg_color = Color(0.84, 0.48, 0.12)
-	osb.border_color = Color(1.0, 0.86, 0.36)
-	osb.set_border_width_all(4)
-	osb.set_corner_radius_all(42)
-	osb.shadow_color = Color(0, 0, 0, 0.5)
-	osb.shadow_size = 8
-	_energy_orb.add_theme_stylebox_override("panel", osb)
+	_energy_orb.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_energy_art = TextureRect.new()
+	_energy_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_energy_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_energy_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_energy_orb.add_child(_energy_art)
 	var orb_center := CenterContainer.new()
 	orb_center.add_child(_energy_orb)
 	var log_button := Button.new()
@@ -217,15 +215,14 @@ func _build_layout() -> void:
 	_energy_label = Label.new()
 	_energy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_energy_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_energy_label.add_theme_font_size_override("font_size", 26)
+	_energy_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_energy_label.add_theme_color_override("font_color", Color.WHITE)
 	_energy_label.add_theme_color_override("font_outline_color", Color(0.12, 0.06, 0.02))
 	_energy_label.add_theme_constant_override("outline_size", 4)
 	_energy_orb.add_child(_energy_label)
 
-	_draw_btn = Button.new()
-	_draw_btn.text = "Draw: 0"
-	UITheme.style_button(_draw_btn, UITheme.COL_GOLD)
+	_draw_btn = CombatButton.new()
+	_draw_btn.setup_pile(false)
 	_draw_btn.pressed.connect(func(): request_pile_view.emit("Draw Pile", draw_pile))
 	left_col.add_child(_draw_btn)
 
@@ -240,31 +237,31 @@ func _build_layout() -> void:
 
 	# Right controls
 	var right_col := VBoxContainer.new()
-	right_col.alignment = BoxContainer.ALIGNMENT_END
-	right_col.custom_minimum_size = Vector2(126, 0)
 	right_col.add_theme_constant_override("separation", 8)
 	bottom.add_child(right_col)
-	right_col.add_child(_cancel_aim_btn)
 
-	_end_turn_btn = Button.new()
-	_end_turn_btn.text = "END TURN"
-	_end_turn_btn.custom_minimum_size = Vector2(122, 52)
-	_end_turn_btn.add_theme_font_size_override("font_size", 16)
-	UITheme.style_button(_end_turn_btn, Color(0.95, 0.36, 0.22), Color(0.38, 0.12, 0.10, 0.96))
+	_end_turn_btn = CombatButton.new()
+	_end_turn_btn.setup_turn()
 	_end_turn_btn.pressed.connect(_on_end_turn_pressed)
 	right_col.add_child(_end_turn_btn)
 
-	_discard_btn = Button.new()
-	_discard_btn.text = "Discard: 0"
-	UITheme.style_button(_discard_btn, UITheme.COL_GOLD_DIM)
-	_discard_btn.pressed.connect(func(): request_pile_view.emit("Discard Pile", discard_pile))
-	right_col.add_child(_discard_btn)
+	# Anchor both actions even when the targeting controls appear.
+	var gap := CenterContainer.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.add_child(_cancel_aim_btn)
+	right_col.add_child(gap)
 
 	_exhaust_label = Label.new()
 	_exhaust_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_exhaust_label.add_theme_font_size_override("font_size", 11)
+	_exhaust_label.add_theme_font_size_override("font_size", 13)
 	_exhaust_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
+	_exhaust_label.add_theme_constant_override("outline_size", 4)
 	right_col.add_child(_exhaust_label)
+
+	_discard_btn = CombatButton.new()
+	_discard_btn.setup_pile(true)
+	_discard_btn.pressed.connect(func(): request_pile_view.emit("Discard Pile", discard_pile))
+	right_col.add_child(_discard_btn)
 
 	# Center floating Turn Banner
 	_banner_label = Label.new()
@@ -322,6 +319,9 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 		_cub_view.queue_free()
 		_cub_view = null
 	_cub_slot.visible = run_state.cub_max_hp > 0
+	# Keep the arena from forcing the bottom controls offscreen at 720p.
+	var crowded := _cub_slot.visible and enemy_ids.size() >= 3
+	_arena_row.add_theme_constant_override("separation", 16 if crowded else 180)
 	if _cub_slot.visible:
 		_cub_view = FighterView.new()
 		_cub_slot.add_child(_cub_view)
@@ -626,7 +626,7 @@ func _draw_cards(count: int) -> void:
 			_newly_drawn_cards.append(c)
 	if not drawn.is_empty():
 		AudioManager.play("card_draw")
-		_pulse_control(_draw_btn, 1.18)
+		_pulse_control(_draw_btn, 1.07)
 
 func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 	var condition := str(card.bonus_if)
@@ -738,6 +738,21 @@ func _calc_card_block(card: Dictionary) -> int:
 		blk *= 0.75
 	return maxi(0, int(floor(blk)))
 
+func _refresh_energy() -> void:
+	if _energy_hero != run_state.hero_id:
+		_energy_hero = run_state.hero_id
+		var index := maxi(0, ENERGY_HEROES.find(_energy_hero))
+		var cell := ENERGY_ART.get_size() / Vector2(4, 2)
+		var frame := AtlasTexture.new()
+		frame.atlas = ENERGY_ART
+		frame.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-1)
+		frame.filter_clip = true
+		_energy_art.texture = frame
+	_energy_art.self_modulate = Color("666477") if energy <= 0 else Color.WHITE
+	_energy_label.text = "%d/%d" % [energy, max_energy]
+	_energy_label.add_theme_font_size_override("font_size", 22 if _energy_label.text.length() <= 3 else 17)
+	_energy_orb.accessibility_name = "Energy %d of %d" % [energy, max_energy]
+
 func _refresh_all_ui() -> void:
 	if secondary:
 		_newly_drawn_cards.clear()
@@ -765,9 +780,9 @@ func _refresh_all_ui() -> void:
 		var cap: int = _guardian_state.ant_cap
 		_red_label.text = "Red %d/%d · %s" % [red, cap, "Away" if _guardian_state.red_ants_out else "Ready"]
 		_black_label.text = "Black %d/%d · Block" % [_guardian_state.black_ants, cap]
-	_energy_label.text = "%d/%d" % [energy, max_energy]
-	_draw_btn.text = "Draw: %d" % draw_pile.size()
-	_discard_btn.text = "Discard: %d" % discard_pile.size()
+	_refresh_energy()
+	_draw_btn.set_count(draw_pile.size())
+	_discard_btn.set_count(discard_pile.size())
 	_exhaust_label.text = "Exhaust: %d" % exhaust_pile.size()
 	_end_turn_btn.disabled = not is_player_turn or combat_over
 
@@ -803,16 +818,7 @@ func _refresh_all_ui() -> void:
 		_hand_arc.add_child(cw)
 		_hand_widgets.append(cw)
 
-	# Highlight END TURN button when no playable cards remain!
-	if is_player_turn and not combat_over and not any_playable:
-		UITheme.style_button(_end_turn_btn, Color(1.0, 0.86, 0.28), Color(0.54, 0.24, 0.10, 0.98))
-		var sb := _end_turn_btn.get_theme_stylebox("normal") as StyleBoxFlat
-		if sb:
-			sb.shadow_color = Color(1.0, 0.80, 0.24, 0.72)
-			sb.shadow_size = 12
-	else:
-		UITheme.style_button(_end_turn_btn, Color(0.95, 0.36, 0.22), Color(0.38, 0.12, 0.10, 0.96))
-
+	_end_turn_btn.highlight_turn(not _end_turn_btn.disabled and not any_playable)
 	_layout_hand_arc()
 	_newly_drawn_cards.clear()
 
@@ -933,7 +939,10 @@ func _update_arc_hover_spread() -> void:
 			if hov_i >= 0:
 				var dist := i - hov_i
 				var push := (28.0 / float(abs(dist))) * (1.0 if dist > 0 else -1.0)
-				target_pos.x += push
+				# Keep the outside cards inside the hand when a neighbor lifts.
+				var margin := (CardWidget.BASE_SIZE.x * (cw.base_scale.x - 1.0) * .5
+					+ CardWidget.BASE_SIZE.y * cw.base_scale.y * absf(sin(cw.arc_rot)))
+				target_pos.x = clampf(target_pos.x + push, margin, _hand_arc.size.x - CardWidget.BASE_SIZE.x - margin)
 		if cw.arc_tween:
 			cw.arc_tween.kill()
 		var tw := cw.create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -1745,7 +1754,7 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			var dmg := e.calc_intent_damage(hero_vulnerable)
 			if run_state.cub_hp == 0 and player_view.get_status("submerge") > 0:
 				dmg = FighterView.submerged_damage(dmg)
-				player_view.spawn_floating_text("Submerged! -40%", Color(0.26, 0.84, 0.98))
+				player_view.spawn_floating_text("Submerged! -25%", Color(0.26, 0.84, 0.98))
 			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
 			CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
 			if dmg >= 10:
@@ -1864,7 +1873,7 @@ func _spawn_anim_card(card: Dictionary, start_global: Vector2) -> CardWidget:
 func _animate_card_draw(cards_drawn: Array) -> void:
 	if _drag_layer == null or _draw_btn == null:
 		return
-	_pulse_control(_draw_btn, 1.18)
+	_pulse_control(_draw_btn, 1.07)
 	var vp := get_viewport_rect().size
 	var start_pos := _draw_btn.global_position + _draw_btn.size * 0.5
 	var n := cards_drawn.size()
@@ -1900,13 +1909,12 @@ func _animate_card_discard(card: Dictionary, from_global: Vector2, delay: float 
 	if delay > 0.0:
 		tw.tween_interval(delay)
 	tw.tween_callback(func(): AudioManager.play("card_discard", 0.08))
-	var fly := tw.parallel()
-	fly.tween_property(g, "position", dest, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	fly.tween_property(g, "scale", Vector2(0.18, 0.18), 0.24).set_ease(Tween.EASE_IN)
-	fly.tween_property(g, "rotation", 0.55, 0.24)
-	fly.tween_property(g, "modulate:a", 0.15, 0.24)
+	tw.parallel().tween_property(g, "position", dest, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(g, "scale", Vector2(0.18, 0.18), 0.24).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(g, "rotation", 0.55, 0.24)
+	tw.parallel().tween_property(g, "modulate:a", 0.15, 0.24)
 	tw.tween_callback(func():
-		_pulse_control(_discard_btn, 1.18)
+		_pulse_control(_discard_btn, 1.07)
 		g.queue_free()
 	)
 

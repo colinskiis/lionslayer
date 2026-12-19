@@ -46,20 +46,28 @@ func _check() -> void:
 		title._comic_btn.pressed.emit()
 		check(reader.visible and reader._hero == hero and reader._back.disabled, "Failed to open " + hero)
 		stories[reader._heading.text] = true
-		for page in 3:
+		var seen := {}
+		check(reader._page_count == 10, "Expected ten pages for " + hero)
+		for page in 10:
 			await process_frame
 			await process_frame
 			check(reader._page == page, "Wrong comic page for " + hero)
+			check(reader._counter.text == "%d   /   10" % (page + 1), "Incorrect counter for " + hero)
+			check(reader._next.text.begins_with("Finish") == (page == 9), "Wrong finish button for " + hero)
 			for i in 2:
 				var art = reader._pictures[i].texture
 				var caption = reader._captions[i]
-				check(art != null and art.atlas.resource_path.ends_with("/" + hero + ".png"), "Wrong art for " + hero)
+				var sheet := str(hero) + (".png" if page < 3 else "_journey.png")
+				check(art != null and art.atlas.resource_path.ends_with("/" + sheet), "Wrong art for " + hero)
+				check(Rect2(Vector2.ZERO, art.atlas.get_size()).encloses(art.region), "Panel outside sheet for " + hero)
+				seen[sheet + str(art.region)] = true
 				check(not caption.text.is_empty() and caption.get_visible_line_count() >= caption.get_line_count(), "Clipped caption for %s %d/%d" % [hero, page, i])
-			if page == 1:
+			if page in [1, 3, 9]:
 				reader._back.pressed.emit()
-				check(reader._page == 0, "Previous failed")
+				check(reader._page == page - 1, "Previous failed")
 				reader._next.pressed.emit()
 			reader._next.pressed.emit()
+		check(seen.size() == 20, "Repeated panel for " + hero)
 		check(not reader.visible and title._selected_hero == hero and title._comic_btn.is_visible_in_tree(), "Finish failed for " + hero)
 	check(stories.size() == heroes.size(), "Missing or repeated story")
 	title._select_hero("armadillo")

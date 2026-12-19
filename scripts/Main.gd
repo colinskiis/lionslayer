@@ -330,7 +330,7 @@ func _capture_resume_info() -> Dictionary:
 	elif active_scr == _rest_screen:
 		return {"screen": "rest"}
 	elif active_scr == _shop_screen:
-		return {"screen": "shop"}
+		return _shop_screen.resume_info()
 	elif active_scr == _event_screen:
 		return _event_screen.resume_info()
 	elif active_scr == _reward_screen:
@@ -368,7 +368,7 @@ func _on_continue_run() -> void:
 			_rest_screen.open_rest_site()
 		"shop":
 			_show_screen(_shop_screen)
-			_shop_screen.open_shop()
+			_shop_screen.open_shop(resume)
 		"event":
 			_show_screen(_event_screen)
 			_event_screen.open_random_event(resume)

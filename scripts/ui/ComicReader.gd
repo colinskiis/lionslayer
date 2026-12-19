@@ -2,67 +2,11 @@ extends ColorRect
 
 signal closed
 
-# Each spread reads left to right. Keep lettering separate from the painted pages.
-const STORIES := {
-	"tiger": ["The Last Gate",
-		"I guarded the Emperor’s water for seven dry seasons. Nobody got past me.",
-		"Then a calf poked her nose through the gate. “How much does a drink cost?”",
-		"I looked down at the lock. “One lousy padlock.”",
-		"By sundown the river had found its old bed. So had every thirsty mouth in the valley.",
-		"“Give me your badge,” the Emperor said. “You’ll never stand guard in my kingdom again.”",
-		"That suited me. There were six more gates between us and his throne."],
-	"chimp": ["The Long Way Round",
-		"One rule in my line of work. Always pick the fellow with the fanciest lock.",
-		"Second rule. Cut the strap.",
-		"I’d hoped for gold. I got tomorrow’s raid route. The first red cross was over Mum’s kitchen.",
-		"By the time the lions arrived, even the soup was gone.",
-		"“You saved the village,” Mum said. “Now put that bag back.”",
-		"I did. I even drew them a shortcut. Hope they like crocodiles."],
-	"eagle": ["The Second Bell",
-		"On our mountain, one bell meant fog. Two meant the Emperor’s soldiers were coming.",
-		"The first lion up the pass knew our signal. He cut the bell down.",
-		"Below me, a hundred spears. Above me, my little brother asleep in his nest.",
-		"I tucked my wings and dropped. Father always said I flew too fast.",
-		"I snapped my wings open above the roofs. Every shutter on the mountain slammed at once.",
-		"My brother still calls that sound the second bell. Now we fly ahead of the army."],
-	"shark": ["A Hole in the Net",
-		"The little rays used to follow me home. I think they liked the shade.",
-		"One morning the shade stretched all the way across the reef.",
-		"The Emperor’s trawlers had come. One little wing kept beating against the knots.",
-		"A hook caught my cheek. I pulled harder. Something had to give.",
-		"Through the tear went one ray, then fifty. The smallest came back to wait for me.",
-		"That scar still tugs when I smile. I smiled all the way to the Emperor’s docks."],
-	"wolf": ["Who Answered",
-		"I taught the pups a simple rule. If you lose the trail, howl once and wait.",
-		"The Emperor’s hunters let the mountain fall on us under a blood-red moon.",
-		"I dug until my claws split. All I found was my sister’s collar.",
-		"For the first time in my life, I was the one who’d lost the trail. I howled once.",
-		"I waited. Then came her crooked little howl, half a note too high.",
-		"Now the hunters hear us coming. They count one set of tracks and wonder."],
-	"anteater": ["One Leaf Wide",
-		"The first bridge I ever built was one leaf wide. It took the ants all morning to cross.",
-		"One boot from the Emperor’s patrol crushed their whole street.",
-		"I caught the roof on my shoulders. Underneath it, a thousand tiny feet were still moving.",
-		"The Black Ants braced the ceiling. Little by little, the weight came off my back.",
-		"The Red Ants went looking for the boot. They found a way in at the ankle.",
-		"By dawn we’d rebuilt the street. At the far end stood a new house. Just my size."],
-	"duo": ["The Bread Thief",
-		"Bramble had one job. Guard the Emperor’s bread. Ember had one job, too.",
-		"“Drop it!” barked Bramble. “Can’t,” said Ember through a mouthful of crust.",
-		"Then Bramble saw who was waiting for supper. He counted the kittens. He counted the slices.",
-		"“There’s a thief in this alley!” roared the patrol. Bramble looked at Ember.",
-		"“There are two,” he said, and barked loud enough to wake the whole market.",
-		"These days Bramble carries the bread. Ember keeps count. Nobody goes to bed hungry."],
-	"armadillo": ["Special Delivery",
-		"Fastest courier on the Deep Roads. Never late. Never broke a seal.",
-		"The miners knew my route by heart. They’d set a place for me at supper.",
-		"That day the wax cracked. Inside was an order to bury the mine. Supper was in ten minutes.",
-		"The fuse had a head start. I tucked in my nose and rolled.",
-		"I hit the old west wall so hard the whole mountain blinked daylight.",
-		"I lost my job. Kept my place at the table. Now I carry messages for the rebellion."],
-}
+const STORIES := preload("res://scripts/ui/ComicStories.gd").ALL
 
-var _sheet: Texture2D
+var _opening: Texture2D
+var _journey: Texture2D
+var _page_count := 0
 var _hero := ""
 var _page := 0
 var _heading := Label.new()
@@ -121,9 +65,12 @@ func open(hero: String) -> void:
 		return
 	_hero = hero
 	_page = 0
-	_sheet = load("res://assets/art/comics/%s.png" % hero)
+	var story: Dictionary = STORIES[hero]
+	_page_count = (story.opening.size() + story.journey.size()) / 2
+	_opening = load("res://assets/art/comics/%s.png" % hero)
+	_journey = load("res://assets/art/comics/%s_journey.png" % hero)
 	_layout()
-	_heading.text = STORIES[hero][0]
+	_heading.text = story.title
 	_byline.text = "LION SLAYER   /   " + GameData.HEROES[hero].name.to_upper()
 	_byline.add_theme_color_override("font_color", GameData.HEROES[hero].accent.lightened(.4))
 	_show_page()
@@ -136,14 +83,15 @@ func close() -> void:
 	hide()
 	for art in _pictures:
 		art.texture = null
-	_sheet = null
+	_opening = null
+	_journey = null
 	closed.emit()
 
 func _turn(step: int) -> void:
 	if not visible or _page + step < 0:
 		return
 	AudioManager.play("card_draw")
-	if _page + step >= 3:
+	if _page + step >= _page_count:
 		close()
 		return
 	_page += step
@@ -153,17 +101,28 @@ func _turn(step: int) -> void:
 
 func _show_page() -> void:
 	_back.disabled = _page == 0
-	_next.text = "Finish  ✓" if _page == 2 else "Next  →"
-	_counter.text = "%d   /   3" % (_page + 1)
-	var cell := _sheet.get_size() / Vector2(2, 3)
+	_next.text = "Finish  ✓" if _page == _page_count - 1 else "Next  →"
+	_counter.text = "%d   /   %d" % [_page + 1, _page_count]
+	var story: Dictionary = STORIES[_hero]
 	for i in 2:
-		var region := AtlasTexture.new()
-		region.atlas = _sheet
-		region.region = Rect2(Vector2(i, _page) * cell, cell).grow(-5)
-		region.filter_clip = true
-		_pictures[i].texture = region
-		_captions[i].text = STORIES[_hero][1 + 2 * _page + i]
+		var index := 2 * _page + i
+		if index < story.opening.size():
+			_pictures[i].texture = _panel(_opening, 2, 3, index)
+			_captions[i].text = story.opening[index]
+		else:
+			var panel: Array = story.journey[index - story.opening.size()]
+			_pictures[i].texture = _panel(_journey, 4, 4, panel[0])
+			_captions[i].text = panel[1]
 	_layout()
+
+func _panel(sheet: Texture2D, columns: int, rows: int, index: int) -> AtlasTexture:
+	var cell := sheet.get_size() / Vector2(columns, rows)
+	var origin := Vector2(index % columns, floori(float(index) / columns)) * cell
+	var region := AtlasTexture.new()
+	region.atlas = sheet
+	region.region = Rect2(origin, cell).grow(-5)
+	region.filter_clip = true
+	return region
 
 func _layout() -> void:
 	var side := floorf(minf((size.x - 80) / 2, size.y - 246))

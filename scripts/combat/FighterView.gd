@@ -24,7 +24,6 @@ var _phase_name: String = ""
 var _rig: FighterRig
 var _intent_panel: PanelContainer
 var _intent_row: HBoxContainer
-var _intent_label: Label
 var _name_label: Label
 var _hp_bar: ProgressBar
 var _hp_label: Label
@@ -39,7 +38,7 @@ var _breath_time: float = 0.0
 
 const STATUS_INFO := {
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
-	"weak": {"icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
+	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
 	"dexterity": {"icon": "🪶", "color": Color(0.28, 0.85, 0.65), "desc": "Increases Block gained from cards by X."},
@@ -130,7 +129,12 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	vbox.add_child(intent_wrap)
 
 	_intent_panel = PanelContainer.new()
-	_intent_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.14, 0.08, 0.09, 0.92), Color(0.92, 0.45, 0.24), 8, 2))
+	var badge := UITheme.make_panel_style(Color("190f20d9"), UITheme.COL_GOLD_DIM, 16, 1)
+	badge.set_content_margin_all(2)
+	badge.content_margin_left = 7
+	badge.content_margin_right = 7
+	badge.shadow_size = 2
+	_intent_panel.add_theme_stylebox_override("panel", badge)
 	intent_wrap.add_child(_intent_panel)
 
 	_intent_row = HBoxContainer.new()
@@ -138,10 +142,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_intent_row.add_theme_constant_override("separation", 5)
 	_intent_panel.add_child(_intent_row)
 
-	_intent_label = Label.new()
-	_intent_label.add_theme_font_size_override("font_size", 14)
-	_intent_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.80))
-	_intent_row.add_child(_intent_label)
+	_intent_row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 
 	# Sprite container grounded directly above name/HP bar with subtle ground shadow
 	var sprite_wrap := Control.new()
@@ -168,7 +169,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		# The Emperor's crown extends above the normal sprite frame.
 		vbox.remove_child(intent_wrap)
 		sprite_wrap.add_child(intent_wrap)
-		intent_wrap.position = Vector2(-98, 4)
+		intent_wrap.position = Vector2(-105, -74)
 		intent_wrap.size = Vector2(98, 36)
 	_rig.setup(UITheme.load_tex(sprite_path), sprite_w, sprite_h, is_player, mirror_sprite)
 
@@ -439,90 +440,61 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 	if is_player or _intent_row == null:
 		return
 	for c in _intent_row.get_children():
+		_intent_row.remove_child(c)
 		c.queue_free()
 
-	var mtype: String = str(current_intent.get("type", "attack"))
-	var label_name: String = str(current_intent.get("label", ""))
-	var text := ""
-	var tip := label_name + ": "
-	var border_col := Color(0.92, 0.45, 0.24)
+	var tip := PackedStringArray([str(current_intent.get("label", ""))])
 	var heavy_attack := false
-	var icons_to_add: Array[String] = []
-
 	if current_intent.has("damage"):
 		var d := announced_hit(player_vuln, submerged)
 		var hits := int(current_intent.get("hits", 1))
+		var cub_damage := announced_hit(false, false)
 		var cub_hits := 0
-		var cub_damage := 0
 		if cub_hp > 0:
-			cub_damage = announced_hit(false, false)
 			cub_hits = hits if cub_damage == 0 else mini(hits, ceili(float(cub_hp) / cub_damage))
 		var hero_hits := hits - cub_hits
-		var total_d := d * hits
-		var icon_id := "attack_light" if total_d < 8 else ("attack_med" if total_d < 16 else "attack_heavy")
-		icons_to_add.append(icon_id)
-		heavy_attack = (total_d >= 16)
-		text = "%d" % d if hits == 1 else "%dx%d" % [d, hits]
-		tip += "Deals %d damage%s. " % [d, (" x%d" % hits) if hits > 1 else ""]
+		var total := cub_hits * cub_damage + hero_hits * d
+		heavy_attack = total >= 16
+		var weapon := "scythe.svg" if heavy_attack else ("sword.svg" if total >= 8 else "knife.svg")
+		_intent_row.add_child(UITheme.make_icon("intents", weapon, 30 if heavy_attack else 27))
+		var amount := Label.new()
+		# A single per-hit number would be misleading when Slash takes different damage.
+		amount.text = str(total)
+		if hits > 1 and (cub_hits == 0 or hero_hits == 0 or d == cub_damage):
+			amount.text = "%d×%d" % [cub_damage if cub_hits else d, hits]
+		amount.add_theme_font_size_override("font_size", 18)
+		amount.add_theme_color_override("font_color", Color("fff1d5"))
+		_intent_row.add_child(amount)
 		if cub_hits > 0:
-			text = "%d to Slash" % cub_damage if cub_hits == 1 else "%dx%d to Slash" % [cub_damage, cub_hits]
-			tip = "%s: %s. Your Block protects Slash. Excess damage reaches you. " % [label_name, text]
-			if hero_hits > 0:
-				text += " · %dx%d to you" % [d, hero_hits]
-				tip += "If Slash falls, the remaining hits target you for %d damage each. " % d
-		border_col = Color(1.0, 0.22, 0.16) if heavy_attack else Color(0.95, 0.34, 0.22)
-		if mtype in ["attack_debuff", "attack_status"]:
-			icons_to_add.append("debuff")
-			tip += "Also applies debuff/status."
-	elif mtype == "defend":
-		icons_to_add.append("defend")
-		text = "Defend"
-		tip += "Gains %d Block." % int(current_intent.get("block", 0))
-		border_col = UITheme.COL_BLOCK
-	elif mtype == "defend_buff":
-		icons_to_add.append("defend")
-		icons_to_add.append("buff")
-		text = "Guard"
-		tip += "Gains Block and buffs itself."
-		border_col = Color(0.45, 0.75, 0.95)
-	elif mtype == "buff":
-		icons_to_add.append("buff")
-		text = "Buff"
-		tip += "Strengthens itself."
-		border_col = Color(0.95, 0.78, 0.22)
-	elif mtype == "debuff_buff":
-		icons_to_add.append("debuff")
-		icons_to_add.append("buff")
-		text = "Roar"
-		tip += "Debuffs you and buffs itself."
-		border_col = Color(0.82, 0.35, 0.92)
+			tip.append("Slash takes %d × %d damage. Your Block protects Slash. Excess damage reaches you." % [cub_damage, cub_hits])
+		if hero_hits > 0:
+			tip.append("You take %d × %d damage before Block." % [d, hero_hits])
 
-	for ic in icons_to_add:
-		_intent_row.add_child(UITheme.make_icon("intents", ic, 22))
-	if text != "":
-		var lbl := Label.new()
-		lbl.text = text
-		lbl.add_theme_font_size_override("font_size", 16)
-		lbl.add_theme_constant_override("outline_size", 4)
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
-		lbl.add_theme_color_override("font_outline_color", Color("190e11"))
-		_intent_row.add_child(lbl)
+	if current_intent.get("block", 0) > 0:
+		_intent_row.add_child(UITheme.make_icon("intents", "defend", 25))
+		tip.append("Gains %d Block." % current_intent.block)
+	for group in ["buffs", "debuffs"]:
+		var effects: Dictionary = current_intent.get(group, {})
+		for key in effects:
+			var info: Dictionary = STATUS_INFO.get(key, {})
+			_intent_row.add_child(UITheme.make_icon("statuses", info.get("icon_id", key), 25))
+			var line := "Gains %d %s." if group == "buffs" else "Applies %d %s to you."
+			tip.append(line % [effects[key], str(key).capitalize()])
+	if current_intent.has("status_card"):
+		var card_id := str(current_intent.status_card)
+		_intent_row.add_child(UITheme.make_icon("intents", card_id + ".svg", 25))
+		tip.append("Adds %s to your discard pile." % GameData.CARDS[card_id].name)
 	if get_reserve_hp() > 0:
-		tip += "%s rises with %d HP when this health bar is depleted." % [_second_phase["name"], get_reserve_hp()]
-	_intent_panel.tooltip_text = tip
-	var sb := _intent_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	if sb:
-		sb.border_color = border_col
-		sb.set_border_width_all(0)
-		sb.bg_color = Color.TRANSPARENT
-		sb.shadow_size = 0
+		tip.append("%s rises with %d HP when this health bar is depleted." % [_second_phase["name"], get_reserve_hp()])
+	_intent_panel.tooltip_text = "\n".join(tip)
+	_intent_panel.accessibility_name = _intent_panel.tooltip_text
 	if _intent_pulse_tween != null and _intent_pulse_tween.is_valid():
 		_intent_pulse_tween.kill()
 		_intent_panel.scale = Vector2.ONE
 	if heavy_attack:
 		_intent_panel.pivot_offset = _intent_panel.size * 0.5
 		_intent_pulse_tween = create_tween().set_loops()
-		_intent_pulse_tween.tween_property(_intent_panel, "scale", Vector2(1.10, 1.10), 0.55).set_trans(Tween.TRANS_SINE)
+		_intent_pulse_tween.tween_property(_intent_panel, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE)
 		_intent_pulse_tween.tween_property(_intent_panel, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
 
 func update_ui() -> void:
@@ -575,7 +547,7 @@ func update_ui() -> void:
 		prow.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		prow.alignment = BoxContainer.ALIGNMENT_CENTER
 		prow.add_theme_constant_override("separation", 3)
-		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 20))
+		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 23 if k == "weak" else 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
 		if k == "crystal":
