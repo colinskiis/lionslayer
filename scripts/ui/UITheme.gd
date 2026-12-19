@@ -130,7 +130,25 @@ static func load_tex(path: String) -> Texture2D:
 		_icon_cache[path] = tex
 	return tex
 
+const WILD_RELICS := [
+	"river_knot", "opal_husk", "ember_talon", "vine_knot",
+	"sky_ring", "reef_fin", "moon_paw", "amber_ant",
+	"tandem_bell", "geode_shell", "jade_hourglass", "red_flask",
+	"living_deck", "trail_bond", "moonlit_reed", "shackled_mane",
+]
+
 static func icon(category: String, id: String) -> Texture2D:
+	if category == "relics" and id in WILD_RELICS:
+		var key := "wild_relics/" + id
+		if not _icon_cache.has(key):
+			var index := WILD_RELICS.find(id)
+			var frame := AtlasTexture.new()
+			frame.atlas = preload("res://assets/art/icons/relics/wild_relics.png")
+			var cell := frame.atlas.get_size() / 4.0
+			frame.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-2)
+			frame.filter_clip = true
+			_icon_cache[key] = frame
+		return _icon_cache[key]
 	var file := id if id.ends_with(".svg") else id + ".png"
 	return load_tex("res://assets/art/icons/%s/%s" % [category, file])
 
@@ -166,6 +184,7 @@ static func hero_card_tint(hero: String) -> Color:
 		"shark": return Color(0.08, 0.20, 0.25, 0.98)
 		"wolf": return Color(0.16, 0.13, 0.27, 0.98)
 		"anteater": return Color(0.27, 0.18, 0.10, 0.98)
+		"python": return Color("103a29")
 		"armadillo": return Color("123d3c")
 		"duo": return Color(0.21, 0.21, 0.10, 0.98)
 		"status": return Color(0.16, 0.14, 0.17, 0.98)

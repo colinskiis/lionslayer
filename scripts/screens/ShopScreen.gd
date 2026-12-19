@@ -171,7 +171,7 @@ func _resize_cabinet() -> void:
 
 func _relic_pool() -> Array:
 	return GameData.RELICS.keys().filter(func(id):
-		return not RunState.has_relic(id) and GameData.RELICS[id].rarity in ["common","uncommon","rare"]
+		return RunState.can_offer_relic(id) and GameData.RELICS[id].rarity in ["common","uncommon","rare"]
 	)
 
 func _new_stock() -> Array:

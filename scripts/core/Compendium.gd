@@ -22,6 +22,7 @@ const PROFILE_ICON_OPTIONS := [
 	{"key": "hero:shark", "label": "Shark"},
 	{"key": "hero:anteater", "label": "Anteater"},
 	{"key": "hero:armadillo", "label": "Armadillo"},
+	{"key": "hero:python", "label": "Python"},
 	{"key": "hero:duo", "label": "Dog & Cat"},
 	{"key": "relics:savage_fang", "label": "Fang"},
 	{"key": "relics:jungle_charm", "label": "Charm"},
@@ -36,6 +37,7 @@ const PROFILE_ICON_OPTIONS := [
 const DEFAULT_ICONS := ["hero:tiger", "hero:chimp", "hero:eagle", "relics:savage_fang", "relics:golden_mane"]
 
 var history: Array = []
+var slayer_victory := false
 var active_profile_idx: int = 0
 var profiles: Array = []
 
@@ -266,7 +268,15 @@ func is_anteater_unlocked() -> bool:
 			return false
 	return true
 
+func record_victory(difficulty: int) -> bool:
+	if slayer_victory or difficulty != RunState.LEVELS.find("Slayer"):
+		return false
+	slayer_victory = true
+	return true
+
 func is_hero_unlocked(hero_id: String) -> bool:
+	if hero_id == "python":
+		return slayer_victory
 	if hero_id == "shark":
 		return is_shark_unlocked()
 	if hero_id == "wolf":
@@ -332,6 +342,7 @@ func save_data() -> void:
 		"act2_boss_beaten": act2_boss_beaten_heroes.keys(),
 		"act3_boss_beaten": act3_boss_beaten_heroes.keys(),
 		"history": history,
+		"slayer_victory": slayer_victory,
 	}
 	var f := FileAccess.open(_profile_save_path(active_profile_idx), FileAccess.WRITE)
 	if f:
@@ -347,6 +358,7 @@ func load_data() -> void:
 	act2_boss_beaten_heroes.clear()
 	act3_boss_beaten_heroes.clear()
 	history = []
+	slayer_victory = false
 	var path := _profile_save_path(active_profile_idx)
 	if not FileAccess.file_exists(path):
 		return
@@ -370,5 +382,12 @@ func load_data() -> void:
 	for id in parsed.get("act2_boss_beaten", []):
 		act2_boss_beaten_heroes[str(id)] = true
 	history = parsed.get("history", [])
+	slayer_victory = parsed.get("slayer_victory", false)
+	# Older profiles only recorded difficulty and victory in the run summary.
+	if not parsed.has("slayer_victory"):
+		for entry in history:
+			if entry is String and "·   Victory   ·   Act 5 /" in entry and "\nDifficulty  ·  Slayer " in entry:
+				slayer_victory = true
+				break
 	for id in parsed.get("act3_boss_beaten", []):
 		act3_boss_beaten_heroes[str(id)] = true

@@ -78,7 +78,7 @@ static func relic_ids(rarity: String) -> Array:
 	var ids := []
 	for rid in GameData.RELICS:
 		var relic: Dictionary = GameData.RELICS[rid]
-		if relic.rarity != rarity or RunState.has_relic(rid):
+		if relic.rarity != rarity or not RunState.can_offer_relic(rid):
 			continue
 		if rarity == "guardian" and relic.guardian != RunState.act_index:
 			continue

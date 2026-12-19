@@ -20,6 +20,7 @@ func _ready() -> void:
 	_init_acts()
 	_init_heroes()
 	_init_cards()
+	preload("res://scripts/core/PythonCards.gd").register(CARDS)
 	preload("res://scripts/core/CardExpansion.gd").register(CARDS)
 	_init_enemies()
 	_init_encounters()
@@ -209,6 +210,18 @@ func _init_heroes() -> void:
 				"armadillo_strike", "armadillo_strike", "armadillo_strike", "armadillo_strike",
 				"armadillo_defend", "armadillo_defend", "armadillo_defend",
 				"armadillo_tumble", "armadillo_tuck", "armadillo_dig",
+			],
+		},
+		"python": {
+			"id": "python", "name": "Rivercoil", "species": "Python", "title": "Keeper of the Crossing",
+			"max_hp": 74, "energy": 3, "gold": 99,
+			"starter_relic": "river_knot", "sprite": ART_HERO + "hero_python.png",
+			"accent": Color("52e6a1"),
+			"description": "Build up to 6 Slither across turns. Spend it on Constrict for a crushing attack, or Shed Skin for Block and a fresh start without debuffs.",
+			"starter_deck": [
+				"python_snap", "python_snap", "python_snap", "python_poised",
+				"python_curl", "python_curl", "python_curl",
+				"python_glide", "python_shed", "python_constrict",
 			],
 		},
 	}
@@ -1425,7 +1438,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("Spend all Momentum for +3 damage each.")
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
-	parts.append_array(_describe_tricks(card, preview_blk))
+	parts.append_array(_describe_tricks(card, preview_blk, preview_dmg))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
@@ -1532,12 +1545,16 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("Spend all Momentum for +3 damage each.")
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
-	parts.append_array(_describe_tricks(card, preview_blk))
+	parts.append_array(_describe_tricks(card, preview_blk, preview_dmg))
 	parts.append_array(_describe_partner(card))
 	return " ".join(parts)
 
-func _describe_tricks(card: Dictionary, preview_blk: int) -> Array[String]:
+func _describe_tricks(card: Dictionary, preview_blk: int, preview_dmg: int) -> Array[String]:
 	var parts: Array[String] = []
+	if card.has("constrict"):
+		parts.append("Constrict. Spend all Slither (+%d damage each)." % card.constrict if preview_dmg < 0 else "Constrict spends all Slither.")
+	if card.has("shed"):
+		parts.append("Shed. Spend all Slither (+%d Block each)." % card.shed if preview_blk < 0 else "Shed spends all Slither to cleanse.")
 	if card.has("raise_cap"):
 		parts.append("Raise both Ant caps by %d this combat." % card.raise_cap)
 	if card.get("guard_ants", false):
@@ -1843,6 +1860,18 @@ func _init_encounters() -> void:
 
 func _init_relics() -> void:
 	var list := [
+		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither at the start of each turn.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Python only. Draw 1 card each time you spend Slither to Shed.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "ember_talon", "name": "Ember Talon", "rarity": "uncommon", "desc": "Tiger only. Your first Attack each turn applies 2 Bleed to its targets.", "hero": "tiger", "color": Color("65e4b4")},
+		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Chimp only. Gain 5 Block whenever you play a Climb card.", "hero": "chimp", "color": Color("65e4b4")},
+		{"id": "sky_ring", "name": "Sky Ring", "rarity": "uncommon", "desc": "Eagle only. Start each combat with 3 Soar.", "hero": "eagle", "color": Color("65e4b4")},
+		{"id": "reef_fin", "name": "Reef Fin", "rarity": "uncommon", "desc": "Shark only. Start each combat with 2 turns of Submerge.", "hero": "shark", "color": Color("65e4b4")},
+		{"id": "moon_paw", "name": "Moon Paw", "rarity": "uncommon", "desc": "Wolf only. Gain 1 Pack at the start of every turn.", "hero": "wolf", "color": Color("65e4b4")},
+		{"id": "amber_ant", "name": "Amber Queen", "rarity": "uncommon", "desc": "Anteater only. Start combat with 2 extra Red and 2 extra Black Ants.", "hero": "anteater", "color": Color("65e4b4")},
+		{"id": "tandem_bell", "name": "Tandem Bell", "rarity": "uncommon", "desc": "Dog & Cat only. Gain 1 Energy the first time you switch partners each turn.", "hero": "duo", "color": Color("65e4b4")},
+		{"id": "geode_shell", "name": "Geode Shell", "rarity": "uncommon", "desc": "Armadillo only. Gain 1 Crystal at the start of every turn.", "hero": "armadillo", "color": Color("65e4b4")},
+		{"id": "jade_hourglass", "name": "Jade Hourglass", "rarity": "rare", "desc": "Gain 2 Energy on turn 3 of each combat.", "color": Color("65e4b4")},
+		{"id": "red_flask", "name": "Trail Flask", "rarity": "common", "desc": "Start each combat with 2 Regen.", "color": Color("65e4b4")},
 		{"id": "savage_fang", "name": "Savage Fang", "rarity": "starter", "icon": "🦷", "color": Color(0.95, 0.45, 0.2), "desc": "Heal 6 HP after combat. Each turn, gain 3 Block on first Bleed applied, 4 on first Strength gain and 3 on first attack against a Vulnerable enemy."},
 		{"id": "jungle_charm", "name": "Jungle Charm", "rarity": "starter", "icon": "🍃", "color": Color(0.3, 0.85, 0.45), "desc": "At the start of each combat, draw 2 additional cards."},
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
@@ -2188,7 +2217,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+	for keyword in ["Slither", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)
 	return tags

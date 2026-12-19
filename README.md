@@ -52,7 +52,7 @@ Each hero’s energy frame dims when you have no energy left.
 
 ## Hero comics
 
-Select a hero before embarking and press **My Comic** beside their stats. Each of the eight comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
+Select a hero before embarking and press **My Comic** beside their stats. Each of the nine comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
 
 ## Difficulty
 
@@ -105,7 +105,8 @@ Use the pen in the bottom left to trace a route. The eraser removes ink inside t
 The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
-- **8 Playable Heroes** (3 starter + 5 unlockable):
+- **9 Playable Heroes** (3 starter + 6 unlockable)
+  - **Rivercoil (Python)** — Build Slither for Constrict or Shed Skin.
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
@@ -115,8 +116,14 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. The second Dog/Cat switch each turn marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
-- **441 Cards**, 60 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- There are 26 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
+- **495 Cards**, 72 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
+
+### Rivercoil the Python
+
+Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. The starting Constrict spends all Slither for 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
+
+Each hero can find an exclusive uncommon relic in shops, claw prizes, gifts and rewards. The Tiger gets Ember Talon, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone.
 
 ### Bramble & Ember
 

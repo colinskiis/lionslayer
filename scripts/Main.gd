@@ -520,8 +520,9 @@ func _show_end_screen(victory: bool) -> void:
 	var relics := PackedStringArray()
 	for id in RunState.relics:
 		relics.append(GameData.RELICS[id].name)
+	var python_unlocked := victory and Compendium.record_victory(RunState.difficulty)
 	var unlocks := PackedStringArray()
-	for id in ["shark", "wolf", "anteater", "duo", "armadillo"]:
+	for id in ["shark", "wolf", "anteater", "duo", "armadillo", "python"]:
 		unlocks.append("%s %s" % [GameData.HEROES[id].species, _title_screen._unlock_requirement(id).progress])
 	var seconds := int(RunState.elapsed_ms() / 1000.0)
 	var headline := "%s   ·   %s   ·   Act %d / Floor %d   ·   %d:%02d" % [
@@ -529,6 +530,8 @@ func _show_end_screen(victory: bool) -> void:
 	if coop.active:
 		headline = "Co-op  ·  " + headline
 	var lines := PackedStringArray()
+	if python_unlocked:
+		lines.append("[color=#52e6a1]Rivercoil the Python and his comic unlocked![/color]")
 	if not victory:
 		lines.append("Fell to  ·  " + (str(stats.cause) if stats.cause else "Event damage"))
 	lines.append("Enemies slain  %d     •     Turns  %d     •     Cards played  %d" % [RunState.stats_enemies_slain, RunState.stats_turns_taken, RunState.stats_cards_played])

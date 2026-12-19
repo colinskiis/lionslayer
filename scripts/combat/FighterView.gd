@@ -38,6 +38,7 @@ var _breath_time: float = 0.0
 
 const STATUS_INFO := {
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
+	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. Constrict spends it for damage. Shed spends it for Block and clears debuffs."},
 	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
@@ -272,6 +273,8 @@ func add_status(s_name: String, amount: int) -> bool:
 			update_ui()
 			return false
 	statuses[s_name] = get_status(s_name) + amount
+	if s_name == "slither":
+		statuses[s_name] = mini(statuses[s_name], 6)
 	if s_name == "scent":
 		statuses[s_name] = mini(statuses[s_name], 5)
 	if statuses[s_name] <= 0 and s_name != "strength" and s_name != "dexterity":
@@ -526,13 +529,15 @@ func update_ui() -> void:
 	_status_row.visible = false
 	# Show the next burst and progress together, even just after a burst.
 	var visible_statuses := statuses.keys()
+	if fighter_id == "python" and not visible_statuses.has("slither"):
+		visible_statuses.push_front("slither")
 	if "resonance" in visible_statuses:
 		visible_statuses.erase("resonance")
 		if "crystal" not in visible_statuses:
 			visible_statuses.append("crystal")
 	for k in visible_statuses:
 		var val := get_status(k)
-		if val == 0 and k != "crystal":
+		if val == 0 and k not in ["crystal", "slither"]:
 			continue
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
@@ -547,9 +552,14 @@ func update_ui() -> void:
 		prow.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		prow.alignment = BoxContainer.ALIGNMENT_CENTER
 		prow.add_theme_constant_override("separation", 3)
-		prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 23 if k == "weak" else 20))
+		if k == "slither":
+			prow.add_child(UITheme.make_icon("relics", "river_knot", 22))
+		else:
+			prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 23 if k == "weak" else 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
+		if k == "slither":
+			lbl.text = "Slither %d/6" % val
 		if k == "crystal":
 			lbl.text = "%d/3 · %d dmg" % [val, 11 + get_status("resonance")]
 		lbl.add_theme_font_size_override("font_size", 12)
@@ -590,6 +600,26 @@ func get_impact_center() -> Vector2:
 func play_attack_lunge(_dir_x: float) -> void:
 	if _rig != null:
 		_rig.play_attack()
+
+func play_shed() -> void:
+	spawn_floating_text("Shed Skin!", Color("abffeb"))
+	_rig.play_roar()
+	if DisplayServer.get_name() == "headless":
+		return
+	# Leave a pale cast of the old skin as the living serpent rises.
+	var husk := TextureRect.new()
+	husk.texture = _rig._tex
+	husk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	husk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	husk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	husk.size = _rig.size
+	_rig.get_parent().add_child(husk)
+	husk.position = _rig.position
+	husk.modulate = Color(1.8, 2.4, 2.4, 0.78)
+	var fade := husk.create_tween().set_parallel()
+	fade.tween_property(husk, "position", husk.position + Vector2(-54, 18), 0.65)
+	fade.tween_property(husk, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fade.chain().tween_callback(husk.queue_free)
 
 func play_roar_anim() -> void:
 	if _rig != null:

@@ -3,6 +3,33 @@ extends RefCounted
 # Panels read left to right. Each pair is one page. Journey indices select
 # the matching illustration from the second sheet, starting at the top left.
 const ALL := {
+	"python": {
+		"title": "One Thread Across",
+		"opening": [
+			"I kept the ferry bell. One ring for a passenger. Two for a cart. Nobody ever rang it with a beak.",
+			"“Rivercoil! My little ones are stuck across the gorge!” A weaver bird dropped a thread on my nose.",
+			"The Emperor had closed the crossing. Even the ferry was gone.",
+			"Across the foam, two yellow mouths opened wide enough to swallow the sky.",
+			"“Last rope!” called the captain. His axe came down.",
+			"I took the short way.",
+		],
+		"journey": [
+			[0, "The current had other ideas. It took me the long way, mostly backwards."],
+			[1, "A root caught the loose skin by my tail. Every twist pulled it tighter."],
+			[2, "So I slipped out of my old coat. I’d been meaning to do that all week."],
+			[3, "The empty skin sailed past the guards."],
+			[4, "“There goes the ferryman,” said the captain. He sounded almost sorry."],
+			[5, "“Are you here to eat us?” asked the smaller chick. “I’m here to take your fare.”"],
+			[6, "She paid with a thread from my own scarf."],
+			[7, "I tied the nest to my back. Two passengers. That was a start."],
+			[9, "Their mother flew over with the other end of that little red thread."],
+			[10, "She called every weaver on the river. One thread became ten. Ten became a rope."],
+			[11, "“Can you hold it?” she asked. I had a mouthful of rope, so I blinked twice."],
+			[12, "For the first time in my life, I was the crossing."],
+			[14, "The chicks rang the bell till sunset. Not for a cart. For every family that got home."],
+			[15, "“The next village lost its bridge too,” she said. I counted the threads left in my scarf."],
+		],
+	},
 	"tiger": {
 		"title": "The Last Gate",
 		"opening": [

@@ -59,6 +59,7 @@ var _hand_arc: Control
 var _hand_widgets: Array[CardWidget] = []
 var _hovered_hand_widget: CardWidget = null
 var _newly_drawn_cards: Array = []
+const TURN_RELICS := {"river_knot":"slither", "moon_paw":"pack", "geode_shell":"crystal"}
 const ENERGY_ART := preload("res://assets/art/icons/ui/hero_energy.png")
 const ENERGY_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo"]
 var _energy_hero := ""
@@ -386,6 +387,19 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
+	if run_state.has_relic("sky_ring"):
+		player_view.add_status("soar", 3)
+		run_state.trigger_relic("sky_ring")
+	if run_state.has_relic("reef_fin"):
+		player_view.add_status("submerge", 2)
+		run_state.trigger_relic("reef_fin")
+	if run_state.has_relic("amber_ant") and _guardian_state.has("red_ants"):
+		_guardian_state.red_ants += 2
+		_guardian_state.black_ants += 2
+		run_state.trigger_relic("amber_ant")
+	if run_state.has_relic("red_flask"):
+		player_view.add_status("regen", 2)
+		run_state.trigger_relic("red_flask")
 	if run_state.has_relic("sunscale"):
 		_buff_player("momentum", 2)
 		_buff_player("plating", 2)
@@ -529,6 +543,13 @@ func _start_player_turn() -> void:
 		player_view.block = mini(5, player_view.block) if run_state.has_relic("mangrove_roots") else 0
 	var gained := max_energy - energy
 	energy = max_energy
+	for relic in TURN_RELICS:
+		if run_state.has_relic(relic):
+			_buff_player(TURN_RELICS[relic], 1)
+			run_state.trigger_relic(relic)
+	if turn_number == 3 and run_state.has_relic("jade_hourglass"):
+		energy += 2
+		run_state.trigger_relic("jade_hourglass")
 	if turn_number == 2 and run_state.has_relic("moon_lantern"):
 		energy += 1
 	if turn_number == 2 and encounter_kind == "boss" and run_state.has_relic("iron_gate"):
@@ -683,6 +704,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
+	if card.has("constrict"):
+		dmg += int(card.constrict) * player_view.get_status("slither")
 	if _is_partner_switch(card):
 		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
@@ -730,6 +753,8 @@ func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	if card.has("shed"):
+		blk += int(card.shed) * player_view.get_status("slither")
 	if card.get("special") == "bank":
 		blk += player_view.get_status("momentum")
 	if _is_partner_switch(card):
@@ -742,10 +767,14 @@ func _refresh_energy() -> void:
 	if _energy_hero != run_state.hero_id:
 		_energy_hero = run_state.hero_id
 		var index := maxi(0, ENERGY_HEROES.find(_energy_hero))
-		var cell := ENERGY_ART.get_size() / Vector2(4, 2)
 		var frame := AtlasTexture.new()
-		frame.atlas = ENERGY_ART
-		frame.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-1)
+		if _energy_hero == "python":
+			frame.atlas = preload("res://assets/art/icons/ui/python_energy.png")
+			frame.region = Rect2(Vector2.ZERO, frame.atlas.get_size())
+		else:
+			var cell := ENERGY_ART.get_size() / Vector2(4, 2)
+			frame.atlas = ENERGY_ART
+			frame.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-1)
 		frame.filter_clip = true
 		_energy_art.texture = frame
 	_energy_art.self_modulate = Color("666477") if energy <= 0 else Color.WHITE
@@ -826,6 +855,8 @@ func _refresh_all_ui() -> void:
 	_newly_drawn_cards.clear()
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
+	if card.has("constrict") or card.has("shed"):
+		return player_view.get_status("slither") > 0
 	if card.get("fetch", false) and _fetch_index() >= 0:
 		return true
 	match card.get("special"):
@@ -1328,9 +1359,30 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 	if not combat_over:
 		_refresh_all_ui()
 
+func _spend_slither(shed: bool) -> void:
+	var stacks := player_view.get_status("slither")
+	if stacks == 0:
+		return
+	player_view.add_status("slither", -stacks)
+	_entries.append("%s · Spent %d Slither" % ["Shed Skin" if shed else "Constrict", stacks])
+	if not shed:
+		player_view.spawn_floating_text("Constrict!", Color("ffcc5d"))
+		return
+	for debuff in ["weak", "frail", "vulnerable", "poison", "bleed"]:
+		player_view.add_status(debuff, -player_view.get_status(debuff))
+	player_view.play_shed()
+	AudioManager.play("buff")
+	if run_state.has_relic("opal_husk"):
+		_draw_cards(1)
+		run_state.trigger_relic("opal_husk")
+
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
 	var switched := _is_partner_switch(card)
 	var mark_trail := false
+	if switched and not repeated and run_state.has_relic("tandem_bell") and not _starter_triggers.has("bell"):
+		_starter_triggers.bell = true
+		energy += 1
+		run_state.trigger_relic("tandem_bell")
 	if switched and run_state.has_relic("trail_bond"):
 		var switches := int(run_state.relic_counters.get("trail_bond", 0)) + 1
 		run_state.set_relic_counter("trail_bond", switches)
@@ -1390,6 +1442,9 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	# Climb (Chimpanzee canopy dodge!)
 	if card.has("climb"):
 		player_view.add_climb(int(card["climb"]))
+		if run_state.has_relic("vine_knot") and not repeated:
+			player_view.gain_block(5)
+			run_state.trigger_relic("vine_knot")
 		CombatVFX.spawn_on(self, player_view.get_impact_center(), "roar", Color(0.32, 0.96, 0.62))
 		AudioManager.play("buff")
 
@@ -1419,6 +1474,11 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
 
+		if is_attack and attacks_played_this_turn == 0 and run_state.has_relic("ember_talon"):
+			for enemy in targets:
+				if not enemy.dead:
+					_apply_debuff(enemy, "bleed", 2)
+			run_state.trigger_relic("ember_talon")
 		# Every hit uses the same mark. New marks are applied after the Attack.
 		if is_attack:
 			for enemy in targets:
@@ -1436,6 +1496,9 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	if not repeated:
 		_march_ants(card)
 
+	# Resolve all hits and Block against the same Slither amount, then spend once.
+	if card.has("constrict") or card.has("shed"):
+		_spend_slither(card.has("shed"))
 	# Spend once after all targets get the same previewed bonus.
 	if card.get("special") == "impact":
 		player_view.add_status("momentum", -player_view.get_status("momentum"))

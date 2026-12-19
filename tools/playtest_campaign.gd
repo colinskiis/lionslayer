@@ -39,6 +39,7 @@ const BUILDS := {
 		"Scent Hunt": ["rake_and_run", "ember_ambush"],
 		"Fetch": [],
 	},
+	"python": {"Constrict": [], "Slither": [], "Shed": []},
 	"armadillo": {
 		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
 	},

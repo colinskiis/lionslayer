@@ -69,7 +69,6 @@ func open(hero: String) -> void:
 	_page_count = (story.opening.size() + story.journey.size()) / 2
 	_opening = load("res://assets/art/comics/%s.png" % hero)
 	_journey = load("res://assets/art/comics/%s_journey.png" % hero)
-	_layout()
 	_heading.text = story.title
 	_byline.text = "LION SLAYER   /   " + GameData.HEROES[hero].name.to_upper()
 	_byline.add_theme_color_override("font_color", GameData.HEROES[hero].accent.lightened(.4))
@@ -100,6 +99,7 @@ func _turn(step: int) -> void:
 		_next.grab_focus()
 
 func _show_page() -> void:
+	_layout()
 	_back.disabled = _page == 0
 	_next.text = "Finish  ✓" if _page == _page_count - 1 else "Next  →"
 	_counter.text = "%d   /   %d" % [_page + 1, _page_count]
@@ -126,20 +126,27 @@ func _panel(sheet: Texture2D, columns: int, rows: int, index: int) -> AtlasTextu
 
 func _layout() -> void:
 	var side := floorf(minf((size.x - 80) / 2, size.y - 246))
-	var x := floorf(size.x / 2 - side - 10)
+	# Keep both ends of wide comic scenes in view.
+	var width := side
+	if _opening and _page < 3:
+		var aspect := _opening.get_width() * 1.5 / _opening.get_height()
+		if aspect > 1.5:
+			width = floorf(minf((size.x - 80) / 2, side * aspect))
+			side = floorf(width / aspect)
+	var x := floorf(size.x / 2 - width - 10)
 	var y := floorf((size.y - side - 246) / 2)
 	_byline.position = Vector2(x, y + 10)
 	_heading.position = Vector2(x, y + 28)
 	_close.position = Vector2(size.x - x - 100, y + 20)
 	_close.size = Vector2(100, 44)
 	for i in 2:
-		_frames[i].position = Vector2(x + i * (side + 20), y + 80)
-		_frames[i].size = Vector2(side, side + 100)
+		_frames[i].position = Vector2(x + i * (width + 20), y + 80)
+		_frames[i].size = Vector2(width, side + 100)
 		_pictures[i].position = Vector2(4, 4)
-		_pictures[i].size = Vector2.ONE * (side - 8)
+		_pictures[i].size = Vector2(width - 8, side - 8)
 		_captions[i].position = Vector2(17, side)
 		_captions[i].add_theme_font_size_override("font_size", clampi(AudioManager.reading_size + 4, 18, 20))
-		_captions[i].size = Vector2(side - 34, 96)
+		_captions[i].size = Vector2(width - 34, 96)
 	for btn in [_back, _next, _counter]:
 		btn.size = Vector2(150, 44)
 		btn.position.y = y + side + 190

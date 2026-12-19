@@ -369,7 +369,7 @@ func _build_ui() -> void:
 	for hid in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[hid]
 		var pbtn := Button.new()
-		pbtn.custom_minimum_size = Vector2(88, 94)
+		pbtn.custom_minimum_size = Vector2(80, 94)
 		pbtn.tooltip_text = "%s — %s" % [h["name"], h["title"]]
 		pbtn.text = h["species"]
 		pbtn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -565,6 +565,12 @@ func _select_hero(hid: String) -> void:
 
 
 func _unlock_requirement(hero_id: String) -> Dictionary:
+	if hero_id == "python":
+		return {
+			"description": "Beat the game with any hero on Slayer difficulty.",
+			"progress": "1/1" if Compendium.is_hero_unlocked(hero_id) else "0/1",
+			"checklist": "Defeat the Lion Emperor in Act V",
+		}
 	var act := "I" if hero_id == "shark" else "II"
 	var required := Compendium.SHARK_UNLOCK_HEROES
 	if hero_id == "wolf":

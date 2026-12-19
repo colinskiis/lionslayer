@@ -38,6 +38,8 @@ func _check() -> void:
 		comp.record_act1_boss_clear(hero)
 		comp.record_act2_boss_clear(hero)
 		comp.record_act3_boss_clear(hero)
+	check(not comp.is_hero_unlocked("python"), "Act III unlocked Rivercoil early")
+	comp.record_victory(1)
 	title.refresh_unlocks()
 	var stories := {}
 	for hero in heroes:

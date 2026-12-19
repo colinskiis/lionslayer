@@ -246,10 +246,13 @@ func upgrade_card_in_deck(index: int) -> bool:
 	state_changed.emit()
 	return true
 
+func can_offer_relic(id: String) -> bool:
+	return not has_relic(id) and GameData.RELICS[id].get("hero", hero_id) == hero_id
+
 func get_random_unowned_relic(rarity_pool: Array = ["common", "uncommon", "rare"]) -> String:
 	var candidates: Array = []
 	for rid in GameData.RELICS.keys():
-		if relics.has(rid):
+		if not can_offer_relic(rid):
 			continue
 		var r: Dictionary = GameData.RELICS[rid]
 		if r["rarity"] in rarity_pool:
@@ -264,7 +267,7 @@ func energy_capped() -> bool:
 func get_random_boss_relics(count: int = 3) -> Array:
 	var candidates: Array = []
 	for rid in GameData.RELICS.keys():
-		if relics.has(rid):
+		if not can_offer_relic(rid):
 			continue
 		if energy_capped() and rid in ENERGY_RELICS:
 			continue
@@ -279,7 +282,7 @@ func get_random_boss_relics(count: int = 3) -> Array:
 			break
 		var pool := []
 		for rid in GameData.RELICS:
-			if GameData.RELICS[rid].rarity == rarity and not relics.has(rid):
+			if GameData.RELICS[rid].rarity == rarity and can_offer_relic(rid):
 				pool.append(rid)
 		pool.shuffle()
 		result.append_array(pool.slice(0, count - result.size()))
