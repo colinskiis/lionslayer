@@ -51,7 +51,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(960, 468)
+	panel.custom_minimum_size = Vector2(1060, 468)
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	center.add_child(panel)
 
@@ -61,18 +61,19 @@ func _build_ui() -> void:
 
 	# Left column: Framed Mystery Room Artwork
 	var art_col := CenterContainer.new()
-	art_col.custom_minimum_size = Vector2(348, 0)
+	art_col.custom_minimum_size = Vector2(448, 0)
 	main_hbox.add_child(art_col)
 
 	var art_frame := PanelContainer.new()
-	art_frame.custom_minimum_size = Vector2(340, 290)
-	art_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	art_frame.custom_minimum_size = Vector2(440, 440)
+	var border := UITheme.make_panel_style(Color("201517"), UITheme.COL_GOLD, 5, 1)
+	border.set_content_margin_all(4)
+	art_frame.add_theme_stylebox_override("panel", border)
 	art_col.add_child(art_frame)
 
 	_event_art = TextureRect.new()
-	_event_art.custom_minimum_size = Vector2(328, 278)
 	_event_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_event_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_event_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art_frame.add_child(_event_art)
 
 	# Right column: Event Title, Narrative, Choices & Card Picker
@@ -203,7 +204,7 @@ func open_random_event(saved: Dictionary = {}) -> void:
 		RunState.cub_den_seen = true
 	elif _last_event_id not in RunState.event_history:
 		RunState.event_history.append(_last_event_id)
-	_event_art.texture = UITheme.load_tex(str(ev.get("art", "")))
+	_event_art.texture = ev.art
 	_title_label.text = ev["title"]
 	_body_label.text = ev["text"]
 	_leave_btn.visible = false

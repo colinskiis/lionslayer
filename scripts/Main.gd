@@ -595,6 +595,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_map_peek()
 	elif event.keycode == KEY_ESCAPE and _current_screen == _reward_screen and _reward_screen.close_picker():
 		pass
+	elif _current_screen == _rest_screen and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN]:
+		if not _rest_screen.turn_page(1 if event.keycode in [KEY_RIGHT, KEY_PAGEDOWN] else -1):
+			return
 	elif event.keycode == KEY_ESCAPE and _current_screen == _rest_screen and _rest_screen.close_card_picker():
 		pass
 	elif event.keycode == KEY_ESCAPE and _current_screen == _shop_screen and _shop_screen.close_card_picker():

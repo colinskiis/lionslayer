@@ -1925,11 +1925,20 @@ func _init_potions() -> void:
 	for p in list:
 		POTIONS[p["id"]] = p
 
+# Each event sheet has two rows of three scenes. Inset the edges to exclude seams.
+func _event_art(sheet: String, tile: int) -> AtlasTexture:
+	var scene := AtlasTexture.new()
+	scene.atlas = load("res://assets/art/events/%s.png" % sheet)
+	var cell := scene.atlas.get_size() / Vector2(3, 2)
+	scene.region = Rect2(Vector2(tile % 3, floori(tile / 3.0)) * cell, cell).grow(-4)
+	scene.filter_clip = true
+	return scene
+
 func _init_events() -> void:
 	EVENTS = [
 		{
 			"id": "root_supper", "title": "Supper Under the Roots",
-			"art": "res://assets/art/cards/moundwarden_root_supper.png",
+			"art": _event_art("trails", 0),
 			"text": "Steam curls out of a termite mound. An anteater lifts the lid off a clay pot. 'One bowl now, or a bundle of roots for the road?'",
 			"choices": [
 				{"label": "Pull up a stool · Heal 24 HP", "action": "heal", "amount": 24},
@@ -1939,7 +1948,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "reed_ferry", "title": "The Last Reed Ferry",
-			"art": "res://assets/art/backgrounds/mangroves.png",
+			"art": _event_art("trails", 1),
 			"text": "The ferryman counts your bottles as you board. 'Glass is worth more than gold this far upriver. I'll buy the first one on your belt.'",
 			"choices": [
 				{"label": "Sell your first Potion for 65 Gold", "action": "sell_potion", "amount": 65},
@@ -1949,7 +1958,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "ash_steps", "title": "The Race Up Ash Stair",
-			"art": "res://assets/art/backgrounds/ashen_stair.png",
+			"art": _event_art("trails", 2),
 			"text": "A young runner taps the first step. 'The trick is to land before the ash gives way.' She offers to teach you her footwork on the climb.",
 			"choices": [
 				{"label": "Match her pace · Choose a card to upgrade", "action": "upgrade_card"},
@@ -1958,7 +1967,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "buried_toll", "title": "The Toll Keeper's Ledger",
-			"art": "res://assets/art/cards/moundwarden_hollow_log.png",
+			"art": _event_art("trails", 3),
 			"text": "A hollow log holds the emperor's toll money and a book of merchant debts. Tear out a page and the shopkeepers will owe you a favor.",
 			"choices": [
 				{"label": "Cancel a debt · Reduce shop card removal prices by 35 Gold", "action": "shop_discount", "amount": 35},
@@ -1968,7 +1977,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "echo_choir", "title": "The Canyon Choir",
-			"art": "res://assets/art/backgrounds/act2_canyon.png",
+			"art": _event_art("trails", 4),
 			"text": "You call across the ravine. A hundred voices answer in perfect time. One voice keeps singing long after the rest fall quiet.",
 			"choices": [
 				{"label": "Teach the choir a refrain · Choose a card to duplicate", "action": "duplicate_card", "result": "The choir sings %s back to you. A second copy joins your deck."},
@@ -1978,7 +1987,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "dust_tracks", "title": "Tracks in the Red Dust",
-			"art": "res://assets/art/cards/moundwarden_red_dust.png",
+			"art": _event_art("trails", 5),
 			"text": "A patrol is following your prints. A tracker offers to sweep the trail clean, but you'll have to leave something behind.",
 			"choices": [
 				{"label": "Pay the tracker · Remove a card for 25 Gold", "action": "remove_card", "gold_cost": 25, "result": "The tracker brushes %s out of the dust. The patrol passes by."},
@@ -1987,7 +1996,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "night_watch", "title": "The Midnight Watch",
-			"art": "res://assets/art/backgrounds/campfire_bg.png",
+			"art": _event_art("roots", 0),
 			"text": "A guard nods off beside the last coals. The caravan pays extra for every relic you can hang from the alarm wire.",
 			"choices": [
 				{"label": "Stand watch · Gain 20 Gold plus 8 per Relic (max 84)", "action": "watch_pay"},
@@ -1996,7 +2005,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "thorn_school", "title": "The Thorn School",
-			"art": "res://assets/art/cards/moundwarden_thorn_bastion.png",
+			"art": _event_art("roots", 1),
 			"text": "A porcupine coach rattles a sack of painted stones. 'Pick your own drill, or draw two and let chance decide what you practice.'",
 			"choices": [
 				{"label": "Draw two stones · Upgrade two random cards", "action": "random_drills"},
@@ -2006,6 +2015,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "baobab_shrine",
+			"art": _event_art("roots", 2),
 			"title": "The Hollow Baobab",
 			"text": "Inside an ancient baobab trunk, you discover a carved altar smeared with crimson ochre. A warm hum vibrates from a glowing relic nested in the roots.",
 			"choices": [
@@ -2016,6 +2026,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "abandoned_pack",
+			"art": _event_art("roots", 3),
 			"title": "Pride's Supply Cache",
 			"text": "A wrecked caravan of bronze-trimmed chests lies half-buried in red dust. Lion patrol tracks circle the clearing—they will return soon.",
 			"choices": [
@@ -2026,6 +2037,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "ancient_whetstone",
+			"art": _event_art("roots", 4),
 			"title": "Volcanic Whetstone",
 			"text": "A pillar of jagged obsidian juts from the canyon floor, scored with deep claw marks from warriors long past.",
 			"choices": [
@@ -2036,6 +2048,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "wandering_mandrill",
+			"art": _event_art("roots", 5),
 			"title": "The Blind Mandrill Mystic",
 			"text": "A wizened mandrill sits beside smoking incense, rattling bone dice. 'The Lion Emperor fears those who shed their past,' he whispers.",
 			"choices": [
@@ -2047,6 +2060,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "oasis_spring",
+			"art": _event_art("pride", 0),
 			"title": "Moonlit Oasis",
 			"text": "Clear silver water pools beneath swaying palms, untouched by the pride's patrols. The water shimmers with restorative magic.",
 			"choices": [
@@ -2056,6 +2070,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "fallen_hunter",
+			"art": _event_art("pride", 1),
 			"title": "Fallen Hyena Scout",
 			"text": "You find a fallen rebel scout clutching a leather satchel marked with anti-pride symbols. Inside gleams a rare artifact and a pouch of coins.",
 			"choices": [
@@ -2065,6 +2080,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "orphaned_lion_cub",
+			"art": _event_art("pride", 2),
 			"title": "The Lion Cub's Den",
 			"text": "Beneath a sun-bleached acacia ridge, two lion cubs guard a stash of stolen spoils. You could search the stash or earn a cub's trust in a sparring match. A cub that joins you takes combat damage in your place.",
 			"choices": [
@@ -2075,6 +2091,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "wandering_alchemist",
+			"art": _event_art("pride", 3),
 			"title": "The Hyena Alchemist",
 			"text": "A cackling hyena stirs a glowing emerald cauldron beneath a tattered awning. 'Fresh brews, traveler! Or dare you sip my mystery elixir?'",
 			"choices": [
@@ -2085,6 +2102,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "pride_ambush",
+			"art": _event_art("pride", 4),
 			"title": "Ambush in the Tall Grass!",
 			"text": "The golden savanna grass rustles on all sides—a pride patrol has spotted your trail! Their eyes glint through the dry reeds.",
 			"choices": [
@@ -2095,6 +2113,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "cursed_vault",
+			"art": _event_art("pride", 5),
 			"title": "The Gilded Vault",
 			"text": "Half-sunken in the red earth sits a sealed imperial strongbox overflowing with gold—and pulsing with an ominous crimson hex.",
 			"choices": [
@@ -2105,6 +2124,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "spirit_mirror",
+			"art": _event_art("legends", 0),
 			"title": "Mirror of the Ancients",
 			"text": "An unbroken obsidian mirror stands upright in the wilderness, reflecting your silhouette surrounded by shimmering battle-memories.",
 			"choices": [
@@ -2115,6 +2135,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "bone_gambler",
+			"art": _event_art("legends", 1),
 			"title": "The Jackal's Dice",
 			"text": "A sly desert jackal flicks carved ivory dice across a flat stone. 'Care to test your luck against the savanna, warrior?'",
 			"choices": [
@@ -2125,6 +2146,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "ancient_forge",
+			"art": _event_art("legends", 2),
 			"title": "Embers of the Old Forge",
 			"text": "Beneath a hollowed cliffside, an ancestral anvil still glows with living embers—ready to temper blades or warm weary bones.",
 			"choices": [
@@ -2135,6 +2157,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "whispering_idol",
+			"art": _event_art("legends", 3),
 			"title": "The Whispering Idol",
 			"text": "A towering stone totem hums with forgotten power. Its hollow eyes seem to weigh the strength of your spirit.",
 			"choices": [
@@ -2145,6 +2168,7 @@ func _init_events() -> void:
 		},
 		{
 			"id": "starlit_library",
+			"art": _event_art("legends", 4),
 			"title": "The Starlit Cairn",
 			"text": "Ancient warrior glyphs are etched across a circle of standing stones, glowing softly with forgotten combat techniques.",
 			"choices": [
@@ -2154,9 +2178,6 @@ func _init_events() -> void:
 			]
 		},
 	]
-	for ev in EVENTS:
-		if not ev.has("art"):
-			ev["art"] = "res://assets/art/events/" + str(ev["id"]) + ".png"
 
 func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	var tags := PackedStringArray()

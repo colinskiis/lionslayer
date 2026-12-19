@@ -817,6 +817,9 @@ func _refresh_all_ui() -> void:
 		cw.card_hovered.connect(_on_card_hovered)
 		_hand_arc.add_child(cw)
 		_hand_widgets.append(cw)
+		# A refresh can replace the hand while the pointer is still holding a card.
+		if is_same(card, _dragging_card):
+			_hide_drag_source(cw)
 
 	_end_turn_btn.highlight_turn(not _end_turn_btn.disabled and not any_playable)
 	_layout_hand_arc()
@@ -962,6 +965,10 @@ func _on_card_hovered(widget: CardWidget, hovered: bool) -> void:
 			_update_arc_hover_spread()
 		_keyword_tooltip.hide_tooltip()
 
+func _hide_drag_source(widget: CardWidget) -> void:
+	_drag_source_widget = widget
+	widget.hide()
+
 func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 	if not is_player_turn or combat_over or not widget.playable:
 		return
@@ -970,13 +977,12 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 
 	# Start grabbing / dragging this card!
 	_dragging_card = widget.card_data
-	_drag_source_widget = widget
 	_drag_start_pos = pointer
 	_last_drag_x = _drag_start_pos.x
 	_drag_moved = false
 	_sticky_card_mode = false
 	_aim_left_bottom = false
-	widget.modulate = Color(1, 1, 1, 0.18)
+	_hide_drag_source(widget)
 
 	_drag_ghost = CardWidget.new()
 	_drag_ghost.hover_lift = false
@@ -1044,9 +1050,10 @@ func _clear_drag_visuals() -> void:
 	_sticky_card_mode = false
 	_aim_left_bottom = false
 	if _drag_source_widget != null and is_instance_valid(_drag_source_widget):
-		_drag_source_widget.modulate = Color.WHITE
+		_drag_source_widget.show()
 	_drag_source_widget = null
 	if _drag_ghost != null and is_instance_valid(_drag_ghost):
+		_drag_ghost.hide()
 		_drag_ghost.queue_free()
 	_drag_ghost = null
 	_drag_moved = false
@@ -1111,13 +1118,16 @@ func _process(delta: float) -> void:
 		var is_enemy_card: bool = (_dragging_card.get("target") == "enemy")
 
 		if is_enemy_card and in_play_zone:
-			# Dock card at bottom-center and aim with curved StS arrow!
-			var dock_pos := Vector2(vp.x * 0.5 - 77.0, vp.y - 238.0)
+			# Aim from the play area, clear of both the hand and the first target.
+			var center := Vector2(minf(vp.x * 0.5, _enemy_box.global_position.x - 96.0), vp.y * 0.42)
+			var dock_pos := center - _drag_layer.global_position - CardWidget.BASE_SIZE * 0.5
 			_drag_ghost.position = _drag_ghost.position.lerp(dock_pos, minf(1.0, delta * 18.0))
 			_drag_ghost.rotation = lerpf(_drag_ghost.rotation, 0.0, minf(1.0, delta * 18.0))
-			var arrow_origin := Vector2(vp.x * 0.5, vp.y - 220.0)
+			var arrow_origin := center + Vector2(0, -115)
 			if not _targeting_arrow.active:
 				_targeting_arrow.start_aiming(arrow_origin)
+			else:
+				_targeting_arrow.origin = arrow_origin - _targeting_arrow.global_position
 		else:
 			if is_enemy_card and _targeting_arrow.active:
 				_targeting_arrow.stop_aiming()
@@ -1273,6 +1283,9 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 	tally[title] = tally.get(title, 0) + 1
 	_entries.append(title + (" → " + target.display_name if target else ""))
 	cards_played_this_turn += 1
+	# A winning play can end combat before the next hand rebuild.
+	if hand_index < _hand_widgets.size() and is_same(_hand_widgets[hand_index].card_data, card):
+		_hand_widgets[hand_index].hide()
 	hand.remove_at(hand_index)
 	AudioManager.play("card_play")
 	if card.has("health_cost"):
@@ -2149,10 +2162,9 @@ func _select_card_by_hotkey(widget: CardWidget) -> void:
 		_refresh_all_ui()
 	else:
 		_dragging_card = card
-		_drag_source_widget = widget
 		_sticky_card_mode = true
 		_aim_left_bottom = false
-		widget.modulate = Color(1, 1, 1, 0.18)
+		_hide_drag_source(widget)
 		_drag_ghost = _spawn_anim_card(card, widget.global_position + Vector2(77, 111))
 		_drag_ghost.set_selected(true)
 		_cancel_aim_btn.visible = true

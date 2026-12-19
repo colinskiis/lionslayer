@@ -116,7 +116,7 @@ func _run_checks() -> void:
 		if rs.deck.size() != 11 or rs.hp != 70:
 			errors.append("Chimp starter run mismatch")
 
-		main._rest_screen.open_rest_site()
+		await _check_smith(main, rs, errors)
 		main._shop_screen.open_shop()
 		main._event_screen.open_random_event()
 		main._reward_screen.setup_rewards("boss")
@@ -846,10 +846,22 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Vending selection charged before pulling the lever")
 		shop._lever.pressed.emit()
 		shop._drop.custom_step(1.0)
-		if rs.gold != gold - entry.price or not entry.sold or entry.stack.visible:
+		if rs.gold != gold - entry.price or not entry.sold or entry.btn.is_visible_in_tree():
 			errors.append("Potion charge or sold state incorrect")
 	if count != 2:
 		errors.append("Expected both potion prices")
+	for category in ["cards", "relics"]:
+		for entry in shop._price_entries:
+			if entry.category != category:
+				continue
+			entry.btn.pressed.emit()
+			shop._lever.pressed.emit()
+			shop._drop.custom_step(1.0)
+			if not entry.sold or entry.btn.is_visible_in_tree() or shop._delivery.visible:
+				errors.append("Purchased offer still visible for " + category)
+			if category == "cards" and entry.widget.is_visible_in_tree():
+				errors.append("Sold card art still on shelf")
+			break
 	var owned = rs.relics.duplicate()
 	rs.gold = 199
 	shop._play_claw()
@@ -868,6 +880,8 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	for i in snapshot.stock.size():
 		var offer = snapshot.stock[i]
 		var restored = shop._price_entries[i]
+		if restored.slot.visible == offer.sold:
+			errors.append("Wrong shelf visibility after reload")
 		if restored.id != offer.id or restored.sold != offer.sold or restored.price != offer.price:
 			errors.append("Shop changed on reload")
 	shop._play_claw()
@@ -931,6 +945,16 @@ func _check_hero_after_defeat(main, errors: Array[String]) -> void:
 
 func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 	var screen = main._event_screen
+	var illustrations := {}
+	for event in gd.EVENTS:
+		var art = event.get("art")
+		if not art is AtlasTexture or not art.atlas or not art.atlas.resource_path.begins_with("res://assets/art/events/"):
+			errors.append("Missing dedicated event illustration for " + event.id)
+			continue
+		var key := str(art.atlas.resource_path, art.region)
+		if key in illustrations or not Rect2(Vector2.ZERO, art.atlas.get_size()).encloses(art.region):
+			errors.append("Repeated or invalid event illustration for " + event.id)
+		illustrations[key] = true
 	for shared in [false, true]:
 		main._return_to_title()
 		main._on_hero_chosen("tiger")
@@ -1317,3 +1341,37 @@ func _check_event_cards(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("Mirror can remove the last card")
 	rs.delete_saved_run()
 	main._return_to_title()
+
+func _check_smith(main, run, errors: Array[String]) -> void:
+	var camp = main._rest_screen
+	var original: Array = run.deck
+	run.deck = original.duplicate(true)
+	while run.deck.size() < 32:
+		run.deck.append(original[0].duplicate(true))
+	run.deck[2].upgraded = true
+	main._show_screen(camp)
+	camp.open_rest_site()
+	camp._on_open_smith()
+	for frame in 4:
+		await process_frame
+	if camp._page_size < 12 or camp._smith_grid.get_child_count() != 31:
+		errors.append("Campfire should show two full rows and omit upgraded cards")
+	var area: Rect2 = camp._smith_area.get_global_rect()
+	for card in camp._smith_grid.get_children():
+		if card.visible and not area.encloses(card.get_global_rect()):
+			errors.append("Campfire card clipped")
+	camp.turn_page(1)
+	camp.turn_page(1)
+	var last = camp._smith_grid.get_child(-1)
+	if not last.visible or not camp._next.disabled:
+		errors.append("Campfire last page inaccessible")
+	last.card_clicked.emit(last)
+	if camp._pending_upgrade_idx != 31 or not camp._confirm_modal.visible:
+		errors.append("Campfire preview targeted wrong copy")
+	camp._confirm_modal.cancel()
+	if not last.visible or camp._pending_upgrade_idx != -1:
+		errors.append("Campfire lost position on cancel")
+	camp.close_card_picker()
+	if not camp._camp_menu.visible or camp._used:
+		errors.append("Browsing upgrades consumed the campfire")
+	run.deck = original

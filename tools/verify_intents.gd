@@ -16,6 +16,25 @@ func _check() -> void:
 	var combat = main._combat_screen
 	main._show_screen(combat)
 	combat.start_combat(["lioness_scout"], "combat")
+	# Only the held instance leaves the fan, even across a UI rebuild.
+	var guard = data.make_card_instance("tiger_defend")
+	combat.hand.assign([guard, guard.duplicate(true), data.make_card_instance("tiger_strike")])
+	combat._refresh_all_ui()
+	combat._on_card_pressed(combat._hand_widgets[0], Vector2(400, 600))
+	assert(not combat._hand_widgets[0].visible and combat._hand_widgets[1].visible)
+	combat._refresh_all_ui()
+	assert(not combat._hand_widgets[0].visible and combat._drag_ghost.visible)
+	combat._cancel_targeting()
+	assert(combat._hand_widgets[0].visible and combat.hand.size() == 3)
+	combat._select_card_by_hotkey(combat._hand_widgets[1])
+	assert(combat._hand_widgets[0].visible and not combat._hand_widgets[1].visible)
+	combat._cancel_targeting()
+	assert(combat._hand_widgets[1].visible)
+	combat._on_card_pressed(combat._hand_widgets[2], Vector2(800, 600))
+	assert(not combat._hand_widgets[2].visible)
+	combat._finish_card_drag(Vector2(800, 600))
+	assert(combat._hand_widgets[2].visible and combat._targeting_arrow.active)
+	combat._cancel_targeting()
 	var enemy = combat.enemies[0]
 	var row = enemy._intent_row
 	var count := 0

@@ -246,6 +246,7 @@ func _card_slot(e: Dictionary) -> void:
 	var cw := CardWidget.new()
 	cw.setup(card)
 	cw.set_card_width(155)
+	e.slot = slot
 	e.widget = cw
 	slot.add_child(cw)
 	var btn := Button.new()
@@ -280,7 +281,7 @@ func _item_slot(e: Dictionary) -> void:
 	btn.tooltip_text = data.name + "\n" + data.desc
 	btn.accessibility_name = "%s, %d gold" % [data.name, e.price]
 	var stack := VBoxContainer.new()
-	e.stack = stack
+	e.slot = btn
 	stack.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -303,14 +304,8 @@ func _item_slot(e: Dictionary) -> void:
 func _sold(e: Dictionary) -> void:
 	e.sold = true
 	e.btn.disabled = true
-	if e.has("widget"):
-		e.widget.modulate = Color(0.45,0.45,0.45,.45)
-	else:
-		e.stack.hide()
-	e.btn.icon = null
-	e.btn.text = "Sold"
-	e.btn.tooltip_text = ""
-	e.btn.accessibility_name = "Sold"
+	# Keep the stock record for saved runs, but collapse the entire shelf slot.
+	e.slot.hide()
 
 func _select(e: Dictionary) -> void:
 	if _busy or e.sold or _remove_panel.visible:
@@ -336,6 +331,7 @@ func _vend() -> void:
 	if not RunState.spend_gold(e.price):
 		_status_label.text = "Not enough gold."
 		return
+	var origin: Vector2 = _machine.get_global_transform().affine_inverse() * e.btn.get_global_rect().get_center()
 	_busy = true
 	_selected = {}
 	_sold(e)
@@ -349,13 +345,14 @@ func _vend() -> void:
 	AudioManager.play("card_discard")
 	_delivery.tooltip_text = e.name
 	_delivery.texture = e.widget._art_rect.texture if e.category == "cards" else UITheme.icon(e.category,e.id)
-	_delivery.position = _machine.get_global_transform().affine_inverse() * e.btn.get_global_rect().get_center() - Vector2(25,25)
+	_delivery.position = origin - Vector2(25,25)
 	_delivery.show()
 	_receipt.text = ""
 	_drop = create_tween()
 	_drop.tween_property(_delivery,"position",Vector2(930,540),.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	_drop.tween_callback(func():
 		AudioManager.play("gold")
+		_delivery.hide()
 		_receipt.text = e.name
 		_status_label.text = "Delivered! Choose another item."
 		_busy = false

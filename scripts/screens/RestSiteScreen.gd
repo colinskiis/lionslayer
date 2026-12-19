@@ -5,6 +5,15 @@ signal finished
 
 var _status_label: Label
 var _actions_row: HBoxContainer
+const CARD_GAP := 12
+var _camp_menu: VBoxContainer
+var _smith_area: Control
+var _previous: Button
+var _next: Button
+var _range_label: Label
+var _first_card := 0
+var _page_size := 1
+var _last_scroll_ms := -250
 var _smith_panel: PanelContainer
 var _smith_grid: GridContainer
 var _leave_btn: Button
@@ -31,6 +40,7 @@ func _build_ui() -> void:
 	add_child(veil)
 
 	var vbox := VBoxContainer.new()
+	_camp_menu = vbox
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vbox.offset_top = 88
 	vbox.offset_left = 40
@@ -101,41 +111,61 @@ func _build_ui() -> void:
 	_revive_btn.pressed.connect(_on_revive)
 	_actions_row.add_child(_revive_btn)
 
-	# Smith deck grid (hidden until Smith is clicked)
+	# Give the picker the whole space below the HUD, independent of the camp menu.
 	_smith_panel = PanelContainer.new()
-	_smith_panel.visible = false
-	_smith_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_smith_panel.hide()
+	_smith_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_smith_panel.offset_top = 88
+	_smith_panel.offset_bottom = -10
+	_smith_panel.offset_left = 18
+	_smith_panel.offset_right = -18
 	_smith_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PANEL, UITheme.COL_GOLD, 12, 2))
-	vbox.add_child(_smith_panel)
+	add_child(_smith_panel)
 
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 8)
 	_smith_panel.add_child(sv)
-
-	var shdr := Label.new()
-	shdr.text = "Select a Card to Upgrade:"
-	shdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shdr.add_theme_font_size_override("font_size", 16)
-	shdr.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	sv.add_child(shdr)
-
-	var back_row := CenterContainer.new()
-	sv.add_child(back_row)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	sv.add_child(header)
 	var back := Button.new()
 	back.text = "← Back to Campfire"
 	UITheme.style_button(back, UITheme.COL_GOLD_DIM)
-	back.pressed.connect(func(): close_card_picker())
-	back_row.add_child(back)
+	back.pressed.connect(close_card_picker)
+	header.add_child(back)
+	header.add_spacer(false)
+	header.add_child(UITheme.make_icon("ui", "smith", 32))
+	var heading := Label.new()
+	heading.text = "Choose a card to upgrade"
+	heading.add_theme_font_size_override("font_size", 21)
+	heading.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	header.add_child(heading)
+	header.add_spacer(false)
+	_previous = Button.new()
+	_previous.text = "‹ Previous"
+	UITheme.style_button(_previous)
+	_previous.pressed.connect(turn_page.bind(-1))
+	header.add_child(_previous)
+	_range_label = Label.new()
+	_range_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_range_label.custom_minimum_size.x = 104
+	_range_label.add_theme_color_override("font_color", UITheme.COL_TEXT)
+	header.add_child(_range_label)
+	_next = Button.new()
+	_next.text = "Next ›"
+	UITheme.style_button(_next)
+	_next.pressed.connect(turn_page.bind(1))
+	header.add_child(_next)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sv.add_child(scroll)
-
+	_smith_area = Control.new()
+	_smith_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.add_child(_smith_area)
 	_smith_grid = GridContainer.new()
-	_smith_grid.columns = 6
-	_smith_grid.add_theme_constant_override("h_separation", 12)
-	_smith_grid.add_theme_constant_override("v_separation", 12)
-	scroll.add_child(_smith_grid)
+	_smith_grid.add_theme_constant_override("h_separation", CARD_GAP)
+	_smith_grid.add_theme_constant_override("v_separation", CARD_GAP)
+	_smith_area.add_child(_smith_grid)
+	_smith_area.resized.connect(_layout_cards)
+	_smith_area.gui_input.connect(_browse_cards)
 
 	var leave_wrap := CenterContainer.new()
 	vbox.add_child(leave_wrap)
@@ -160,8 +190,9 @@ func open_rest_site() -> void:
 	_used = false
 	_pending_upgrade_idx = -1
 	_confirm_modal.visible = false
-	_smith_panel.visible = false
-	_actions_row.visible = true
+	_smith_panel.hide()
+	_camp_menu.show()
+	_actions_row.show()
 	_revive_btn.text = "REVIVE SLASH\nRestore %d of %d HP" % [RunState.cub_revival_hp(), RunState.cub_max_hp]
 	_revive_btn.visible = RunState.cub_max_hp > 0 and RunState.cub_hp == 0
 	_status_label.text = "The embers crackle in the cool savanna night. Choose one action."
@@ -203,27 +234,72 @@ func close_card_picker() -> bool:
 	if not _smith_panel.visible:
 		return false
 	_smith_panel.hide()
+	_camp_menu.show()
 	_actions_row.show()
 	AudioManager.play("click")
 	return true
+
+func _layout_cards() -> void:
+	var count := _smith_grid.get_child_count()
+	if not _smith_panel.visible or count == 0:
+		return
+	var card_size: Vector2 = _smith_grid.get_child(0).custom_minimum_size
+	var space := _smith_area.size
+	var columns := maxi(1, floori((space.x + CARD_GAP) / (card_size.x + CARD_GAP)))
+	var rows := maxi(1, floori((space.y + CARD_GAP) / (card_size.y + CARD_GAP)))
+	_page_size = columns * rows
+	# Keep the first visible card on screen when resizing.
+	_first_card -= _first_card % _page_size
+	var end := mini(count, _first_card + _page_size)
+	for i in count:
+		_smith_grid.get_child(i).visible = i >= _first_card and i < end
+	_smith_grid.columns = columns
+	_smith_grid.reset_size()
+	_smith_grid.position = ((space - _smith_grid.size) * 0.5).floor()
+	_range_label.text = "%d–%d of %d" % [_first_card + 1, end, count]
+	_previous.disabled = _first_card == 0
+	_next.disabled = end == count
+
+func turn_page(direction: int) -> bool:
+	if not _smith_panel.visible or _confirm_modal.visible:
+		return false
+	var start := _first_card + direction * _page_size
+	if start >= 0 and start < _smith_grid.get_child_count():
+		_first_card = start
+		_layout_cards()
+	return true
+
+func _browse_cards(event: InputEvent) -> void:
+	var direction := 0
+	if event is InputEventPanGesture:
+		direction = signi(roundi(event.delta.y))
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			direction = 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+	if direction != 0:
+		# Avoid skipping several pages from one trackpad swipe.
+		var now := Time.get_ticks_msec()
+		if now - _last_scroll_ms >= 250:
+			turn_page(direction)
+		_last_scroll_ms = now
+		_smith_area.accept_event()
 
 func _on_open_smith() -> void:
 	if _used:
 		return
 	AudioManager.play("click")
-	_actions_row.visible = false
-	_smith_panel.visible = true
+	_first_card = 0
 	for c in _smith_grid.get_children():
+		_smith_grid.remove_child(c)
 		c.queue_free()
-	var any_upgradable := false
 	for i in range(RunState.deck.size()):
 		var card: Dictionary = RunState.deck[i]
 		if card.get("upgraded", false) or not card.has("upgrade"):
 			continue
-		any_upgradable = true
 		var cw := CardWidget.new()
 		cw.setup(card, -1, -1, true)
 		cw.hover_lift = false
+		cw.mouse_filter = Control.MOUSE_FILTER_PASS
 		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		var idx := i
 		cw.card_clicked.connect(func(_w):
@@ -232,10 +308,12 @@ func _on_open_smith() -> void:
 			_confirm_modal.open_upgrade_preview(RunState.deck[idx])
 		)
 		_smith_grid.add_child(cw)
-	if not any_upgradable:
-		_smith_panel.visible = false
-		_actions_row.visible = true
+	if _smith_grid.get_child_count() == 0:
 		_status_label.text = "All cards in your deck are already upgraded!"
+		return
+	_camp_menu.hide()
+	_smith_panel.show()
+	_layout_cards()
 
 func _on_confirm_upgrade() -> void:
 	if _pending_upgrade_idx < 0 or _pending_upgrade_idx >= RunState.deck.size():
@@ -245,5 +323,7 @@ func _on_confirm_upgrade() -> void:
 	RunState.upgrade_card_in_deck(idx)
 	AudioManager.play("smith")
 	_used = true
-	_smith_panel.visible = false
+	_smith_panel.hide()
+	_camp_menu.show()
+	_actions_row.hide()
 	_status_label.text = "Forged & Upgraded: %s!" % GameData.get_card_display_name(RunState.deck[idx])
