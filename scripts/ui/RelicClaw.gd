@@ -31,8 +31,12 @@ func grab(texture: Texture2D, lane: int, reveal: Callable) -> void:
 		queue_redraw()
 	)
 	motion.tween_property(self, "head", Vector2(118, 69), .52)
-	motion.tween_callback(reveal)
-	motion.tween_interval(.7)
+	motion.tween_interval(.3)
+	motion.tween_callback(func():
+		prize = null
+		queue_redraw()
+		reveal.call()
+	)
 	motion.tween_property(self, "grip", 0.0, .18)
 	motion.tween_callback(reset)
 

@@ -212,6 +212,7 @@ func _run_checks() -> void:
 		_check_difficulty(main, rs, gd, errors)
 		await _check_rotation(main, rs, gd, errors)
 		_check_slash(main, rs, errors)
+		_check_slash_progression(main, rs, errors)
 		await _check_hero_after_defeat(main, errors)
 		await _check_art_update(main, rs, gd, errors)
 		await _check_gifts(main, rs, gd, errors)
@@ -625,12 +626,12 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(crossing, null)
 	var enemy_hp: int = enemy.hp
 	cs._play_card(pounce, enemy)
-	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 19:
-		errors.append("Shared cards broke the relay or Trail Bond failed to grant 7 Block")
+	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 17:
+		errors.append("Shared cards broke the relay or Trail Bond failed to grant 5 Block")
 	cs._play_card(shield, null)
 	if enemy.get_status("scent") != 1:
 		errors.append("Trail Bond did not mark the second switch")
-	if cs.player_view.block != 31:
+	if cs.player_view.block != 28:
 		errors.append("Dog follow-up Block failed or repeat switch bonus failed")
 
 	cs._start_player_turn()
@@ -638,7 +639,7 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([step])
 	cs.draw_pile.assign([guard])
 	cs._play_card(step, null)
-	if cs.hand.size() != 1 or not cs.hand.has(guard) or cs.player_view.block != 10:
+	if cs.hand.size() != 1 or not cs.hand.has(guard) or cs.player_view.block != 8:
 		errors.append("Partner or once-per-turn relay did not carry over correctly")
 	cs.start_combat(["lioness_scout"], "combat")
 	if not cs.last_partner.is_empty():
@@ -862,6 +863,8 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			if category == "cards" and entry.widget.is_visible_in_tree():
 				errors.append("Sold card art still on shelf")
 			break
+	if shop._pickups.get_child_count() != 4:
+		errors.append("Tray missing vending purchases")
 	var owned = rs.relics.duplicate()
 	rs.gold = 199
 	shop._play_claw()
@@ -877,6 +880,8 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	shop.open_shop(rs.load_saved_run())
 	if rs.gold != 200 or rs.relics.size() != owned.size()+1 or shop._busy:
 		errors.append("Saving during a claw pull lost the prize")
+	if shop._pickups.get_child_count() != 5 or shop._collected.back().id != rs.relics.back():
+		errors.append("Missing claw prize in resumed collection")
 	for i in snapshot.stock.size():
 		var offer = snapshot.stock[i]
 		var restored = shop._price_entries[i]
@@ -886,6 +891,9 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Shop changed on reload")
 	shop._play_claw()
 	shop._claw.motion.custom_step(3.0)
+	shop._drop.custom_step(1.0)
+	if shop._pickups.get_child_count() != 6:
+		errors.append("Claw did not deliver to the shared tray")
 	if rs.gold != 0 or shop._busy or rs.relics.size() != owned.size()+2:
 		errors.append("Second claw pull did not complete")
 	rs.relics.assign(gd.RELICS.keys())
@@ -944,6 +952,33 @@ func _check_hero_after_defeat(main, errors: Array[String]) -> void:
 		errors.append("Eagle was invisible after a previous defeat")
 
 func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
+	var sprites := {}
+	for enemy in gd.ENEMIES.values():
+		if sprites.has(enemy.sprite):
+			errors.append("Shared enemy sprite: " + enemy.id)
+		sprites[enemy.sprite] = true
+	rs.start_new_run("tiger")
+	for act in gd.ACTS.size():
+		rs.act_index = act
+		for kind in ["normal", "elite"]:
+			var pool = gd.ENCOUNTERS["act%d_%s" % [act+1,kind]]
+			var seen := []
+			for i in pool.size():
+				var group = rs.next_encounter(kind)
+				if seen.has(group) or not pool.has(group):
+					errors.append("Repeated or unknown encounter in act " + str(act+1))
+				for id in group:
+					if not gd.ENEMIES.has(id):
+						errors.append("Unknown enemy " + id)
+				seen.append(group)
+				if i == 0 and act == 0:
+					rs.save_run({"screen":"map"})
+					rs.encounter_history.clear()
+					rs.load_saved_run()
+					if rs.encounter_history.is_empty():
+						errors.append("Encounter rotation lost on save")
+			if rs.next_encounter(kind) == seen.back():
+				errors.append("Back-to-back encounter at reshuffle")
 	var screen = main._event_screen
 	var illustrations := {}
 	for event in gd.EVENTS:
@@ -960,7 +995,7 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 		main._on_hero_chosen("tiger")
 		main._show_screen(screen)
 		rs.cub_den_seen = true
-		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1
+		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1 - gd.SLASH_LESSONS.size()
 		var previous := ""
 		for cycle in 2:
 			var seen := {}
@@ -999,6 +1034,93 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("Thorn School should upgrade two distinct cards")
 	rs.delete_saved_run()
 	main._return_to_title()
+
+func _check_slash_progression(main, rs, errors: Array[String]) -> void:
+	var gd = root.get_node("GameData")
+	var shop = main._shop_screen
+	var events = main._event_screen
+	var cs = main._combat_screen
+	var rewards = main._reward_screen
+	main._return_to_title()
+	main._on_hero_chosen("tiger")
+	rs.rng.seed = 914
+	if not rs.slash_training.is_empty() or rs.train_slash("slash_steps"):
+		errors.append("Slash training available before recruitment")
+	for id in gd.SLASH_CARDS:
+		if id in gd.get_reward_card_pool(rs.hero_id) or not gd.make_card_instance(id, true).upgraded:
+			errors.append("Unexpected draft or upgrade for " + id)
+	for phase in ["absent", "awake", "fallen"]:
+		if phase == "awake":
+			rs.recruit_cub(30)
+		elif phase == "fallen":
+			rs.cub_hp = 0
+		var active: bool = phase == "awake"
+		var lessons := {}
+		for i in 150:
+			var event = events._pick_event()
+			if event.id in gd.SLASH_LESSONS:
+				lessons[event.id] = true
+		if lessons.size() != (3 if active else 0):
+			errors.append("Unexpected lessons while " + phase)
+		var stock = shop._new_stock()
+		var cards = stock.filter(func(item): return item.id in gd.SLASH_CARDS)
+		var relics = stock.filter(func(item): return item.id in gd.SLASH_RELICS)
+		if cards.size() != int(active) or relics.size() != int(active):
+			errors.append("Unexpected shop while " + phase)
+		for id in gd.SLASH_RELICS:
+			if rs.can_offer_relic(id) or rs.can_offer_relic(id, "treasure") != active or (id in shop._relic_pool()) != active:
+				errors.append("Wrong source for " + id)
+		if not active:
+			continue
+		var found := false
+		for i in 15:
+			rewards.setup_rewards("treasure")
+			if rewards.offer.relic in gd.SLASH_RELICS:
+				found = true
+				break
+		if not found:
+			errors.append("No Slash chest reward")
+		rewards.setup_rewards("elite")
+		if rewards.offer.relic in gd.SLASH_RELICS:
+			errors.append("Slash relic in elite rewards")
+	if rs.train_slash("slash_steps") or not rs.revive_cub():
+		errors.append("Fallen Slash training or revival failed")
+	main._show_screen(events)
+	for id in gd.SLASH_LESSONS:
+		events.open_random_event({"id":id})
+		var ev = gd.EVENTS.filter(func(e): return e.id == id).front()
+		events._resolve_choice(ev.choices[0])
+		if id not in rs.slash_training or rs.train_slash(id):
+			errors.append("Expected exactly one lesson for " + id)
+	rs.save_run(events.resume_info())
+	rs.slash_training.clear()
+	rs.load_saved_run()
+	if rs.slash_training.size() != 3 or rs.cub_max_hp != 42 or rs.cub_hp != 27:
+		errors.append("Lost Slash progress on reload")
+	for i in 100:
+		if events._pick_event().id in gd.SLASH_LESSONS:
+			errors.append("Repeated completed training")
+			break
+	for id in gd.SLASH_RELICS:
+		rs.add_relic(id)
+	if rs.slash_relic_offer("shop") != "" or rs.slash_relic_offer("treasure") != "":
+		errors.append("Already owned Slash relic offered again")
+	main._show_screen(cs)
+	cs.start_combat(["lioness_scout"], "combat")
+	if rs.cub_hp != 30 or cs.player_view.block != 4 or cs.player_view.get_status("strength") != 1 or cs.hand.size() != 6:
+		errors.append("Incorrect Slash opening bonuses")
+	var pounce = gd.make_card_instance("slash_pounce")
+	var guard = gd.make_card_instance("slash_guard")
+	if cs._calc_card_damage(pounce) != 13 or cs._calc_card_block(guard) != 12:
+		errors.append("Missing Slash card bonuses")
+	cs._resolve_card_effects(gd.make_card_instance("slash_nap"), null)
+	if rs.cub_hp != 40:
+		errors.append("Slash did not heal from Firefly Nap")
+	cs._receive_party_damage(51)
+	if rs.cub_hp != 0 or cs._calc_card_damage(pounce) != 8 or cs._calc_card_block(guard) != 6:
+		errors.append("Slash card bonuses still active after falling")
+	rs.delete_saved_run()
+	print("Slash shop, chest, lessons, saves and combat checked")
 
 func _check_slash(main, rs, errors: Array[String]) -> void:
 	main._on_hero_chosen("tiger")

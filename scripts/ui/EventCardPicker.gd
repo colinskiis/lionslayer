@@ -50,6 +50,8 @@ func _matches(card: Dictionary) -> bool:
 	return eligible(card) and super(card)
 
 func eligible(card: Dictionary) -> bool:
+	if verb == "Duplicate":
+		return not card.get("slash", false)
 	return verb != "Upgrade" or (card.has("upgrade") and not card.get("upgraded", false))
 
 func _configure_card(widget: CardWidget, index: int) -> void:

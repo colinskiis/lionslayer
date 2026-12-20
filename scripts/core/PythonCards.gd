@@ -15,22 +15,22 @@ static func register(cards: Dictionary) -> void:
 
 const CARDS := [
 	{"id":"python_snap", "name":"Snap", "rarity":"starter", "cost":1, "damage":6, "upgrade":{"damage":9}},
-	{"id":"python_curl", "name":"Curl Up", "rarity":"starter", "cost":1, "block":5, "buffs":{"slither":1}, "upgrade":{"block":8}},
-	{"id":"python_glide", "name":"Slither", "rarity":"starter", "cost":0, "buffs":{"slither":2}, "draw":1, "upgrade":{"buffs":{"slither":3}}},
+	{"id":"python_curl", "name":"Curl Up", "rarity":"starter", "cost":1, "block":6, "buffs":{"slither":1}, "upgrade":{"block":9}},
+	{"id":"python_glide", "name":"Slither", "rarity":"starter", "cost":0, "buffs":{"slither":2}, "block":3, "draw":1, "upgrade":{"buffs":{"slither":3}}},
 	{"id":"python_shed", "name":"Shed Skin", "rarity":"starter", "cost":1, "block":5, "shed":3, "upgrade":{"block":8}},
-	{"id":"python_constrict", "name":"Constrict", "rarity":"starter", "cost":1, "damage":6, "constrict":3, "upgrade":{"constrict":4}},
-	{"id":"python_poised", "name":"Poised", "rarity":"starter", "cost":1, "damage":5, "buffs":{"slither":1}, "upgrade":{"damage":8}},
+	{"id":"python_constrict", "name":"Constrict", "rarity":"starter", "cost":1, "damage":6, "block":4, "constrict":3, "upgrade":{"constrict":4}},
+	{"id":"python_poised", "name":"Poised", "rarity":"starter", "cost":1, "damage":7, "buffs":{"slither":2}, "upgrade":{"damage":10}},
 
 	{"id":"python_slap", "name":"Tail Slap", "rarity":"common", "cost":1, "damage":8, "debuffs":{"weak":1}, "upgrade":{"damage":11}},
 	{"id":"python_drop", "name":"Drop Strike", "rarity":"common", "cost":1, "damage":9, "constrict":2, "upgrade":{"damage":13}},
 	{"id":"python_sand", "name":"Sand Lash", "rarity":"common", "cost":0, "damage":3, "constrict":2, "upgrade":{"damage":6}},
 	{"id":"python_thrash", "name":"Grass Thrasher", "rarity":"common", "cost":1, "damage":5, "target":"all_enemies", "buffs":{"slither":1}, "upgrade":{"damage":8}},
-	{"id":"python_bolt", "name":"Storm Strike", "rarity":"uncommon", "cost":2, "damage":14, "constrict":4, "debuffs":{"vulnerable":2}, "upgrade":{"damage":20}},
+	{"id":"python_bolt", "name":"Storm Strike", "rarity":"uncommon", "cost":2, "damage":14, "block":6, "constrict":4, "debuffs":{"vulnerable":2}, "upgrade":{"damage":20}},
 	{"id":"python_twins", "name":"Double Snap", "rarity":"uncommon", "cost":1, "hits":2, "damage":4, "buffs":{"slither":2}, "upgrade":{"damage":6}},
-	{"id":"python_crush", "name":"Stone Crusher", "rarity":"rare", "cost":2, "damage":18, "constrict":6, "upgrade":{"damage":25}},
+	{"id":"python_crush", "name":"Stone Crusher", "rarity":"rare", "cost":2, "damage":18, "block":7, "constrict":6, "upgrade":{"damage":25}},
 	{"id":"python_sweep", "name":"Wide Sweep", "rarity":"uncommon", "cost":2, "damage":10, "target":"all_enemies", "constrict":3, "upgrade":{"damage":15}},
 	{"id":"python_gate", "name":"Gate Breaker", "rarity":"rare", "cost":3, "damage":25, "constrict":5, "target":"all_enemies", "upgrade":{"cost":2}},
-	{"id":"python_vortex", "name":"Golden Spiral", "rarity":"uncommon", "cost":1, "damage":7, "constrict":3, "draw":1, "upgrade":{"draw":2}},
+	{"id":"python_vortex", "name":"Golden Spiral", "rarity":"uncommon", "cost":1, "damage":7, "block":3, "constrict":3, "draw":1, "upgrade":{"draw":2}},
 
 	{"id":"python_bend", "name":"River Bend", "rarity":"common", "cost":1, "block":7, "buffs":{"slither":2}, "upgrade":{"block":10}},
 	{"id":"python_reflect", "name":"Still Pool", "rarity":"common", "cost":1, "draw":2, "buffs":{"slither":2}, "upgrade":{"draw":3}},
@@ -41,7 +41,7 @@ const CARDS := [
 	{"id":"python_vines", "name":"Vine Runner", "rarity":"uncommon", "cost":1, "damage":6, "buffs":{"slither":2}, "draw":1, "upgrade":{"damage":10}},
 	{"id":"python_descent", "name":"Rockslide", "rarity":"uncommon", "cost":2, "damage":13, "target":"all_enemies", "buffs":{"slither":2}, "upgrade":{"damage":17}},
 	{"id":"python_whirlpool", "name":"Whirlpool", "rarity":"rare", "cost":1, "damage":8, "target":"all_enemies", "buffs":{"slither":6}, "exhaust":true, "upgrade":{"cost":0}},
-	{"id":"python_moon", "name":"Emerald Moon", "rarity":"rare", "power":true, "cost":2, "buffs":{"ritual":1,"slither":3}, "upgrade":{"cost":1}},
+	{"id":"python_moon", "name":"Emerald Moon", "rarity":"rare", "power":true, "cost":2, "buffs":{"ritual":2,"slither":3}, "upgrade":{"cost":1}},
 
 	{"id":"python_veil", "name":"Silver Veil", "rarity":"common", "cost":0, "block":3, "shed":2, "upgrade":{"block":6}},
 	{"id":"python_gilt", "name":"Gilded Hide", "rarity":"common", "cost":1, "block":8, "shed":2, "upgrade":{"shed":3}},

@@ -138,6 +138,8 @@ const WILD_RELICS := [
 ]
 
 static func icon(category: String, id: String) -> Texture2D:
+	if category == "relics" and id in GameData.SLASH_RELICS:
+		return load_tex("res://assets/art/icons/relics/%s.tres" % id)
 	if category == "relics" and id in WILD_RELICS:
 		var key := "wild_relics/" + id
 		if not _icon_cache.has(key):

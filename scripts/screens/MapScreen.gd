@@ -253,16 +253,24 @@ func refresh_map(is_peek: bool = false) -> void:
 			btn.disabled = (not is_avail) or _peek_mode or not can_choose
 
 			var col: Color = meta["color"]
-			if is_avail:
-				UITheme.style_button(btn, Color(1.0, 0.88, 0.30), col.darkened(0.35))
-			elif is_cur:
-				UITheme.style_button(btn, UITheme.COL_EMERALD, col.darkened(0.45))
-			elif is_visited:
-				UITheme.style_button(btn, Color(0.4, 0.55, 0.4), Color(0.14, 0.16, 0.14, 0.85))
-			else:
-				UITheme.style_button(btn, col, Color(0.14, 0.11, 0.11, 0.94))
-			btn.add_theme_color_override("icon_disabled_color", Color(1.0, 1.0, 1.0, 0.82))
-			btn.add_theme_stylebox_override("disabled", btn.get_theme_stylebox("normal"))
+			var edge := UITheme.COL_GOLD if is_avail else (UITheme.COL_EMERALD if is_cur else col)
+			UITheme.style_button(btn, edge)
+			var disc := UITheme.make_panel_style(Color("1b1111"), edge, int(bsize / 2))
+			disc.set_content_margin_all(1)
+			disc.shadow_size = 3
+			if is_avail or is_cur:
+				disc.set_border_width_all(3)
+				disc.border_color = edge
+				disc.shadow_color = Color(edge, .5)
+				disc.shadow_size = 8
+			btn.add_theme_stylebox_override("normal", disc)
+			btn.add_theme_stylebox_override("disabled", disc)
+			var hover := disc.duplicate() as StyleBoxFlat
+			hover.bg_color = col.darkened(.65)
+			hover.border_color = edge.lightened(.4)
+			for state in ["hover", "pressed", "focus"]:
+				btn.add_theme_stylebox_override(state, hover)
+			btn.add_theme_color_override("icon_disabled_color", Color.WHITE if is_avail or is_cur else Color(1,1,1,.75))
 
 			var nid: String = n["id"]
 			btn.pressed.connect(func():

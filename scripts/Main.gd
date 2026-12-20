@@ -413,22 +413,11 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 			coop.choose(node_data)
 		if ntype in ["combat", "elite", "boss"]:
 			return
-	var act_num := RunState.act_index + 1
 	match ntype:
-		"combat":
-			var pool: Array = GameData.ENCOUNTERS["act%d_normal" % act_num]
-			var enemy_ids: Array = pool[RunState.rng.randi() % pool.size()]
+		"combat", "elite", "boss":
+			var enemy_ids := RunState.next_encounter(ntype)
 			_show_screen(_combat_screen)
-			_combat_screen.start_combat(enemy_ids, "combat")
-		"elite":
-			var pool: Array = GameData.ENCOUNTERS["act%d_elite" % act_num]
-			var enemy_ids: Array = pool[RunState.rng.randi() % pool.size()]
-			_show_screen(_combat_screen)
-			_combat_screen.start_combat(enemy_ids, "elite")
-		"boss":
-			var enemy_ids: Array = GameData.ENCOUNTERS["act%d_boss" % act_num]
-			_show_screen(_combat_screen)
-			_combat_screen.start_combat(enemy_ids, "boss")
+			_combat_screen.start_combat(enemy_ids, ntype)
 		"rest":
 			_show_screen(_rest_screen)
 			_rest_screen.open_rest_site()

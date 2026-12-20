@@ -3,6 +3,8 @@ extends Control
 
 signal finished
 
+const PICKUP_SIZE := Vector2(52, 46)
+const PICKUP_GAP := 6
 const CLAW_PRICE := 200
 const CABINET := Vector2(1280, 630)
 var _machine := Control.new()
@@ -20,6 +22,9 @@ var _remove_grid: GridContainer
 var _status_label: Label
 var _claw_label: Label
 var _receipt: Label
+var _collected := []
+var _tray := ScrollContainer.new()
+var _pickups := HBoxContainer.new()
 var _delivery := TextureRect.new()
 var _confirm_modal: CardConfirmModal
 var _keyword_tooltip: KeywordTooltip
@@ -109,27 +114,27 @@ func _ready() -> void:
 		row.add_theme_constant_override("separation", 8)
 	_place(_stock, _cards_row, 370, 100, 822, 259)
 	_place(_stock, _items_row, 370, 359, 822, 100)
-	_status_label = _label("", 16, 407, 491, 468, 30, UITheme.COL_TEXT)
-	_place(_machine, _remove_btn, 408, 533, 212, 40)
+	_build_tray()
+	_place(_machine, _remove_btn, 930, 546, 214, 42)
 	_key(_remove_btn, Color("fcaa82"))
 	_remove_btn.add_theme_font_size_override("font_size", 15)
 	_remove_btn.pressed.connect(func():
 		if not close_card_picker():
 			_on_open_remove()
 	)
-	_place(_machine, _pull_btn, 637, 533, 165, 40)
+	_place(_machine, _pull_btn, 930, 482, 214, 42)
 	_key(_pull_btn, UITheme.COL_GOLD, true)
+	var idle := UITheme.make_panel_style(Color("24180f"), UITheme.COL_GOLD, 9)
+	idle.set_content_margin_all(3)
+	_pull_btn.add_theme_stylebox_override("disabled", idle)
+	_pull_btn.add_theme_color_override("font_disabled_color", Color("c7a775"))
 	_pull_btn.pressed.connect(_vend)
-	_place(_machine, _lever, 813, 510, 68, 105)
+	_place(_machine, _lever, 1152, 484, 60, 105)
 	_lever.pressed.connect(_vend)
-	_label("ONCE PER SHOP", 13, 400, 581, 206, 30)
-	_label("PULL TO BUY  →", 13, 672, 581, 151, 30)
 	_delivery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_delivery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_delivery.mouse_filter = MOUSE_FILTER_IGNORE
-	_place(_machine, _delivery, 930, 540, 50, 50)
-	_receipt = _label("", 14, 984, 534, 180, 62)
-	_receipt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(_machine, _delivery, 0, 0, 60, 60)
 	# Card removal panel (hidden until clicked)
 	_remove_panel = PanelContainer.new()
 	_remove_panel.visible = false
@@ -164,6 +169,69 @@ func _ready() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
+func _build_tray() -> void:
+	var inset := Panel.new()
+	var rim := UITheme.make_panel_style(Color("170f10"), Color("d99942"), 15)
+	rim.border_color = Color("b87b32")
+	rim.set_border_width_all(3)
+	rim.border_width_bottom = 6
+	inset.add_theme_stylebox_override("panel", rim)
+	_place(_machine, inset, 396, 481, 488, 132)
+	_label("◆   COLLECTION   ◆", 16, 410, 484, 460, 26)
+	_tray.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tray.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_place(_machine, _tray, 410, 512, 460, 64)
+	_pickups.size_flags_horizontal = SIZE_EXPAND_FILL
+	_pickups.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pickups.add_theme_constant_override("separation", PICKUP_GAP)
+	_tray.add_child(_pickups)
+	_receipt = _label("", 15, 412, 523, 456, 34, Color("d3bda0"))
+	_status_label = _label("", 16, 407, 576, 466, 28, UITheme.COL_TEXT)
+
+func _pickup_info(item: Dictionary) -> Dictionary:
+	if item.category == "cards":
+		var card := GameData.make_card_instance(item.id, item.upgraded)
+		return {"name": GameData.get_card_display_name(card), "desc": GameData.get_card_description(card),
+			"icon": UITheme.load_tex(card.art)}
+	var data: Dictionary = GameData.RELICS[item.id] if item.category == "relics" else GameData.POTIONS[item.id]
+	return {"name": data.name, "desc": data.desc, "icon": UITheme.icon(item.category, item.id)}
+
+func _show_pickup(info: Dictionary) -> void:
+	_receipt.hide()
+	var icon := TextureRect.new()
+	icon.texture = info.icon
+	icon.custom_minimum_size = PICKUP_SIZE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_PASS
+	icon.tooltip_text = info.name + "\n" + info.desc
+	icon.accessibility_name = info.name
+	_pickups.add_child(icon)
+	_pickups.move_child(icon, 0)
+	_tray.scroll_horizontal = 0
+
+func _deliver(item: Dictionary, origin: Vector2) -> void:
+	var info := _pickup_info(item)
+	_delivery.texture = info.icon
+	_delivery.position = origin - _delivery.size / 2
+	_delivery.show()
+	_status_label.text = "Dispensing…"
+	_drop = create_tween()
+	# Newest pickup occupies the leftmost slot of the centered row.
+	_tray.scroll_horizontal = 0
+	var offset := _pickups.get_child_count() * (PICKUP_SIZE.x + PICKUP_GAP) / 2
+	var destination := _tray.position + _tray.size / 2 - _delivery.size / 2
+	destination.x -= minf(offset, (_tray.size.x - PICKUP_SIZE.x) / 2)
+	_drop.tween_property(_delivery, "position", destination, .42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	_drop.tween_callback(func():
+		AudioManager.play("gold")
+		_delivery.hide()
+		_show_pickup(info)
+		_status_label.text = "Collected  •  " + info.name
+		_busy = false
+		_refresh_affordability()
+	)
+
 func _resize_cabinet() -> void:
 	var ratio := maxf(.01, minf(size.x / CABINET.x, (size.y - 90) / CABINET.y))
 	_machine.scale = Vector2.ONE * ratio
@@ -171,12 +239,15 @@ func _resize_cabinet() -> void:
 
 func _relic_pool() -> Array:
 	return GameData.RELICS.keys().filter(func(id):
-		return RunState.can_offer_relic(id) and GameData.RELICS[id].rarity in ["common","uncommon","rare"]
+		return RunState.can_offer_relic(id, "shop") and GameData.RELICS[id].rarity in ["common","uncommon","rare"]
 	)
 
 func _new_stock() -> Array:
 	var stock := []
-	var cards := RunState.get_reward_cards(5, false)
+	var cards := RunState.get_reward_cards(4 if RunState.slash_active() else 5, false)
+	if RunState.slash_active():
+		var ids := GameData.SLASH_CARDS.keys()
+		cards.append(GameData.make_card_instance(ids[RunState.rng.randi_range(0, ids.size() - 1)]))
 	var sale := RunState.rng.randi_range(0, maxi(0, cards.size()-1))
 	for i in cards.size():
 		var c: Dictionary = cards[i]
@@ -184,8 +255,12 @@ func _new_stock() -> Array:
 		stock.append({"category":"cards", "id":c.id, "upgraded":c.upgraded, "sale":i == sale,
 			"price":int(price/2) if i == sale else price})
 	var pool := _relic_pool()
+	var featured := RunState.slash_relic_offer("shop")
+	if featured != "":
+		pool = pool.filter(func(id): return id == featured or id not in GameData.SLASH_RELICS)
 	for i in mini(2, pool.size()):
-		var id: String = pool.pop_at(RunState.rng.randi_range(0, pool.size()-1))
+		var id: String = featured if i == 0 and featured != "" else pool[RunState.rng.randi_range(0, pool.size()-1)]
+		pool.erase(id)
 		var rarity: String = GameData.RELICS[id].rarity
 		stock.append({"category":"relics", "id":id, "price":145 if rarity == "common" else (210 if rarity == "uncommon" else 270)})
 	for i in 2:
@@ -198,7 +273,7 @@ func resume_info() -> Dictionary:
 		var item: Dictionary = entry.item.duplicate()
 		item.sold = entry.sold
 		stock.append(item)
-	return {"screen":"shop", "removed":_removed_here, "stock":stock}
+	return {"screen":"shop", "removed":_removed_here, "stock":stock, "collected":_collected.duplicate(true)}
 
 func open_shop(saved: Dictionary = {}) -> void:
 	if _drop:
@@ -213,9 +288,15 @@ func open_shop(saved: Dictionary = {}) -> void:
 	_remove_panel.hide()
 	_stock.show()
 	_delivery.hide()
-	_receipt.text = ""
+	_receipt.text = "Purchases and claw prizes land here."
+	_receipt.show()
+	for icon in _pickups.get_children():
+		_pickups.remove_child(icon)
+		icon.queue_free()
+	_collected = saved.get("collected", []).duplicate(true)
+	for item in _collected:
+		_show_pickup(_pickup_info(item))
 	_claw_label.text = "One random relic"
-	_delivery.tooltip_text = ""
 	_status_label.text = "Choose an item, then pull the lever."
 	_price_entries.clear()
 	for row in [_cards_row, _items_row]:
@@ -224,6 +305,8 @@ func open_shop(saved: Dictionary = {}) -> void:
 			child.queue_free()
 	var stock: Array = saved.stock if saved.has("stock") else _new_stock()
 	for item in stock:
+		if not RunState.slash_active() and (item.id in GameData.SLASH_CARDS or item.id in GameData.SLASH_RELICS):
+			continue
 		var entry := {"item":item, "category":item.category, "id":item.id, "price":int(item.price), "sold":false}
 		_price_entries.append(entry)
 		if item.category == "cards":
@@ -340,24 +423,10 @@ func _vend() -> void:
 		"cards": RunState.add_card_to_deck(e.card)
 		"potions": RunState.add_potion(e.id)
 		"relics": RunState.add_relic(e.id)
-	_status_label.text = "Dispensing…"
+	_collected.append(e.item.duplicate())
 	_refresh_affordability()
 	AudioManager.play("card_discard")
-	_delivery.tooltip_text = e.name
-	_delivery.texture = e.widget._art_rect.texture if e.category == "cards" else UITheme.icon(e.category,e.id)
-	_delivery.position = origin - Vector2(25,25)
-	_delivery.show()
-	_receipt.text = ""
-	_drop = create_tween()
-	_drop.tween_property(_delivery,"position",Vector2(930,540),.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	_drop.tween_callback(func():
-		AudioManager.play("gold")
-		_delivery.hide()
-		_receipt.text = e.name
-		_status_label.text = "Delivered! Choose another item."
-		_busy = false
-		_refresh_affordability()
-	)
+	_deliver(e.item, origin)
 
 func _play_claw() -> void:
 	if _busy or _remove_panel.visible:
@@ -368,9 +437,10 @@ func _play_claw() -> void:
 	_busy = true
 	_selected = {}
 	var id: String = pool[RunState.rng.randi_range(0, pool.size()-1)]
-	var data: Dictionary = GameData.RELICS[id]
 	# Commit immediately so saving during the animation cannot lose the prize.
 	RunState.add_relic(id)
+	var prize := {"category":"relics", "id":id}
+	_collected.append(prize)
 	for e in _price_entries:
 		if e.category == "relics" and e.id == id:
 			_sold(e)
@@ -380,16 +450,8 @@ func _play_claw() -> void:
 	AudioManager.play("click")
 	_claw.grab(UITheme.icon("relics",id), randi_range(0,2), func():
 		AudioManager.play("buff")
-		_claw_label.text = data.name
-		_status_label.text = "Won %s!" % data.name
-		_delivery.texture = UITheme.icon("relics",id)
-		_delivery.position = Vector2(930,540)
-		_delivery.show()
-		_receipt.text = data.name
-		_delivery.mouse_filter = MOUSE_FILTER_STOP
-		_delivery.tooltip_text = data.desc
-		_busy = false
-		_refresh_affordability()
+		_claw_label.text = "One random relic"
+		_deliver(prize, _claw.position + _claw.head + Vector2(0,44))
 	)
 
 func _refresh_affordability() -> void:

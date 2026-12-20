@@ -724,9 +724,7 @@ func choose(node: Dictionary) -> void:
 	_depart()
 	var ids := []
 	if node.type in ["combat", "elite", "boss"]:
-		var suffix: String = "normal" if node.type == "combat" else node.type
-		var pool: Array = GameData.ENCOUNTERS["act%d_%s" % [RunState.act_index + 1, suffix]]
-		ids = pool if suffix == "boss" else pool[RunState.rng.randi() % pool.size()]
+		ids = RunState.next_encounter(node.type)
 	var event_id := ""
 	if node.type == "event":
 		event_id = main._event_screen.pick_coop_event()

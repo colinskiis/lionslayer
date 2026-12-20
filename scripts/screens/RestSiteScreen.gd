@@ -26,6 +26,20 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 
+func _style_action(btn: Button, accent: Color) -> void:
+	UITheme.style_button(btn, accent)
+	var face := UITheme.make_panel_style(Color("201616ee"), accent, 14)
+	face.border_color = accent.darkened(.3)
+	face.border_width_bottom = 4
+	btn.add_theme_stylebox_override("normal", face)
+	var hover := face.duplicate() as StyleBoxFlat
+	hover.bg_color = face.bg_color.lerp(accent, .18)
+	hover.border_color = accent
+	for state in ["hover", "focus", "pressed"]:
+		btn.add_theme_stylebox_override(state, hover)
+	btn.add_theme_stylebox_override("disabled", UITheme.make_panel_style(Color("160f10da"), UITheme.COL_TEXT_DIM, 14))
+	btn.add_theme_color_override("font_disabled_color", Color("baab99"))
+
 func _build_ui() -> void:
 	var bg := TextureRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -82,7 +96,7 @@ func _build_ui() -> void:
 	rest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	rest_btn.add_theme_constant_override("icon_max_width", 58)
-	UITheme.style_button(rest_btn, UITheme.COL_EMERALD, Color(0.11, 0.22, 0.14, 0.92))
+	_style_action(rest_btn, UITheme.COL_EMERALD)
 	rest_btn.pressed.connect(_on_rest)
 	_actions_row.add_child(rest_btn)
 
@@ -95,7 +109,7 @@ func _build_ui() -> void:
 	smith_btn.add_theme_constant_override("icon_max_width", 58)
 	smith_btn.add_theme_font_size_override("font_size", 17)
 	smith_btn.name = "SmithBtn"
-	UITheme.style_button(smith_btn, UITheme.COL_GOLD, Color(0.24, 0.16, 0.11, 0.92))
+	_style_action(smith_btn, UITheme.COL_GOLD)
 	smith_btn.pressed.connect(_on_open_smith)
 	_actions_row.add_child(smith_btn)
 
@@ -107,7 +121,7 @@ func _build_ui() -> void:
 	_revive_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_revive_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	_revive_btn.add_theme_constant_override("icon_max_width", 58)
-	UITheme.style_button(_revive_btn, UITheme.COL_GOLD)
+	_style_action(_revive_btn, UITheme.COL_GOLD)
 	_revive_btn.pressed.connect(_on_revive)
 	_actions_row.add_child(_revive_btn)
 

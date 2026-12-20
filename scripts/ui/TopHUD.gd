@@ -236,7 +236,7 @@ func refresh() -> void:
 	_floor_label.text = "Act %d  •  Floor %d" % [RunState.act_index + 1, RunState.floor_num]
 	_cub_label.visible = RunState.cub_max_hp > 0
 	_cub_label.text = "Slash %d/%d" % [RunState.cub_hp, RunState.cub_max_hp] if RunState.cub_hp > 0 else "Slash fallen"
-	_cub_label.tooltip_text = "Block protects Slash first. He heals 1 HP each turn while alive. Excess damage reaches you." if RunState.cub_hp > 0 else "Revive Slash at a campfire."
+	_cub_label.tooltip_text = "Block protects Slash first. He heals %d HP each turn while alive. Excess damage reaches you." % RunState.slash_recovery() if RunState.cub_hp > 0 else "Revive Slash at a campfire."
 	_deck_btn.text = "Deck (%d)" % RunState.deck.size()
 	_deck_btn.tooltip_text = GameData.RELICS.living_deck.desc if RunState.has_relic("living_deck") else "View your deck"
 

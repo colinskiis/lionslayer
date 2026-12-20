@@ -160,6 +160,7 @@ var shared_event := ""
 
 # Only independent, nonlethal choices belong in the shared rotation.
 const COOP_EVENTS := [
+	"coin_nests", "scale_scribe", "berry_stall", "honey_bridge", "mask_drum", "violet_crater",
 	"ancient_whetstone", "oasis_spring", "fallen_hunter", "cursed_vault",
 	"whispering_idol", "starlit_library", "root_supper", "reed_ferry",
 	"ash_steps", "buried_toll", "echo_choir", "dust_tracks", "night_watch", "thorn_school",
@@ -182,12 +183,20 @@ func _pick_event() -> Dictionary:
 		by_id[ev.id] = ev
 	var requested := shared_event
 	shared_event = ""
-	if requested in by_id:
+	if requested in by_id and (requested not in GameData.SLASH_LESSONS or RunState.slash_active()):
 		return by_id[requested]
 	# Keep the den's original odds independent of the growing ordinary pool.
 	if not RunState.cub_den_seen and RunState.cub_max_hp == 0 and RunState.rng.randi_range(1, 53) == 1:
 		return by_id["orphaned_lion_cub"]
 	by_id.erase("orphaned_lion_cub")
+	var lessons := []
+	for id in GameData.SLASH_LESSONS:
+		var lesson: Dictionary = by_id[id]
+		by_id.erase(id)
+		if RunState.slash_active() and id not in RunState.slash_training:
+			lessons.append(lesson)
+	if not lessons.is_empty() and RunState.rng.randi_range(1, 4) == 1:
+		return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
 	return by_id[_draw_event(by_id.keys())]
 
 func open_random_event(saved: Dictionary = {}) -> void:
@@ -202,7 +211,7 @@ func open_random_event(saved: Dictionary = {}) -> void:
 	_last_event_id = str(ev["id"])
 	if _last_event_id == "orphaned_lion_cub":
 		RunState.cub_den_seen = true
-	elif _last_event_id not in RunState.event_history:
+	elif _last_event_id not in GameData.SLASH_LESSONS and _last_event_id not in RunState.event_history:
 		RunState.event_history.append(_last_event_id)
 	_event_art.texture = ev.art
 	_title_label.text = ev["title"]
@@ -277,6 +286,8 @@ func _watch_pay() -> int:
 func _build_choice_tooltip(ch: Dictionary) -> String:
 	var act: String = str(ch.get("action", "leave"))
 	match act:
+		"train_slash":
+			return "Train Slash for the rest of this run. Each lesson can be learned once."
 		"sell_potion":
 			return "Trade the leftmost potion on your belt for %d Gold." % ch.amount
 		"watch_pay":
@@ -374,6 +385,10 @@ func _resolve_choice(ch: Dictionary) -> void:
 			run_lost.emit()
 			return
 	match act:
+		"train_slash":
+			if RunState.train_slash(_last_event_id):
+				_body_label.text = ch.result
+				AudioManager.play("buff")
 		"sell_potion":
 			if not RunState.potions.is_empty() and not RunState.has_relic("shackled_mane"):
 				RunState.remove_potion_at(0)
@@ -487,10 +502,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 				AudioManager.play("buff")
 				_body_label.text = "You withstand 8 damage, gain 8 Max HP and heal 8 HP."
 		"ambush_fight":
-			var act_num := RunState.act_index + 1
-			var pool: Array = GameData.ENCOUNTERS["act%d_normal" % act_num]
-			var eids: Array = pool[RunState.rng.randi() % pool.size()]
-			start_event_combat.emit(eids, "combat", 0)
+			start_event_combat.emit(RunState.next_encounter("combat"), "combat", 0)
 		"pay_escape":
 			var gcost := int(ch.get("gold_cost", 40))
 			if RunState.spend_gold(gcost):
@@ -608,6 +620,7 @@ func _can_choose(ch: Dictionary) -> bool:
 	if RunState.gold < int(ch.get("gold_cost", 0)):
 		return false
 	match DECK_ACTIONS[ch.action]:
+		"Duplicate": return RunState.deck.any(func(card): return not card.get("slash", false))
 		"Remove": return RunState.deck.size() > 1
 		"Upgrade":
 			var eligible := RunState.deck.filter(func(c): return c.has("upgrade") and not c.get("upgraded", false))

@@ -15,16 +15,7 @@ prepare = runner.prepare
 def fast_copy(project):
     cache = prepare(project)
     runner.edit(project, "project.godot", lambda s: s + "\n[threading]\nworker_pool/max_threads=1\n")
-    for file, names in [
-        ("ui/TopHUD", ["refresh", "_on_relic_triggered"]),
-        ("ui/CardWidget", ["_build_ui", "refresh", "_apply_frame_glow"]),
-        ("core/RunState", ["save_run"]),
-        ("combat/FighterRig", ["setup", "_process", "_draw"]),
-        ("combat/FighterView", ["update_intent_display"]),
-    ]:
-        runner.edit(project, f"scripts/{file}.gd", lambda s: runner.strip_presentation(s, names))
-    runner.edit(project, "scripts/ui/UITheme.gd", lambda s: s.replace(
-        "if _icon_cache.has(path):", "if true:\n\t\treturn null\n\tif _icon_cache.has(path):", 1))
+    runner.edit(project, "scripts/core/RunState.gd", lambda s: runner.strip_presentation(s, ("save_run",)))
     if os.environ.get("LS_FOCUS") == "yes":
         # Keep the regular offers. Decline cards exclusive to a different
         # family where skipping is possible. Never block a mandatory pick.

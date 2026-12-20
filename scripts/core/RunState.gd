@@ -14,7 +14,24 @@ var difficulty := 0
 # Percent increases by act. Apply to private copies so enemies never accumulate bonuses.
 const BOSS_HP := [[0,0,0,0,0], [5,10,30,42,48], [10,20,50,70,80]]
 const BOSS_ATTACK := [[0,0,0,0,0], [5,10,30,36,40], [10,20,45,57,60]]
-const FIELD_BONUS := [[0,0,0,0,0], [0,5,10,15,20], [5,10,20,25,30]]
+const FIELD_BONUS := [[0,0,0,0,0], [0,5,17,23,28], [5,10,24,30,36]]
+
+# Rotate formations independently for each act and room type, including ambushes.
+func next_encounter(kind: String) -> Array:
+	var key := "act%d_%s" % [act_index + 1, "normal" if kind == "combat" else kind]
+	var pool: Array = GameData.ENCOUNTERS[key]
+	if kind == "boss":
+		return pool
+	var recent: Array = encounter_history.get(key, [])
+	var choices := pool.filter(func(group): return not recent.has(group))
+	if choices.is_empty():
+		var last = recent.back()
+		recent = []
+		choices = pool.filter(func(group): return group != last or pool.size() == 1)
+	var chosen: Array = choices[rng.randi() % choices.size()]
+	recent.append(chosen.duplicate())
+	encounter_history[key] = recent
+	return chosen
 
 func encounter_data(id: String) -> Dictionary:
 	var original: Dictionary = GameData.ENEMIES[id]
@@ -44,6 +61,8 @@ var max_potions: int = 3
 var cub_hp: int = 0
 var cub_max_hp: int = 0
 var cub_den_seen := false
+var encounter_history := {}
+var slash_training: Array[String] = []
 var event_history: Array[String] = []
 
 var deck: Array = []       # Array of card Dictionaries
@@ -95,8 +114,10 @@ func start_new_run(selected_hero: String, level: int = 0) -> void:
 	floor_num = 1
 	card_remove_cost = 75
 	cub_hp = 0
+	slash_training.clear()
 	cub_max_hp = 0
 	cub_den_seen = false
+	encounter_history.clear()
 	event_history.clear()
 	relic_counters.clear()
 	stats_enemies_slain = 0
@@ -168,6 +189,22 @@ func recruit_cub(health: int) -> bool:
 		return false
 	cub_max_hp = health
 	cub_hp = health
+	state_changed.emit()
+	return true
+
+func slash_active() -> bool:
+	return cub_hp > 0
+
+func slash_recovery() -> int:
+	return 1 + int("slash_spring" in slash_training) + int(has_relic("slash_paw"))
+
+func train_slash(lesson: String) -> bool:
+	if not slash_active() or lesson not in GameData.SLASH_LESSONS or lesson in slash_training:
+		return false
+	slash_training.append(lesson)
+	if lesson == "slash_roar_lesson":
+		cub_max_hp += 12
+		cub_hp += 12
 	state_changed.emit()
 	return true
 
@@ -246,7 +283,13 @@ func upgrade_card_in_deck(index: int) -> bool:
 	state_changed.emit()
 	return true
 
-func can_offer_relic(id: String) -> bool:
+func slash_relic_offer(source: String) -> String:
+	var pool := GameData.SLASH_RELICS.filter(func(id): return can_offer_relic(id, source))
+	return "" if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)]
+
+func can_offer_relic(id: String, source: String = "") -> bool:
+	if id in GameData.SLASH_RELICS:
+		return source in ["shop", "treasure"] and slash_active() and not has_relic(id)
 	return not has_relic(id) and GameData.RELICS[id].get("hero", hero_id) == hero_id
 
 func get_random_unowned_relic(rarity_pool: Array = ["common", "uncommon", "rare"]) -> String:
@@ -438,8 +481,8 @@ func _pick_node_type(row: int, num_rows: int) -> String:
 	var roll := rng.randf()
 	if row >= 3 and roll < 0.09:
 		return "elite"
-	# Convert ten percentage points of ordinary fights without moving shops or camps.
-	elif roll < 0.41 or roll >= 0.90:
+	# Convert fourteen percentage points of ordinary fights without moving shops or camps.
+	elif roll < 0.41 or roll >= 0.86:
 		return "event"
 	elif roll < 0.53:
 		return "shop"
@@ -530,6 +573,8 @@ func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 		"cub_hp": cub_hp,
 		"cub_max_hp": cub_max_hp,
 		"cub_den_seen": cub_den_seen,
+		"encounter_history": encounter_history,
+		"slash_training": slash_training,
 		"event_history": event_history,
 		"act_index": act_index,
 		"floor_num": floor_num,
@@ -584,9 +629,11 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 		base_energy = 4
 	max_potions = int(parsed.get("max_potions", 3))
 	cub_hp = int(parsed.get("cub_hp", 0))
+	slash_training.assign(parsed.get("slash_training", []))
 	cub_max_hp = int(parsed.get("cub_max_hp", 0))
 	cub_den_seen = bool(parsed.get("cub_den_seen", cub_max_hp > 0))
 	event_history.clear()
+	encounter_history = parsed.get("encounter_history", {})
 	for id in parsed.get("event_history", []):
 		event_history.append(str(id))
 	act_index = clampi(int(parsed.get("act_index", 0)), 0, GameData.ACTS.size() - 1)

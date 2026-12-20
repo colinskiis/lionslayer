@@ -269,14 +269,7 @@ func _make_unknown_card_placeholder(card: Dictionary) -> PanelContainer:
 
 func _populate_enemies() -> void:
 	_grid.columns = 3
-	var ordered := [
-		"caracal_leaper", "cheetah_sprinter", "lioness_scout", "lion_cub_30", "lion_cub_60", "spotted_leopard", "boss_sun_mane",
-		"black_panther", "obsidian_jaguar", "shadow_panther_assassin", "boss_obsidian_jaguar",
-		"royal_lion_guard", "snow_leopard_mystic", "frost_leopard_elder", "boss_lion_emperor",
-	]
-	for eid in ordered:
-		if not GameData.ENEMIES.has(eid):
-			continue
+	for eid in GameData.ENEMIES:
 		var e: Dictionary = GameData.ENEMIES[eid]
 		var seen := Compendium.is_enemy_seen(eid)
 		var is_boss := bool(e.get("is_boss", false))
@@ -286,7 +279,7 @@ func _populate_enemies() -> void:
 
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(360, 220)
-		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color("1b1316"), accent, 12))
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 12)
@@ -325,6 +318,7 @@ func _populate_enemies() -> void:
 		hbox.add_child(info)
 
 		var name_lbl := Label.new()
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_lbl.text = str(e["name"]) if seen else "???"
 		name_lbl.add_theme_font_size_override("font_size", 18)
 		name_lbl.add_theme_color_override("font_color", UITheme.COL_GOLD if seen else Color(0.55, 0.50, 0.48))
@@ -338,7 +332,7 @@ func _populate_enemies() -> void:
 
 		var moves_lbl := Label.new()
 		moves_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		moves_lbl.add_theme_font_size_override("font_size", 12)
+		moves_lbl.add_theme_font_size_override("font_size", 14)
 		moves_lbl.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
 		if seen:
 			var mnames: Array[String] = []

@@ -74,15 +74,44 @@ def prepare(project):
 
     edit(project, "scripts/combat/CombatScreen.gd", accelerate_combat)
     edit(project, "scripts/combat/CombatVFX.gd",
-         lambda src: strip_presentation(src, ("spawn_on",)))
-    edit(project, "scripts/combat/FighterView.gd", lambda src: strip_presentation(src, (
-        "spawn_floating_text", "play_block_flash", "play_attack_lunge",
-        "play_roar_anim", "play_hit_flash", "update_ui",
+         lambda src: strip_presentation(src, ("spawn_on", "march")))
+    def accelerate_view(src):
+        src = strip_presentation(src, (
+            "spawn_floating_text", "play_block_flash", "play_attack_lunge",
+            "play_roar_anim", "play_hit_flash", "update_ui", "play_shed", "_build_ui",
+            "update_intent_display", "show_bloodmoon",
+        ))
+        # Preserve the two cosmetic draws (breathing and rig phase) so the
+        # seeded shuffle stream stays aligned with the original test harness.
+        src = src.replace('_intent_panel.visible = false', 'pass')
+        src = src.replace('\t_build_ui(', '\trandf()\n\trandf()\n\t_build_ui(')
+        src = src.replace('\t_rig.setup(UITheme.load_tex(GameData.ART_ENEMY + "lion_cub_fallen.png"), 150, 142, true, true)\n\t_rig.set_process(false)\n\t_rig.queue_redraw()', '\trandf()')
+        return src.replace('func show_bloodmoon() -> void:\n\tpass', 'func show_bloodmoon() -> void:\n\trandf()')
+
+    edit(project, "scripts/combat/FighterView.gd", accelerate_view)
+    edit(project, "scripts/combat/CombatScreen.gd", lambda src: strip_presentation(src, (
+        "_set_atmosphere",
     )))
+    edit(project, "scripts/ui/UITheme.gd", lambda src: re.sub(
+        r"static func load_tex\(path: String\) -> Texture2D:.*?const WILD_RELICS",
+        "static var blank := PlaceholderTexture2D.new()\nstatic func load_tex(path: String) -> Texture2D:\n\treturn blank\n\nconst WILD_RELICS",
+        src, flags=re.S))
     edit(project, "scripts/core/AudioManager.gd",
          lambda src: strip_presentation(src, ("play", "set_act_music", "_ready")))
     edit(project, "scripts/screens/MapScreen.gd",
          lambda src: strip_presentation(src, ("refresh_map",)))
+
+    # The policy uses card_data, not the card artwork or the HUD. Avoid rebuilding
+    # hundreds of UI controls per room. Keep the real screen callbacks and rules.
+    edit(project, "scripts/ui/TopHUD.gd", lambda src: strip_presentation(src, ("refresh", "_on_relic_triggered")))
+    edit(project, "scripts/ui/CardWidget.gd", lambda src: strip_presentation(src, (
+        "set_card_width", "refresh", "_build_ui", "_apply_frame_glow",
+    )))
+    edit(project, "scripts/core/Compendium.gd", lambda src: strip_presentation(src, ("save_data",)))
+    edit(project, "scripts/combat/FighterRig.gd", lambda src: strip_presentation(src, ("_process",)))
+    edit(project, "scripts/core/AudioManager.gd", lambda src: strip_presentation(src, (
+        "start_encounter", "finish_run",
+    )))
 
     # Tag live buttons so the policy can score the actual choices offered.
     edit(project, "scripts/screens/BlessingScreen.gd", lambda src: src.replace(

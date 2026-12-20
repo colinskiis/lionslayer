@@ -329,7 +329,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 		var cub_data := {"id": "lion_cub", "name": "Slash", "sprite": GameData.ENEMIES["lion_cub_30"]["sprite"]}
 		_cub_view.setup_player(cub_data, run_state.cub_hp, run_state.cub_max_hp, 0.70, true)
 		_cub_view.custom_minimum_size.x = 174
-		_cub_view.tooltip_text = "Your Block protects Slash. He heals 1 HP at the start of each turn. Excess damage reaches you."
+		_cub_view.tooltip_text = "Your Block protects Slash. He heals %d HP at the start of each turn. Excess damage reaches you." % run_state.slash_recovery()
 		if run_state.cub_hp <= 0:
 			_cub_view.show_fallen_cub()
 
@@ -387,6 +387,12 @@ func stop_combat() -> void:
 	_cancel_targeting()
 
 func _apply_start_of_combat_relics() -> void:
+	if run_state.slash_active():
+		if "slash_steps" in run_state.slash_training:
+			player_view.gain_block(4)
+		if run_state.has_relic("slash_fang"):
+			player_view.add_status("strength", 1)
+			run_state.trigger_relic("slash_fang")
 	if run_state.has_relic("sky_ring"):
 		player_view.add_status("soar", 3)
 		run_state.trigger_relic("sky_ring")
@@ -518,7 +524,7 @@ func _start_player_turn() -> void:
 		return
 	turn_number += 1
 	if is_instance_valid(_cub_view) and run_state.cub_hp > 0 and run_state.cub_hp < run_state.cub_max_hp:
-		_cub_view.heal_hp(1)
+		_cub_view.heal_hp(run_state.slash_recovery())
 		run_state.cub_hp = _cub_view.hp
 		run_state.state_changed.emit()
 	_entries.append("[color=#efc479]Turn %d[/color]" % turn_number)
@@ -612,6 +618,9 @@ func _start_player_turn() -> void:
 		draw_count += 1
 		run_state.trigger_relic("sunstone_amulet")
 	if turn_number == 1:
+		if run_state.slash_active() and run_state.has_relic("slash_bell"):
+			draw_count += 1
+			run_state.trigger_relic("slash_bell")
 		if run_state.has_relic("jungle_charm"):
 			draw_count += 2
 			run_state.trigger_relic("jungle_charm")
@@ -704,6 +713,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
+	if run_state.slash_active():
+		dmg += int(card.get("slash_damage", 0))
 	if card.has("constrict"):
 		dmg += int(card.constrict) * player_view.get_status("slither")
 	if _is_partner_switch(card):
@@ -753,6 +764,8 @@ func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	if run_state.slash_active():
+		blk += int(card.get("slash_block", 0))
 	if card.has("shed"):
 		blk += int(card.shed) * player_view.get_status("slither")
 	if card.get("special") == "bank":
@@ -1377,6 +1390,13 @@ func _spend_slither(shed: bool) -> void:
 		run_state.trigger_relic("opal_husk")
 
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
+	if card.get("slash", false) and run_state.slash_active() and is_instance_valid(_cub_view):
+		if card.has("slash_heal"):
+			_cub_view.heal_hp(card.slash_heal)
+			run_state.cub_hp = _cub_view.hp
+			run_state.state_changed.emit()
+		elif card.has("damage"):
+			_cub_view.play_attack_lunge(1.0)
 	var switched := _is_partner_switch(card)
 	var mark_trail := false
 	if switched and not repeated and run_state.has_relic("tandem_bell") and not _starter_triggers.has("bell"):
@@ -1387,7 +1407,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		var switches := int(run_state.relic_counters.get("trail_bond", 0)) + 1
 		run_state.set_relic_counter("trail_bond", switches)
 		mark_trail = switches == 2
-		player_view.gain_block(7 if switches == 1 else 2)
+		player_view.gain_block(5 if switches == 1 else 1)
 		run_state.trigger_relic("trail_bond")
 
 	if card.get("target") == "all_enemies" and card.type == "attack" and run_state.has_relic("storm_plume") and not _starter_triggers.has("gale"):

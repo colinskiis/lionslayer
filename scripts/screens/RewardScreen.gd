@@ -281,7 +281,10 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		if offer.gold > 0:
 			RunState.add_gold(amount)
 		if kind in ["elite", "treasure"]:
-			offer.relic = RunState.get_random_unowned_relic(["common", "uncommon", "rare"])
+			if kind == "treasure" and RunState.slash_active() and RunState.rng.randi_range(1, 3) == 1:
+				offer.relic = RunState.slash_relic_offer("treasure")
+			if offer.get("relic", "") == "":
+				offer.relic = RunState.get_random_unowned_relic(["common", "uncommon", "rare"])
 		if RunState.rng.randf() < (0.55 if kind == "combat" else 0.85) and RunState.potions.size() < RunState.max_potions:
 			offer.potion = RunState.get_random_potion()
 		if kind != "treasure":

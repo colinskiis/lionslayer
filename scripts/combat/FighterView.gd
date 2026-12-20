@@ -170,9 +170,17 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		# The Emperor's crown extends above the normal sprite frame.
 		vbox.remove_child(intent_wrap)
 		sprite_wrap.add_child(intent_wrap)
-		intent_wrap.position = Vector2(-105, -74)
+		intent_wrap.position = Vector2(-68, -74)
 		intent_wrap.size = Vector2(98, 36)
-	_rig.setup(UITheme.load_tex(sprite_path), sprite_w, sprite_h, is_player, mirror_sprite)
+	var texture := UITheme.load_tex(sprite_path)
+	if not is_player and not GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false) and texture:
+		# Follow the visible silhouette instead of the square animation bounds.
+		var drawn_height := minf(sprite_h, sprite_w * texture.get_height() / texture.get_width())
+		vbox.remove_child(intent_wrap)
+		sprite_wrap.add_child(intent_wrap)
+		intent_wrap.position = Vector2(0, frame_height - drawn_height - 46)
+		intent_wrap.size = Vector2(sprite_w, 36)
+	_rig.setup(texture, sprite_w, sprite_h, is_player, mirror_sprite)
 
 	# Name
 	_name_label = Label.new()
@@ -632,15 +640,22 @@ func play_hit_flash() -> void:
 func spawn_floating_text(txt: String, col: Color) -> void:
 	var lbl := Label.new()
 	lbl.text = txt
-	lbl.add_theme_font_size_override("font_size", 22)
+	lbl.add_theme_font_size_override("font_size", 26)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
 	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.z_index = 50
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.position = Vector2(size.x * 0.35 + randf_range(-18, 18), 45 + randf_range(-12, 12))
+	var start_y := size.y * .48
+	if not is_player and _intent_panel and _intent_panel.is_visible_in_tree():
+		var badge_bottom := _intent_panel.get_global_rect().end.y
+		start_y = maxf(start_y, (get_global_transform().affine_inverse() * Vector2(0, badge_bottom)).y + 54)
+	lbl.position = Vector2(size.x * 0.35 + randf_range(-18, 18), start_y)
 	add_child(lbl)
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y - 55.0, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	lbl.pivot_offset = lbl.get_combined_minimum_size() * 0.5
+	lbl.scale = Vector2.ONE * 1.3
+	tw.tween_property(lbl, "scale", Vector2.ONE, .16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 45.0, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.25)
 	tw.chain().tween_callback(lbl.queue_free)

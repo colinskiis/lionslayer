@@ -40,7 +40,7 @@ You can also import `project.godot` in the Godot project manager and press **F5*
 
 ## Savanna Vending Co.
 
-At a merchant, press a card, price button, relic or potion to select it. Pull the red lever down, click it, or press **Buy** to pay and collect the item. You can still remove one card per visit. Saving and continuing keeps that shop’s stock, sale and purchases.
+At a merchant, press a card, price button, relic or potion to select it. Pull the red lever down, click it, or press **Buy** to pay and collect the item. Purchases and claw prizes collect automatically in the bottom-center tray. Hover over an item for details or scroll sideways to see earlier pickups. You can still remove one card per visit. Saving and continuing keeps that shop’s stock, sale and purchases.
 
 Press **Grab** on the left to spend 200 gold for a guaranteed random common, uncommon or rare relic you don’t own. Play again while you have enough gold and there are prizes left. Winning a relic that was for sale marks it sold.
 
@@ -56,17 +56,27 @@ Select a hero before embarking and press **My Comic** beside their stats. Each o
 
 ## Difficulty
 
-Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Unlocks work on every level.
+Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Rivercoil requires a Slayer victory. Other hero unlocks work on every level.
 
 | Level | Recurring energy | Boss HP increase by act | Boss attack increase by act | Other enemy HP and attack increase by act |
 | --- | --- | --- | --- | --- |
 | Explorer | Original rules | None | None | None |
-| Slayer | Up to 4 | 5 / 10 / 30 / 42 / 48% | 5 / 10 / 30 / 36 / 40% | 0 / 5 / 10 / 15 / 20% |
-| Legend | Up to 4 | 10 / 20 / 50 / 70 / 80% | 10 / 20 / 45 / 57 / 60% | 5 / 10 / 20 / 25 / 30% |
+| Slayer | Up to 4 | 5 / 10 / 30 / 42 / 48% | 5 / 10 / 30 / 36 / 40% | 0 / 5 / 17 / 23 / 28% |
+| Legend | Up to 4 | 10 / 20 / 50 / 70 / 80% | 10 / 20 / 45 / 57 / 60% | 5 / 10 / 24 / 30 / 36% |
 
 Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, remaining boss relics and other unowned relics replace further energy relic offers.
 
 For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with rotating build preferences.
+
+For a larger comparison, run these commands from the project root using new output directories. Apply the balance changes between the first and second commands. The default first batch covers 1,000 seeds per hero. The second replays the last 200 seeds per hero. The report checks for missing or duplicate runs, groups outcomes by draft preference, and pairs the two sets by hero and starting seed.
+
+```sh
+python3 tools/slayer_study.py build/before
+python3 tools/slayer_study.py build/after --count 200 --start 800
+python3 tools/summarize_slayer.py build/before --after build/after
+```
+
+Each study keeps a snapshot of the gameplay scripts, logs and campaign results. The bot uses the live combat rules in isolated Godot processes with presentation work disabled. It scores affordable follow-ups in the visible hand and rotates drafting preferences. Actual decks mix strategies. The card report compares decks at the first Act III fight to avoid counting late pickups as early advantages. These comparisons are observational.
 
 ## Local co-op for 2–4 players
 
@@ -90,9 +100,13 @@ To build Nearby with Xcode installed, run `tools/macos/build_nearby.sh /tmp/Lion
 
 ## Slash the lion cub
 
-Mystery rooms cycle through 22 ordinary solo encounters or 14 shared co-op encounters before repeating. Saving and continuing keeps your place in the rotation.
+Mystery rooms cycle through 28 ordinary solo encounters or 20 shared co-op encounters before repeating. Saving and continuing keeps your place in the rotation.
 
 The Lion Cub’s Den can appear once per solo run, even if you choose the stash. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
+
+While Slash is awake, each shop offers one of six companion cards and one of three companion relics while supplies last. The claw can also award those relics. Treasure chests have a one-in-three chance to offer an unowned Slash relic. If Slash falls, his cards still work at their base values. Reviving him restores the bonuses.
+
+While Slash has lessons left and is awake, each solo mystery has a one-in-four chance of a training encounter. Learn each lesson once per run. **Paws Above the Falls** grants 4 opening Block while Slash is awake. **A Sip of Moonlight** adds 1 HP to his recovery each turn. **A Roar of His Own** adds 12 to his current and maximum HP.
 
 ## Guardian blessings
 
@@ -105,6 +119,7 @@ Use the pen in the bottom left to trace a route. The eraser removes ink inside t
 The map generator prevents consecutive elite rooms, consecutive shops and three consecutive campfires, including at branches that merge before a boss.
 
 ## Features
+- **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
   - **Rivercoil (Python)** — Build Slither for Constrict or Shed Skin.
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
@@ -114,14 +129,14 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 8 Max HP and heals 8 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
-  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. The second Dog/Cat switch each turn marks all enemies with 1 Scent.
+  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. Trail Bond grants 5 Block on the first Dog/Cat switch each turn and 1 on later switches. The second switch marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
-- **495 Cards**, 72 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- **501 Cards**, 75 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
 - There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
 
 ### Rivercoil the Python
 
-Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. The starting Constrict spends all Slither for 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
+Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. The starting Constrict grants 4 Block and spends all Slither for 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
 
 Each hero can find an exclusive uncommon relic in shops, claw prizes, gifts and rewards. The Tiger gets Ember Talon, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone.
 
