@@ -22,6 +22,10 @@ var _second_phase: Dictionary = {}
 var _phase_name: String = ""
 
 var _rig: FighterRig
+# The game resolves immediately. Solo tiger hits reveal one HP snapshot per rake.
+var _shown_hp := -1
+var _shown_block := -1
+var _pending_hits := 0
 var _intent_panel: PanelContainer
 var _intent_row: HBoxContainer
 var _name_label: Label
@@ -102,6 +106,9 @@ func setup_enemy(enemy_data: Dictionary, rng: RandomNumberGenerator) -> void:
 	update_ui()
 
 func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = false) -> void:
+	_shown_hp = -1
+	_shown_block = -1
+	_pending_hits = 0
 	for c in get_children():
 		c.queue_free()
 
@@ -181,6 +188,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		intent_wrap.position = Vector2(0, frame_height - drawn_height - 46)
 		intent_wrap.size = Vector2(sprite_w, 36)
 	_rig.setup(texture, sprite_w, sprite_h, is_player, mirror_sprite)
+	if _rig.tiger:
+		_rig.tiger.shadow = shadow
+		_rig.z_index = 3
 
 	# Name
 	_name_label = Label.new()
@@ -340,45 +350,64 @@ func play_block_flash() -> void:
 	tw.tween_property(shield, "modulate:a", 0.0, 0.42).set_delay(0.08)
 	tw.chain().tween_callback(shield.queue_free)
 
-func receive_damage(amount: int, pierce_block: bool = false) -> int:
+func receive_damage(amount: int, pierce_block: bool = false, strike: FighterRig = null, beat := 0) -> int:
 	if dead or amount <= 0:
 		return 0
-	var remaining := amount
-	if not pierce_block and block > 0:
-		var absorbed := mini(block, remaining)
-		block -= absorbed
-		remaining -= absorbed
-		if remaining == 0:
-			spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
-			AudioManager.play("block")
-			if _hp_bar:
-				# Flash brightness only. Block can change again during the fade.
-				_hp_bar.create_tween().tween_property(_hp_bar, "self_modulate", Color.WHITE, 0.28).from(Color(1.6, 1.6, 1.6))
-			update_ui()
-			return 0
+	var absorbed := 0 if pierce_block else mini(block, amount)
+	var remaining := amount - absorbed
 	if remaining >= hp and not _second_phase.is_empty():
+		if strike:
+			strike.finish_contacts()
 		var dealt := hp
 		_enter_second_phase()
 		return dealt
+	if strike and not _pending_hits:
+		_shown_hp = hp
+		_shown_block = block
+	block -= absorbed
 	hp = maxi(0, hp - remaining)
-	spawn_floating_text("-%d" % remaining, Color(1.0, 0.28, 0.22))
-	play_hit_flash()
-	if hp <= 0:
+	if hp == 0:
 		dead = true
 		set_targetable(false)
-		if fighter_id == "lion_cub":
-			show_fallen_cub()
-		elif _rig != null:
-			_rig.play_death(func():
-				if is_instance_valid(self) and dead:
-					visible = false
-			)
-		else:
-			visible = false
+	if strike:
+		_pending_hits += 1
+		strike.at_contact(beat, _show_damage.bind(remaining, absorbed, hp, block, beat, true))
+	else:
+		_show_damage(remaining, absorbed, hp, block, 0, false)
 	update_ui()
 	if dead:
 		defeated.emit()
 	return remaining
+
+func _show_damage(damage: int, absorbed: int, after: int, armor: int, beat: int, timed: bool) -> void:
+	if timed:
+		_pending_hits -= 1
+		_shown_hp = after if _pending_hits else -1
+		_shown_block = armor if _pending_hits else -1
+		_update_health()
+	if damage == 0:
+		spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
+		AudioManager.play("block")
+		if _rig and _rig.tiger:
+			_rig.play_hit(0, true)
+		if _hp_bar:
+			_hp_bar.create_tween().tween_property(_hp_bar, "self_modulate", Color.WHITE, 0.28).from(Color(1.6, 1.6, 1.6))
+		return
+	var lane := float((beat + 1) % 3 - 1) * 47.0 if timed else 0.0
+	spawn_floating_text("-%d" % damage, Color("ffce88") if timed else Color(1.0, 0.28, 0.22), lane if timed else INF)
+	if _rig:
+		_rig.play_hit(damage, false, timed)
+	if after == 0:
+		if fighter_id == "lion_cub":
+			show_fallen_cub()
+		elif _rig:
+			_rig.play_death(_hide_defeated, timed and GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false))
+		else:
+			hide()
+
+func _hide_defeated() -> void:
+	if dead:
+		hide()
 
 func show_fallen_cub() -> void:
 	dead = true
@@ -509,24 +538,28 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 		_intent_pulse_tween.tween_property(_intent_panel, "scale", Vector2(1.05, 1.05), 0.55).set_trans(Tween.TRANS_SINE)
 		_intent_pulse_tween.tween_property(_intent_panel, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
 
-func update_ui() -> void:
-	if _hp_bar == null:
-		return
+func _update_health() -> void:
+	var shown := hp if _shown_hp < 0 else _shown_hp
+	var armor := block if _shown_block < 0 else _shown_block
 	_hp_bar.max_value = max_hp
-	_hp_bar.value = hp
-	_hp_label.text = "%d / %d" % [hp, max_hp]
+	_hp_bar.value = shown
+	_hp_label.text = "%d / %d" % [shown, max_hp]
 	if get_reserve_hp() > 0:
 		_hp_label.text = "I · " + _hp_label.text
 	elif not _phase_name.is_empty():
 		_hp_label.text = "II · " + _hp_label.text
-	_block_badge.visible = block > 0
-	_block_label.text = "%d" % block
+	_block_badge.visible = armor > 0
+	_block_label.text = "%d" % armor
 	var boss: bool = GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false)
-	_hp_bar_fill_style.bg_color = Color("157fc5") if block > 0 else UITheme.COL_CRIMSON
-	_hp_bar_bg_style.border_color = Color("8fe6ff") if block > 0 else (UITheme.COL_GOLD if boss else Color("67302f"))
-	_hp_bar_bg_style.bg_color = Color("112f50") if block > 0 else Color("31191c")
-	_hp_bar_bg_style.set_border_width_all(2 if block > 0 else 1)
+	_hp_bar_fill_style.bg_color = Color("157fc5") if armor > 0 else UITheme.COL_CRIMSON
+	_hp_bar_bg_style.border_color = Color("8fe6ff") if armor > 0 else (UITheme.COL_GOLD if boss else Color("67302f"))
+	_hp_bar_bg_style.bg_color = Color("112f50") if armor > 0 else Color("31191c")
+	_hp_bar_bg_style.set_border_width_all(2 if armor > 0 else 1)
 
+func update_ui() -> void:
+	if _hp_bar == null:
+		return
+	_update_health()
 	for c in _status_row.get_children():
 		c.queue_free()
 	_status_row.visible = false
@@ -632,7 +665,7 @@ func play_hit_flash() -> void:
 	if _rig != null:
 		_rig.play_hit()
 
-func spawn_floating_text(txt: String, col: Color) -> void:
+func spawn_floating_text(txt: String, col: Color, lane := INF) -> void:
 	var lbl := Label.new()
 	lbl.text = txt
 	lbl.add_theme_font_size_override("font_size", 26)
@@ -645,7 +678,7 @@ func spawn_floating_text(txt: String, col: Color) -> void:
 	if not is_player and _intent_panel and _intent_panel.is_visible_in_tree():
 		var badge_bottom := _intent_panel.get_global_rect().end.y
 		start_y = maxf(start_y, (get_global_transform().affine_inverse() * Vector2(0, badge_bottom)).y + 54)
-	lbl.position = Vector2(size.x * 0.35 + randf_range(-18, 18), start_y)
+	lbl.position = Vector2(size.x * 0.35 + (lane if is_finite(lane) else randf_range(-18, 18)), start_y)
 	add_child(lbl)
 	var tw := create_tween().set_parallel(true)
 	lbl.pivot_offset = lbl.get_combined_minimum_size() * 0.5

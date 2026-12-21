@@ -8,6 +8,13 @@ extends Control
 const GRID_X := 6
 const GRID_Y := 6
 
+const TigerMotion = preload("res://scripts/combat/TigerMotion.gd")
+var tiger: TigerMotion
+var _contacts: Array[Dictionary] = []
+var _recoil_duration := 0.0
+var _recoil_weight := 1.0
+var _tint_tween: Tween
+
 var facing_right: bool = true
 var _tex: Texture2D = null
 var _draw_offset: Vector2 = Vector2.ZERO
@@ -31,6 +38,8 @@ var _anim_duration: float = 0.0
 
 func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bool, mirror_texture: bool = false) -> void:
 	facing_right = is_facing_right
+	_contacts.clear()
+	tiger = null
 	_tex = tex
 	_tint = Color.WHITE
 	_anim_state = "idle"
@@ -46,6 +55,9 @@ func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bo
 	var draw_w := tex_size.x * scale_f
 	var draw_h := tex_size.y * scale_f
 	_draw_offset = Vector2((target_w - draw_w) * 0.5, target_h - draw_h)
+
+	if tex.resource_path == "res://assets/art/heroes/hero_tiger.png":
+		tiger = TigerMotion.new(tex, scale_f, _draw_offset)
 
 	var dir := 1.0 if facing_right else -1.0
 	var cx := draw_w * 0.5
@@ -128,41 +140,92 @@ func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bo
 
 	queue_redraw()
 
+# Only visual cues are queued. A fast follow-up finishes pending impacts
+# immediately, so no previously played card can interrupt the next swing.
+func cancel_contacts() -> void:
+	_contacts.clear()
+
+func at_contact(hit: int, callback: Callable) -> void:
+	_contacts.append({"time": tiger.contact + hit * TigerMotion.BEAT, "callback": callback})
+
+func finish_contacts(until := INF) -> void:
+	while not _contacts.is_empty() and _contacts.front().time <= until:
+		var cue: Callable = _contacts.pop_front().callback
+		if cue.is_valid():
+			cue.call()
+
+func play_strike(card: Dictionary, distance: float) -> void:
+	finish_contacts()
+	_anim_state = "attack"
+	_anim_time = 0.0
+	_anim_duration = tiger.start(card, distance)
+
 func play_attack() -> void:
+	if tiger:
+		play_strike({}, 78.0)
+		return
 	_anim_state = "attack"
 	_anim_time = 0.0
 	_anim_duration = 0.42
 
 func play_defend() -> void:
+	finish_contacts()
 	_anim_state = "defend"
 	_anim_time = 0.0
 	_anim_duration = 0.36
 
 func play_roar() -> void:
+	finish_contacts()
 	_anim_state = "roar"
 	_anim_time = 0.0
 	_anim_duration = 0.50
 
-func play_hit() -> void:
-	_anim_state = "hit"
-	_anim_time = 0.0
-	_anim_duration = 0.30
-	_tint = Color(1.9, 0.42, 0.42, 1.0)
-	var tw := create_tween()
-	tw.tween_property(self, "_tint", Color.WHITE, 0.24)
+func play_hit(damage := 6, blocked := false, timed := false) -> void:
+	if _anim_state == "death":
+		return
+	if tiger:
+		_recoil_duration = 0.19 if blocked or damage < 10 else 0.34
+		tiger.recoil = 1.0
+		tiger.guarding = blocked
+		tiger.force = 0.54 if blocked or damage < 10 else 1.15
+	else:
+		_anim_state = "hit"
+		_anim_time = 0.0
+		_recoil_weight = clampf(damage / 10.0, 0.66, 1.42) if timed else 1.0
+		_anim_duration = 0.30 * _recoil_weight
+	if _tint_tween:
+		_tint_tween.kill()
+	_tint = Color(1.3, 1.7, 2.0) if blocked else Color(1.9, 0.42, 0.42, 1.0)
+	_tint_tween = create_tween()
+	_tint_tween.tween_property(self, "_tint", Color.WHITE, 0.12 if timed or tiger else 0.24)
 
-func play_death(on_done: Callable) -> void:
+func play_death(on_done: Callable, dramatic := false) -> void:
+	finish_contacts()
 	_anim_state = "death"
 	_anim_time = 0.0
-	_anim_duration = 0.52
-	var tw := create_tween()
-	tw.tween_property(self, "_tint", Color(0.45, 0.12, 0.12, 0.0), 0.50).set_ease(Tween.EASE_IN)
-	tw.tween_callback(on_done)
+	_anim_duration = 0.68 if dramatic or tiger else 0.52
+	if _tint_tween:
+		_tint_tween.kill()
+	_tint_tween = create_tween()
+	if dramatic or tiger:
+		_tint_tween.tween_property(self, "_tint", Color.WHITE, 0.13)
+	_tint_tween.tween_property(self, "_tint", Color(0.45, 0.12, 0.12, 0.0), _anim_duration - (0.13 if dramatic or tiger else 0.02)).set_ease(Tween.EASE_IN)
+	_tint_tween.tween_callback(on_done)
 
 func _process(delta: float) -> void:
 	if _tex == null or _rest_verts.is_empty():
 		return
 	_t += delta
+	if tiger:
+		if tiger.recoil > 0.0:
+			tiger.recoil = maxf(0.0, tiger.recoil - delta / _recoil_duration)
+		if _anim_state != "idle":
+			_anim_time += delta
+			finish_contacts(_anim_time)
+			if _anim_time >= _anim_duration and _anim_state != "death":
+				_anim_state = "idle"
+		queue_redraw()
+		return
 	var dir := 1.0 if facing_right else -1.0
 
 	# Organic idle breathing pose
@@ -229,7 +292,7 @@ func _process(delta: float) -> void:
 				head_off.y -= 10.0 * pulse
 				arm_rot -= dir * 0.28 * pulse
 			"hit":
-				var rec := sin(p * PI)
+				var rec := sin(p * PI) * _recoil_weight
 				root_off.x -= dir * 22.0 * rec
 				torso_rot -= dir * 0.22 * rec
 				head_rot -= dir * 0.26 * rec
@@ -280,6 +343,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if _tex == null or _deformed_verts.is_empty():
+		return
+	if tiger:
+		tiger.draw(self, _t, _anim_state, _anim_time, _anim_duration, _tint)
 		return
 	# Use the rest mesh's triangles throughout the animation.
 	RenderingServer.canvas_item_add_triangle_array(

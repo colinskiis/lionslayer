@@ -68,6 +68,8 @@ func _draw() -> void:
 	var hot := Color(1.0, 0.96, 0.85, alpha)
 
 	match _kind:
+		"rake", "parry", "bite":
+			_draw_tiger(p, c)
 		"march", "guard":
 			_draw_march(p)
 		"claw":
@@ -105,3 +107,42 @@ func _draw() -> void:
 			var r2 := lerpf(8.0, 68.0, p)
 			draw_arc(c, r1, 0.0, TAU, 36, col, lerpf(9.0, 1.5, p), true)
 			draw_arc(c, r2, 0.0, TAU, 32, hot, lerpf(5.0, 1.0, p), true)
+
+static func tiger_hit(parent: Control, center: Vector2, reverse: bool, heavy: bool, blocked: bool, bite: bool) -> void:
+	var fx := CombatVFX.new()
+	fx._kind = "parry" if blocked else ("bite" if bite else "rake")
+	fx._duration = 0.26 if heavy else 0.18
+	fx._color = Color("85dcff") if blocked else (Color("ff7026") if heavy else Color("ffb53e"))
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.z_index = 40
+	fx.position = center - parent.global_position - Vector2(110,110)
+	fx.pivot_offset = Vector2(110,110)
+	fx.scale = Vector2(1.2 if heavy else 1.0, -1.0 if reverse else 1.0)
+	parent.add_child(fx)
+
+func _draw_tiger(p: float, center: Vector2) -> void:
+	var fade := 1.0 - p * p
+	var rim := Color(_color, fade)
+	var core := Color(Color("fff9dc"), fade)
+	if _kind == "parry":
+		draw_arc(center, 22 + 45 * p, -1.32, 1.32, 32, rim, 6 * fade, true)
+	else:
+		# Three tapered ribbons travel along the sweep, leaving a short afterimage.
+		for j in range(-1, 2):
+			var curve := PackedVector2Array()
+			for i in 13:
+				var u := lerpf(maxf(0.0, p * 1.45 - 0.53), minf(1.0, p * 3.2 + 0.18), i / 12.0)
+				var pt := Vector2(-69 + 132 * u, -61 + 118 * u - 22 * sin(PI * u))
+				if _kind == "bite":
+					pt = Vector2(-22 + 45 * u, -47 + 54 * u)
+				curve.append(center + pt + Vector2(j * 12, -j * 9))
+			for i in 12:
+				var width := (1 + 7 * sin(PI * (i + 0.5) / 12.0)) * fade
+				draw_line(curve[i], curve[i + 1], rim, width, true)
+				draw_line(curve[i], curve[i + 1], core, width * 0.43, true)
+				if _kind == "bite":
+					draw_line(curve[i].reflect(Vector2.RIGHT) + Vector2(0,220), curve[i + 1].reflect(Vector2.RIGHT) + Vector2(0,220), core, width * 0.6, true)
+	for i in 10:
+		var ray := Vector2.RIGHT.rotated(i * TAU / 10.0 + 0.13)
+		var pos := center + ray * (10.0 + sqrt(p) * (47 + i % 3 * 18))
+		draw_line(pos, pos + ray * 17 * fade, rim, 3.0 * fade, true)
