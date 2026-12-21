@@ -13,7 +13,7 @@ The score combines hip-hop drum patterns and syncopated bass with electric piano
 | Sun-Mane Warden | warden | 124 | 1m 48s |
 | Obsidian Jaguar | jaguar | 128 | 1m 45s |
 | The Jade Queen | queen | 122 | 1m 50s |
-| The Crimson Executioner | marshal | 138 | 1m 37s |
+| The Ivory Colossus | marshal | 138 | 1m 37s |
 | Lion Emperor | emperor | 126 | 1m 47s |
 | Bloodmoon Ascendant | bloodmoon | 136 | 1m 39s |
 

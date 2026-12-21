@@ -347,7 +347,7 @@ func _populate_enemies() -> void:
 
 func _populate_relics() -> void:
 	_grid.columns = 3
-	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "boss": 4, "guardian": 5}
+	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "guardian": 4}
 	var ids := GameData.RELICS.keys()
 	ids.sort_custom(func(a, b):
 		var ra: int = rarity_order.get(GameData.RELICS[a]["rarity"], 9)
@@ -398,7 +398,8 @@ func _populate_relics() -> void:
 		hbox.add_child(v)
 
 		var nm := Label.new()
-		nm.text = ("%s  [%s]" % [r["name"], str(r["rarity"]).to_upper()]) if seen else ("???  [%s]" % str(r["rarity"]).to_upper())
+		var source := "ACT %d GIFT" % (int(r.guardian) + 1) if r.rarity == "guardian" else str(r.rarity).to_upper()
+		nm.text = "%s  [%s]" % [r.name if seen else "???", source]
 		nm.add_theme_font_size_override("font_size", 15)
 		nm.add_theme_color_override("font_color", col.lightened(0.18) if seen else Color(0.55, 0.50, 0.48))
 		v.add_child(nm)

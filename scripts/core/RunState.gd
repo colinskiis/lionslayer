@@ -307,28 +307,18 @@ func get_random_unowned_relic(rarity_pool: Array = ["common", "uncommon", "rare"
 func energy_capped() -> bool:
 	return difficulty > 0 and base_energy >= 4
 
-func get_random_boss_relics(count: int = 3) -> Array:
-	var candidates: Array = []
-	for rid in GameData.RELICS.keys():
-		if not can_offer_relic(rid):
-			continue
-		if energy_capped() and rid in ENERGY_RELICS:
-			continue
-		if GameData.RELICS[rid]["rarity"] == "boss":
-			candidates.append(rid)
-	candidates.shuffle()
-	var result: Array = []
-	for i in range(mini(count, candidates.size())):
-		result.append(candidates[i])
-	for rarity in ["rare", "uncommon", "common"]:
-		if result.size() >= count:
-			break
-		var pool := []
-		for rid in GameData.RELICS:
-			if GameData.RELICS[rid].rarity == rarity and can_offer_relic(rid):
-				pool.append(rid)
-		pool.shuffle()
-		result.append_array(pool.slice(0, count - result.size()))
+func loot_relics(treasure: bool) -> Array:
+	var pool := GameData.RELICS.keys().filter(func(id):
+		return can_offer_relic(id) and GameData.RELICS[id].rarity in ["common", "uncommon", "rare"]
+	)
+	var result := []
+	if treasure and slash_active() and rng.randi_range(1, 3) == 1:
+		var special := slash_relic_offer("treasure")
+		if special != "":
+			result.append(special)
+	var count := 3 if treasure else 1
+	while result.size() < count and not pool.is_empty():
+		result.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 	return result
 
 func get_random_potion() -> String:

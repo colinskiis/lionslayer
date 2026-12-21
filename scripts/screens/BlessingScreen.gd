@@ -50,7 +50,7 @@ func _build_ui() -> void:
 	hbox.add_theme_constant_override("separation", 28)
 	add_child(hbox)
 
-	# Left column: Kazi's dialogue + 3 Blessing choices
+	# Left column: The boss's challenge and relics
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -58,7 +58,6 @@ func _build_ui() -> void:
 	hbox.add_child(left_col)
 
 	_hdr_label = Label.new()
-	_hdr_label.text = "KAZI, THE ANCIENT TUSKER"
 	_hdr_label.add_theme_font_size_override("font_size", 32)
 	_hdr_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	_hdr_label.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.02))
@@ -66,7 +65,6 @@ func _build_ui() -> void:
 	left_col.add_child(_hdr_label)
 
 	_sub_label = Label.new()
-	_sub_label.text = "Act I  •  Ancient Savanna Shrine"
 	_sub_label.add_theme_font_size_override("font_size", 14)
 	_sub_label.add_theme_color_override("font_color", UITheme.COL_TEXT_DIM)
 	left_col.add_child(_sub_label)
@@ -117,7 +115,7 @@ func _build_ui() -> void:
 	)
 	cont_wrap.add_child(_continue_btn)
 
-	# Right column: Majestic breathing Kazi, The Ancient Tusker
+	# Right column: Act boss
 	var right_center := CenterContainer.new()
 	right_center.custom_minimum_size = Vector2(444, 442)
 	hbox.add_child(right_center)
@@ -150,55 +148,21 @@ func resume_info() -> Dictionary:
 	return {"screen":"blessing", "offers":offers, "draft":draft_ids, "plus":draft_plus}
 
 static func guardian_for(act_idx: int) -> Dictionary:
-	var h: Dictionary = GameData.HEROES[RunState.hero_id]
-	var guardians := [
-		{
-			"name": "KAZI, THE ANCIENT TUSKER",
-			"sub": "Act I  •  Ancient Savanna Shrine  •  Full HP",
-			"bg": GameData.ART_BG + "act1_savanna.png",
-			"sprite": "res://assets/art/heroes/npc_ancient_tusker.png",
-			"color": UITheme.COL_GOLD,
-			"btn": "Ascend the Savanna  →",
-			"dialogue": "\"Welcome, %s. The Lion Emperor's tyranny casts a long shadow over the plains. Choose one gift before you begin your hunt.\"" % h["name"],
-		},
-		{
-			"name": "ZAHARA, THE CANYON ORACLE",
-			"sub": "Act II  •  Twilight Canyon Sanctuary  •  HP Restored to Full!",
-			"bg": GameData.ART_BG + "act2_canyon.png",
-			"sprite": "res://assets/art/heroes/npc_canyon_oracle.png",
-			"color": Color(0.86, 0.62, 1.0),
-			"btn": "Enter the Twilight Canyon  →",
-			"dialogue": "\"Well fought, %s. My twilight lantern has mended your wounds to full strength. Accept one gift before the shadow cats close in.\"" % h["name"],
-		},
-		{
-			"name": "NIA, KEEPER OF THE MARSH",
-			"sub": "Act III  •  Moonlit Mangroves  •  HP restored",
-			"bg": GameData.ACTS[2].bg,
-			"sprite": GameData.ART_HERO + "npc_shoebill.png",
-			"color": GameData.ACTS[2].accent,
-			"btn": "Cross the Mangroves  →",
-			"dialogue": "“Watch the water, %s. Even the Jade Queen cannot hide her ripples. Take a gift before you cross.”" % h.name,
-		},
-		{
-			"name": "TANO, THE EMBER HERD",
-			"sub": "Act IV  •  The Ashen Stair  •  HP restored",
-			"bg": GameData.ACTS[3].bg,
-			"sprite": GameData.ART_HERO + "npc_buffalo.png",
-			"color": GameData.ACTS[3].accent,
-			"btn": "Climb the Ashen Stair  →",
-			"dialogue": "“The Crimson Executioner guards the last gate, %s. Choose a gift to carry up the mountain.”" % h.name,
-		},
-		{
-			"name": "MBEKI, THE BLOODMOON RHINO",
-			"sub": "Act V  •  Gates of Pride Citadel  •  HP Restored to Full!",
-			"bg": GameData.ART_BG + "act3_citadel.png",
-			"sprite": "res://assets/art/heroes/npc_citadel_rhino.png",
-			"color": Color(1.0, 0.46, 0.34),
-			"btn": "Storm the Pride Citadel  →",
-			"dialogue": "\"You stand at the Emperor's gates, %s. Your vigor is restored to full. Claim one final ancestral blessing and dethrone the Lion Emperor!\"" % h["name"],
-		},
+	var act: Dictionary = GameData.ACTS[act_idx]
+	var boss: Dictionary = GameData.ENEMIES[GameData.ENCOUNTERS[act.boss_encounter][0]]
+	var challenges := [
+		"“The plains reward courage, %s. Take one relic and prove yourself against me at sundown.”",
+		"“Every relic casts a shadow. Choose one, %s, and I’ll follow yours through the canyon.”",
+		"“My river has swallowed whole armies, %s. Take one treasure from its depths.”",
+		"“I guard the Ember Gate, %s. Carry one of my relics up the stair and face me there.”",
+		"“One last gift, %s. When we meet again, only one of us will leave the throne room.”",
 	]
-	return guardians[act_idx]
+	return {
+		"name": str(boss.name).to_upper(), "sub": act.name + "  •  Full HP  •  Choose one relic",
+		"bg": act.bg, "sprite": boss.sprite, "color": act.accent,
+		"btn": "Enter " + act.name.split(": ")[1] + "  →",
+		"dialogue": challenges[act_idx] % GameData.HEROES[RunState.hero_id].name,
+	}
 
 func open_blessing(saved: Dictionary = {}) -> void:
 	draft_ids = saved.get("draft", [])
@@ -221,8 +185,6 @@ func open_blessing(saved: Dictionary = {}) -> void:
 	_continue_btn.text = str(g["btn"])
 
 	var npc_tex := UITheme.load_tex(str(g["sprite"]))
-	if npc_tex == null:
-		npc_tex = UITheme.load_tex("res://assets/art/heroes/npc_ancient_tusker.png")
 	_npc_rig.setup(npc_tex, 436.0, 426.0, false)
 	_npc_rig.play_roar()
 
@@ -239,6 +201,8 @@ func open_blessing(saved: Dictionary = {}) -> void:
 	if offers.is_empty():
 		offers = Gifts.roll()
 	for opt in offers:
+		if opt.has("relic"):
+			Compendium.mark_relic(opt.relic)
 		var accent := UITheme.COL_GOLD if opt.has("relic") else UITheme.COL_EMERALD
 		if opt.has("curse") or opt.has("hurt") or opt.has("price"):
 			accent = Color(0.95, 0.50, 0.32)
@@ -281,6 +245,8 @@ func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	_choices_box.add_child(btn)
 
 func _apply_blessing(opt: Dictionary) -> void:
+	if not _choices_box.visible:
+		return
 	AudioManager.play("buff")
 	_npc_rig.play_roar()
 	_choices_box.visible = false

@@ -25,7 +25,7 @@ const KEYWORD_DEFS := {
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed spend all of it."},
-	"Constrict": {"color": Color("ffd16f"), "desc": "Spend all Slither for extra damage. The number in your hand includes this bonus."},
+	"Constrict": {"color": Color("ffd16f"), "desc": "Spend all Slither for extra damage and 1 Block per stack. Hand totals include this Block once, even against multiple enemies."},
 	"Shed": {"color": Color("a3ffea"), "desc": "Spend all Slither for extra Block. Spending at least 1 also clears Weak, Vulnerable, Frail, Bleed and Poison."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},

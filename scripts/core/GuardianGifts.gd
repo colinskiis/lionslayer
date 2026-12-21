@@ -1,79 +1,5 @@
 extends RefCounted
 
-# Six signature relics per act live in GameData alongside all other relics.
-# Each guardian also has three trades, three deck gifts and three provisions.
-const POOLS := [
-	[
-		{"name":"Family Heirloom", "rarity":"common"},
-		{"name":"Tusker's Bargain", "rarity":"uncommon", "hurt":8},
-		{"name":"Ivory Oath", "rarity":"rare", "curse":true},
-		{"name":"First Lesson", "upgrade":1, "gold":40},
-		{"name":"Shed the Past", "remove":1},
-		{"name":"Ancient Technique", "draft":"rare"},
-		{"name":"Deep Roots", "life":10},
-		{"name":"Savanna Tribute", "gold":100},
-		{"name":"Trail Rations", "potions":2, "life":4},
-	], [
-		{"name":"Echo of Dawn", "rarity":"common", "upgrade":1},
-		{"name":"Veiled Fortune", "rarity":"rare", "price":75},
-		{"name":"Oracle's Debt", "rarity":"boss", "curse":true},
-		{"name":"Rewrite Fate", "transform":1, "gold":60},
-		{"name":"Twin Visions", "upgrade":2},
-		{"name":"Secret Scroll", "draft":"uncommon", "plus":true},
-		{"name":"Canyon Cache", "gold":145},
-		{"name":"Second Sight", "potions":1, "gold":75},
-		{"name":"Long Life", "life":14, "price":40},
-	], [
-		{"name":"River Treasure", "rarity":"uncommon"},
-		{"name":"Sunken Toll", "rarity":"rare", "hurt":14},
-		{"name":"Medicinal Moss", "rarity":"common", "life":6},
-		{"name":"Clean Water", "cleanse":true, "life":5},
-		{"name":"Reed School", "draft":"rare", "life":4},
-		{"name":"Molt", "remove":1, "potions":1},
-		{"name":"Spring of Renewal", "life":12},
-		{"name":"Moonlit Harvest", "potions":2, "gold":80},
-		{"name":"Pearl Diver", "gold":200, "hurt":10},
-	], [
-		{"name":"Smoke Offering", "rarity":"rare", "price":60},
-		{"name":"Burning Pact", "rarity":"boss", "hurt":20},
-		{"name":"Bronze Tribute", "rarity":"uncommon", "gold":45},
-		{"name":"Tempered Steel", "upgrade":3, "hurt":10},
-		{"name":"Charge", "draft":"rare", "plus":true, "hurt":6},
-		{"name":"Ash and Ember", "remove":1, "upgrade":1},
-		{"name":"Stampede", "life":8, "gold":80},
-		{"name":"War Chest", "gold":250, "hurt":12},
-		{"name":"Firewater", "potions":2, "life":8},
-	], [
-		{"name":"Final Tribute", "rarity":"rare"},
-		{"name":"Crown of Thorns", "rarity":"boss", "curse":true, "life":6},
-		{"name":"Citadel Armoury", "rarity":"uncommon", "upgrade":2},
-		{"name":"Mastery", "draft":"rare", "plus":true},
-		{"name":"Final Polish", "upgrade":3},
-		{"name":"Travel Light", "remove":2},
-		{"name":"Royal Guard", "life":16},
-		{"name":"Siege Stores", "potions":2, "gold":120},
-		{"name":"Emperor's Treasury", "gold":225},
-	],
-]
-
-static func eligible(g: Dictionary) -> bool:
-	if g.get("gold", 0) and RunState.has_relic("shackled_mane"):
-		return false
-	if g.get("price", 0) > RunState.gold or g.get("hurt", 0) >= RunState.hp:
-		return false
-	if g.get("potions", 0) + RunState.potions.size() > RunState.max_potions:
-		return false
-	if g.has("cleanse") and not RunState.deck.any(func(c): return c.type == "curse"):
-		return false
-	var starters := int(g.get("remove", g.get("transform", 0)))
-	if starters and RunState.deck.filter(func(c): return c.rarity == "starter").size() < starters:
-		return false
-	if g.has("upgrade"):
-		var available := RunState.deck.filter(func(c): return c.has("upgrade") and not c.get("upgraded", false))
-		if available.size() < int(g.upgrade) + starters:
-			return false
-	return true
-
 static func relic_ids(rarity: String) -> Array:
 	var ids := []
 	for rid in GameData.RELICS:
@@ -93,35 +19,10 @@ static func _take(pool: Array) -> Variant:
 	return pool.pop_at(RunState.rng.randi_range(0, pool.size() - 1))
 
 static func roll() -> Array:
-	var roll_pct := RunState.rng.randi_range(0, 99)
-	var target := 1 if roll_pct < 20 else (2 if roll_pct < 90 else 3)
-	var signature := relic_ids("guardian")
-	var extras := []
-	var ordinary := []
-	for spec in POOLS[RunState.act_index]:
-		if not eligible(spec):
-			continue
-		var gift: Dictionary = spec.duplicate()
-		if gift.has("rarity"):
-			var possible := relic_ids(gift.rarity)
-			if possible.is_empty():
-				continue
-			gift.relic = _take(possible)
-			extras.append(gift)
-		else:
-			ordinary.append(gift)
+	var pool := relic_ids("guardian")
 	var offers := []
-	while offers.size() < target:
-		if not signature.is_empty() and (offers.is_empty() or extras.is_empty() or RunState.rng.randf() < 0.5):
-			offers.append({"relic":_take(signature)})
-		elif not extras.is_empty():
-			offers.append(_take(extras))
-		else:
-			break
-	while offers.size() < 3 and not ordinary.is_empty():
-		offers.append(_take(ordinary))
-	while offers.size() < 3 and not signature.is_empty():
-		offers.append({"relic":_take(signature)})
+	for i in mini(3, pool.size()):
+		offers.append({"relic":_take(pool)})
 	for offer in offers:
 		describe(offer)
 	return offers

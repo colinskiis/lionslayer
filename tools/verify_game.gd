@@ -697,71 +697,45 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	var screen = main._blessing_screen
 	var gifts = load("res://scripts/core/GuardianGifts.gd")
-	var counts := [0, 0, 0, 0]
 	var seen := {}
 	for act in 5:
 		main._on_hero_chosen("tiger", 2)
 		rs.act_index = act
 		rs.rng.seed = 93571 + act
-		rs.gold = 200
-		rs.add_card_to_deck(gd.make_card_instance("injury"))
+		screen.open_blessing()
+		var boss = gd.ENEMIES[gd.ENCOUNTERS[gd.ACTS[act].boss_encounter][0]]
+		if screen._hdr_label.text != boss.name.to_upper() or screen.guardian_for(act).sprite != boss.sprite:
+			errors.append("Wrong boss at act opening")
 		var ids = gifts.relic_ids("guardian")
-		if ids.size() != 6 or gifts.POOLS[act].size() != 9:
-			errors.append("Expected 15 blessings per guardian")
-		for rid in ids:
-			if not ResourceLoader.exists("res://assets/art/icons/relics/" + rid + ".png"):
-				errors.append("Missing guardian icon " + rid)
-		for i in 2000:
+		for i in 100:
 			var choices = gifts.roll()
 			var relics := []
 			for g in choices:
-				seen[g.id] = true
-				if g.has("relic"):
-					if g.relic in relics or rs.has_relic(g.relic):
-						errors.append("Repeated relic")
-						return
-					relics.append(g.relic)
-			if choices.size() != 3 or relics.is_empty() or not relics[0] in ids:
-				errors.append("Invalid guardian choices")
-				return
-			counts[relics.size()] += 1
-		for spec in gifts.POOLS[act]:
-			rs.start_new_run("tiger", 2)
-			rs.act_index = act
-			rs.gold = 200
-			rs.add_card_to_deck(gd.make_card_instance("injury"))
-			var g = spec.duplicate()
-			if g.has("rarity"):
-				g.relic = gifts.relic_ids(g.rarity).front()
-			gifts.describe(g)
-			screen.open_blessing()
-			screen._apply_blessing(g)
-			if g.has("draft"):
-				if screen.draft_ids.size() != 3:
-					errors.append("Incomplete draft " + g.name)
-				screen._card_pick_row.get_child(-1).card_clicked.emit(null)
-			if not screen._continue_btn.visible or (g.has("relic") and not rs.has_relic(g.relic)):
-				errors.append("Failed blessing " + g.name)
-			await process_frame
-		rs.relics.append("shackled_mane")
-		rs.relics.append(ids[0])
-		rs.gold = 0
-		rs.potions.resize(rs.max_potions)
-		for i in 50:
-			for g in gifts.roll():
-				if g.has("gold") or g.has("potions") or g.has("price") or g.get("relic") == ids[0]:
-					errors.append("Ineligible gift")
+				if not g.has("relic") or g.relic not in ids or g.relic in relics or rs.has_relic(g.relic):
+					errors.append("Invalid act gift")
 					return
-	print("Unique gifts ", seen.size(), " | Distribution ", counts)
-	if seen.size() != 75 or abs(counts[1]-2000)>200 or abs(counts[3]-1000)>150:
-		errors.append("Blessing variety or distribution")
+				relics.append(g.relic)
+				seen[g.relic] = true
+			if choices.size() != 3:
+				errors.append("Expected three boss gifts")
+		var chosen = screen.offers[0]
+		screen._apply_blessing(chosen)
+		screen._apply_blessing(screen.offers[1])
+		if not rs.has_relic(chosen.relic) or rs.has_relic(screen.offers[1].relic):
+			errors.append("Expected one opening gift")
+		for i in 30:
+			if gifts.roll().any(func(g): return rs.has_relic(g.relic)):
+				errors.append("Owned gift offered again")
+		await process_frame
+	if seen.size() != 36:
+		errors.append("Not all signature and converted relics were available")
 	main._on_hero_chosen("tiger")
 	var offered = screen.offers.map(func(g): return g.id)
 	main._save_and_quit_to_title()
 	main._on_continue_run()
 	if screen.offers.map(func(g): return g.id) != offered:
 		errors.append("Blessings changed on continue")
-	var draft = gifts.POOLS[3][4].duplicate()
+	var draft = {"name":"Charge", "draft":"rare", "plus":true, "hurt":6}
 	gifts.describe(draft)
 	screen._apply_blessing(draft)
 	var pending = screen.draft_ids.duplicate()
@@ -924,8 +898,12 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("Bloodmoon appearance missing")
 	main._on_hero_chosen("shark")
 	main._show_screen(cs)
+	for enemy_id in ["boss_ash_marshal", "ember_sentinel"]:
+		for other_id in gd.ENEMIES:
+			if other_id != enemy_id and gd.ENEMIES[enemy_id].sprite == gd.ENEMIES[other_id].sprite:
+				errors.append("Shared enemy art for " + enemy_id + " and " + other_id)
 	cs.start_combat(["boss_ash_marshal"], "boss")
-	if cs.enemies[0].get_status("bleed") != 1 or cs.enemies[0].display_name != "The Crimson Executioner":
+	if cs.enemies[0].get_status("bleed") != 1 or cs.enemies[0].display_name != "The Ivory Colossus":
 		errors.append("Serrated Tooth opening or Act IV boss")
 	var before = hero.block
 	cs._resolve_card_effects(gd.make_card_instance("serrated_bite"), cs.enemies[0])
@@ -996,26 +974,47 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 		main._show_screen(screen)
 		rs.cub_den_seen = true
 		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1 - gd.SLASH_LESSONS.size()
-		var previous := ""
-		for cycle in 2:
-			var seen := {}
-			for i in count:
-				if shared:
-					screen.shared_event = screen.pick_coop_event()
+		var seen := {}
+		for i in count:
+			if shared:
+				screen.shared_event = screen.pick_coop_event()
+			screen.open_random_event()
+			await process_frame
+			var id: String = screen._last_event_id
+			if id.is_empty() or id in seen or id == "orphaned_lion_cub" or screen._event_art.texture == null:
+				errors.append("Unexpected mystery: " + id)
+			seen[id] = true
+			if i == 4:
+				rs.save_run(screen.resume_info())
+				rs.event_history.clear()
+				screen.open_random_event(rs.load_saved_run())
+				if rs.event_history.size() != 5 or screen._last_event_id != id:
+					errors.append("Event history lost on resume")
+		if not shared:
+			rs.recruit_cub(30)
+			for i in gd.SLASH_LESSONS.size():
 				screen.open_random_event()
 				await process_frame
-				var id: String = screen._last_event_id
-				if id == previous or id in seen or id == "orphaned_lion_cub" or screen._event_art.texture == null:
-					errors.append("Unexpected event in rotation: " + id)
-				seen[id] = true
-				previous = id
-				if i == 4:
-					rs.save_run(screen.resume_info())
-					rs.event_history.clear()
-					screen.open_random_event(rs.load_saved_run())
-					if rs.event_history.size() != 5 or screen._last_event_id != id:
-						errors.append("Event rotation lost on resume")
-	print("Solo and shared mystery rotations checked")
+				var lesson: String = screen._last_event_id
+				if lesson not in gd.SLASH_LESSONS or lesson in seen:
+					errors.append("Missing or repeated Slash lesson: " + lesson)
+				seen[lesson] = true
+				# Leave without training. Seeing the lesson must still count.
+			rs.save_run({"screen":"map"})
+			rs.load_saved_run()
+		for i in 3:
+			main._show_screen(screen)
+			if shared:
+				screen.shared_event = screen.pick_coop_event()
+			screen.open_random_event()
+			if main._current_screen != main._reward_screen or main._reward_screen.offer.kind != "treasure" or rs.event_history.size() != seen.size():
+				errors.append("An exhausted mystery pool should give treasure and keep its history")
+	print("Solo and shared mysteries never repeat, including skipped lessons")
+	main._return_to_title()
+	main._on_hero_chosen("tiger")
+	main._show_screen(screen)
+	if not rs.event_history.is_empty():
+		errors.append("Event history carried into a new run")
 	rs.potions.clear()
 	screen.open_random_event({"id":"reed_ferry"})
 	await process_frame
@@ -1075,7 +1074,7 @@ func _check_slash_progression(main, rs, errors: Array[String]) -> void:
 		var found := false
 		for i in 15:
 			rewards.setup_rewards("treasure")
-			if rewards.offer.relic in gd.SLASH_RELICS:
+			if rewards.offer.choices.any(func(rid): return rid in gd.SLASH_RELICS):
 				found = true
 				break
 		if not found:
@@ -1221,9 +1220,9 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Wind Feather should get half the normal Soar bonus")
 		cs.stop_combat()
 		rs.add_relic("cursed_fang")
-		var offered = rs.get_random_boss_relics()
+		var offered = load("res://scripts/core/GuardianGifts.gd").roll().map(func(g): return g.relic)
 		if offered.size() != 3 or (level and offered.any(func(id): return id in rs.ENERGY_RELICS)):
-			errors.append("Invalid boss relic replacements")
+			errors.append("Invalid opening energy relics")
 		rs.add_relic("obsidian_crown")
 		if rs.base_energy != (5 if level == 0 else 4):
 			errors.append("Incorrect recurring energy")
@@ -1329,18 +1328,45 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")
 	await process_frame
-	reward._entries.boss.pressed.emit()
-	if not reward._boss_section.visible or reward._boss_relic_row.get_child_count() != 3 or reward._guardian_name.text.is_empty():
-		errors.append("Missing Bestower or boss choices")
-	reward.close_picker()
-	if not reward.offer.has("boss") or not reward._loot.visible:
-		errors.append("Backing out consumed boss reward")
-	reward._entries.boss.pressed.emit()
-	var choice = reward._boss_relic_row.get_child(1)
-	var rid = choice.get_meta("relic_id")
-	choice.pressed.emit()
-	if not rs.has_relic(rid) or reward.offer.has("boss") or not reward.offer.has("cards") or not reward._loot.visible:
-		errors.append("Boss relic selection did not preserve the remaining card choice")
+	var data = root.get_node("GameData")
+	for act in 5:
+		rs.act_index = act
+		reward.setup_rewards("boss")
+		if reward.offer.has("boss") or reward.offer.has("choices") or reward.offer.has("relic") != (act < 4):
+			errors.append("Incorrect boss loot for act " + str(act))
+		elif act < 4 and data.RELICS[reward.offer.relic].rarity not in ["common", "uncommon", "rare"]:
+			errors.append("Special relic after a boss")
+	rs.act_index = 0
+	reward.setup_rewards("treasure")
+	var choices = reward.offer.choices.duplicate()
+	var gold_before = rs.gold
+	if choices.size() != 3 or not reward._chest_section.visible or reward._choice_row.get_child_count() != 0:
+		errors.append("Expected a sealed chest")
+	for rid in choices:
+		if choices.count(rid) != 1 or rs.has_relic(rid) or data.RELICS[rid].rarity not in ["common", "uncommon", "rare"]:
+			errors.append("Invalid treasure choice")
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if reward.offer.choices != choices or rs.gold != gold_before or not reward._chest_section.visible:
+		errors.append("Sealed chest changed on reload")
+	reward._chest_button.pressed.emit()
+	reward._chest_button.pressed.emit()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if rs.gold != gold_before + reward.offer.gold or reward.offer.choices != choices or reward._choice_row.get_child_count() != 3 or not reward._choice_section.visible:
+		errors.append("Opening the chest paid twice or changed on reload")
+	reward._choice_row.get_child(1).pressed.emit()
+	reward._choice_row.get_child(2).pressed.emit()
+	main._save_and_quit_to_title()
+	main._on_continue_run()
+	if not rs.has_relic(choices[1]) or rs.has_relic(choices[2]) or reward.offer.has("choices") or not reward._loot.visible:
+		errors.append("Chest should allow exactly one relic")
+	rs.delete_saved_run()
+	reward.setup_rewards("boss")
+	reward._entries.relic.pressed.emit()
+	reward._relic_row.get_child(0).pressed.emit()
+	if not rs.has_relic(reward.offer.relic) or not reward.offer.has("cards") or not reward._loot.visible:
+		errors.append("Act relic did not preserve card choice")
 	reward._entries.cards.pressed.emit()
 	reward._skip_card_btn.pressed.emit()
 	if not reward._continue_btn.visible or reward.offer.has("cards"):

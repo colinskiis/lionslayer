@@ -97,6 +97,7 @@ func _build_screens() -> void:
 
 	_event_screen = EventScreen.new()
 	_event_screen.finished.connect(_open_map)
+	_event_screen.events_exhausted.connect(_open_treasure)
 	_event_screen.run_lost.connect(_on_combat_lost)
 	_event_screen.start_event_combat.connect(func(enemy_ids: Array, reward_kind: String, cub_reward_hp: int):
 		_show_screen(_combat_screen)
@@ -425,11 +426,14 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 			_show_screen(_shop_screen)
 			_shop_screen.open_shop()
 		"treasure":
-			_show_screen(_reward_screen)
-			_reward_screen.setup_rewards("treasure")
+			_open_treasure()
 		"event":
 			_show_screen(_event_screen)
 			_event_screen.open_random_event()
+
+func _open_treasure() -> void:
+	_show_screen(_reward_screen)
+	_reward_screen.setup_rewards("treasure")
 
 func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void:
 	if coop.active:

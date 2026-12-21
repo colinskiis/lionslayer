@@ -218,7 +218,7 @@ func _init_heroes() -> void:
 			"max_hp": 74, "energy": 3, "gold": 99,
 			"starter_relic": "river_knot", "sprite": ART_HERO + "hero_python.png",
 			"accent": Color("52e6a1"),
-			"description": "Build up to 6 Slither across turns. Spend it on Constrict for a crushing attack, or Shed Skin for Block and a fresh start without debuffs.",
+			"description": "Build up to 6 Slither across turns. Spend it on Constrict for damage and 1 Block per stack, or Shed Skin for Block and a fresh start without debuffs.",
 			"starter_deck": [
 				"python_snap", "python_snap", "python_snap", "python_poised",
 				"python_curl", "python_curl", "python_curl",
@@ -1344,8 +1344,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 			parts.append("Deal %s damage %d times%s." % [dmg_str, hits, (" to " + target_str) if target_str != "" else ""])
 		else:
 			parts.append("Deal %s damage%s." % [dmg_str, (" to " + target_str) if target_str != "" else ""])
-	if card.has("block"):
-		var base_blk := int(card["block"])
+	if card.has("block") or (card.has("constrict") and preview_blk > 0):
+		var base_blk := int(card.get("block", 0))
 		var blk := preview_blk if preview_blk >= 0 else base_blk
 		var blk_str := str(blk)
 		if preview_blk >= 0 and blk > base_blk:
@@ -1463,7 +1463,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 			parts.append("Deal %d damage %d times%s." % [dmg, hits, (" to " + target_str) if target_str != "" else ""])
 		else:
 			parts.append("Deal %d damage%s." % [dmg, (" to " + target_str) if target_str != "" else ""])
-	if card.has("block"):
+	if card.has("block") or (card.has("constrict") and preview_blk > 0):
 		var blk := preview_blk if preview_blk >= 0 else int(card["block"])
 		parts.append("Gain %d Block." % blk)
 	if card.has("heal"):
@@ -1565,7 +1565,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 func _describe_tricks(card: Dictionary, preview_blk: int, preview_dmg: int) -> Array[String]:
 	var parts: Array[String] = []
 	if card.has("constrict"):
-		parts.append("Constrict. Spend all Slither (+%d damage each)." % card.constrict if preview_dmg < 0 else "Constrict spends all Slither.")
+		parts.append("Constrict. Spend all Slither (+%d damage and 1 Block each)." % card.constrict if preview_blk < 0 else "Constrict spends all Slither.")
 	if card.has("shed"):
 		parts.append("Shed. Spend all Slither (+%d Block each)." % card.shed if preview_blk < 0 else "Shed spends all Slither to cleanse.")
 	if card.has("raise_cap"):
@@ -1810,7 +1810,7 @@ func _init_enemies() -> void:
 		},
 		"ember_sentinel": {
 			"id":"ember_sentinel", "name":"Ember Sentinel", "hp_min":109, "hp_max":123,
-			"sprite":ART_ENEMY + "ember_sentinel.png", "scale":1.12,
+			"sprite":ART_ENEMY + "ember_scorpion.png", "scale":1.12,
 			"moves":[
 				{"type":"attack_status", "damage":15, "status_card":"burn", "label":"Coal Rain"},
 				{"type":"defend_buff", "block":18, "buffs":{"thorns":3}, "label":"Molten Shell"},
@@ -1818,13 +1818,13 @@ func _init_enemies() -> void:
 			]
 		},
 		"boss_ash_marshal": {
-			"id":"boss_ash_marshal", "name":"The Crimson Executioner", "hp_min":435, "hp_max":450,
-			"sprite":ART_ENEMY + "ash_marshal.png", "scale":1.4, "is_boss":true,
+			"id":"boss_ash_marshal", "name":"The Ivory Colossus", "hp_min":435, "hp_max":450,
+			"sprite":ART_ENEMY + "ivory_colossus.png", "scale":1.4, "is_boss":true,
 			"moves":[
-				{"type":"attack_status", "damage":22, "status_card":"burn", "label":"Ashfall"},
-				{"type":"attack_debuff", "damage":19, "debuffs":{"frail":2}, "label":"Crushing Heat"},
-				{"type":"attack", "damage":10, "hits":3, "label":"Eruption"},
-				{"type":"defend_buff", "block":28, "buffs":{"strength":4}, "label":"Rekindle"},
+				{"type":"attack_status", "damage":22, "status_card":"burn", "label":"Cinder Shower"},
+				{"type":"attack_debuff", "damage":19, "debuffs":{"frail":2}, "label":"Tusk Crush"},
+				{"type":"attack", "damage":10, "hits":3, "label":"Thunderous Trample"},
+				{"type":"defend_buff", "block":28, "buffs":{"strength":4}, "label":"Brace the Gate"},
 			]
 		},
 		# Pride Citadel
@@ -1971,7 +1971,7 @@ func _init_relics() -> void:
 		{"id": "war_drum", "name": "Savanna War Drum", "rarity": "rare", "icon": "🥁", "color": Color(0.9, 0.35, 0.25), "desc": "At the start of every 3rd turn, gain 2 Strength."},
 		{"id": "bone_talisman", "name": "Bone Talisman", "rarity": "rare", "icon": "💀", "color": Color(0.85, 0.8, 0.68), "desc": "Every 3rd Attack played in a turn grants 6 Block."},
 		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Gain +10 HP when entering a Rest Site and +20% Gold from fights."},
-		# Each guardian offers six signature relics in their blessing pool.
+		# Signature relics offered by the boss at the start of each act.
 		{"id":"tusk_charm", "name":"Kazi’s Tusk", "guardian":0, "rarity":"guardian", "color":Color("ecd79c"), "desc":"Gain 5 Block on turns 1 and 2."},
 		{"id":"dawn_dial", "name":"Dawn Dial", "guardian":0, "rarity":"guardian", "color":Color("ffb555"), "desc":"Gain 1 extra Energy on turn 1."},
 		{"id":"oracle_eye", "name":"Oracle’s Eye", "guardian":1, "rarity":"guardian", "color":Color("bf8aff"), "desc":"Draw 1 extra card on even turns."},
@@ -2002,13 +2002,13 @@ func _init_relics() -> void:
 		{"id":"last_stand", "name":"Last Stand", "guardian":4, "rarity":"guardian", "color":Color("9fcaff"), "desc":"Once each fight, gain 25 Block when falling below 25% HP."},
 		{"id":"iron_gate", "name":"Iron Gate", "guardian":4, "rarity":"guardian", "color":Color("9fcaff"), "desc":"Gain 15 Block on turn 2 of boss fights."},
 		{"id":"sun_star", "name":"Sun Star", "guardian":4, "rarity":"guardian", "color":Color("9fcaff"), "desc":"Draw 1 extra card each turn in boss fights."},
-		# Boss Relics (High-power +1 Energy with tradeoffs, OR solid zero-downside upgrades)
-		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "boss", "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
-		{"id": "obsidian_crown", "name": "Obsidian Crown", "rarity": "boss", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
-		{"id": "cursed_fang", "name": "Busted Fang", "rarity": "boss", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain +1 Energy each turn. Future card rewards offer 1 fewer card."},
-		{"id": "shackled_mane", "name": "Shackled Mane", "rarity": "boss", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. You can no longer gain Gold."},
-		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "boss", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
-		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "boss", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain +18 Max HP, heal 18 HP, and start every combat with 1 Strength & 1 Dexterity."},
+		# Former boss rewards now belong to the act openings. Keep IDs for saves.
+		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "guardian", "guardian": 4, "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
+		{"id": "obsidian_crown", "name": "Obsidian Crown", "rarity": "guardian", "guardian": 1, "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
+		{"id": "cursed_fang", "name": "Busted Fang", "rarity": "guardian", "guardian": 0, "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain +1 Energy each turn. Future card rewards offer 1 fewer card."},
+		{"id": "shackled_mane", "name": "Shackled Mane", "rarity": "guardian", "guardian": 3, "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. You can no longer gain Gold."},
+		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "guardian", "guardian": 4, "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
+		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain +18 Max HP, heal 18 HP, and start every combat with 1 Strength & 1 Dexterity."},
 	]
 	for r in list:
 		RELICS[r["id"]] = r

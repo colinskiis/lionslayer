@@ -38,7 +38,7 @@ var _breath_time: float = 0.0
 
 const STATUS_INFO := {
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
-	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. Constrict spends it for damage. Shed spends it for Block and clears debuffs."},
+	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. Constrict spends it for damage and 1 Block per stack. Shed spends it for Block and clears debuffs."},
 	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
@@ -195,6 +195,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 
 	# HP bar + Block badge
 	var hp_row := HBoxContainer.new()
+	hp_row.custom_minimum_size.y = 27
 	hp_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	hp_row.add_theme_constant_override("separation", 6)
 	hp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -204,9 +205,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_block_badge.visible = false
 	_block_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color.TRANSPARENT
+	bsb.bg_color = Color("103f70")
 	bsb.border_color = Color(0.80, 0.94, 1.0)
-	bsb.set_border_width_all(0)
+	bsb.set_border_width_all(2)
 	bsb.set_corner_radius_all(8)
 	bsb.content_margin_left = 6
 	bsb.content_margin_right = 6
@@ -219,23 +220,25 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	blk_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	blk_row.add_theme_constant_override("separation", 3)
 	blk_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blk_row.add_child(UITheme.make_icon("ui", "block", 16))
+	blk_row.add_child(UITheme.make_icon("ui", "block", 23))
 	_block_label = Label.new()
-	_block_label.add_theme_font_size_override("font_size", 13)
+	_block_label.add_theme_font_size_override("font_size", 17)
+	_block_label.add_theme_constant_override("outline_size", 3)
 	_block_label.add_theme_color_override("font_color", Color.WHITE)
 	blk_row.add_child(_block_label)
 	_block_badge.add_child(blk_row)
 
 	var bar_wrap := Control.new()
 	var boss: bool = GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false)
-	bar_wrap.custom_minimum_size = Vector2(218, 18) if boss else Vector2(155, 16)
+	bar_wrap.custom_minimum_size = Vector2(218, 22) if boss else Vector2(155, 20)
+	bar_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_row.add_child(bar_wrap)
 
 	_hp_bar = ProgressBar.new()
 	_hp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hp_bar.show_percentage = false
-	var styles := UITheme.make_hp_bar_styles(UITheme.COL_EMERALD if is_player else UITheme.COL_CRIMSON)
+	var styles := UITheme.make_hp_bar_styles(UITheme.COL_CRIMSON)
 	_hp_bar_bg_style = styles["bg"]
 	_hp_bar_fill_style = styles["fill"]
 	_hp_bar.add_theme_stylebox_override("background", _hp_bar_bg_style)
@@ -247,7 +250,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_hp_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_label.add_theme_font_size_override("font_size", 12)
+	_hp_label.add_theme_font_size_override("font_size", 14)
 	_hp_label.add_theme_color_override("font_color", Color.WHITE)
 	_hp_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03))
 	_hp_label.add_theme_constant_override("outline_size", 3)
@@ -348,11 +351,9 @@ func receive_damage(amount: int, pierce_block: bool = false) -> int:
 		if remaining == 0:
 			spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
 			AudioManager.play("block")
-			if _hp_bar_fill_style:
-				var base_c := UITheme.COL_EMERALD if is_player else UITheme.COL_CRIMSON
-				_hp_bar_fill_style.bg_color = Color(0.45, 0.84, 1.0)
-				var ftw := create_tween()
-				ftw.tween_property(_hp_bar_fill_style, "bg_color", base_c, 0.28)
+			if _hp_bar:
+				# Flash brightness only. Block can change again during the fade.
+				_hp_bar.create_tween().tween_property(_hp_bar, "self_modulate", Color.WHITE, 0.28).from(Color(1.6, 1.6, 1.6))
 			update_ui()
 			return 0
 	if remaining >= hp and not _second_phase.is_empty():
@@ -520,17 +521,11 @@ func update_ui() -> void:
 		_hp_label.text = "II · " + _hp_label.text
 	_block_badge.visible = block > 0
 	_block_label.text = "%d" % block
-	if _hp_bar_bg_style != null:
-		if GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false):
-			_hp_bar_bg_style.border_color = UITheme.COL_BLOCK if block > 0 else UITheme.COL_GOLD
-			_hp_bar_bg_style.set_border_width_all(1)
-			_hp_bar_fill_style.bg_color = Color("b12351") if not _phase_name.is_empty() else Color("97351b")
-		elif block > 0:
-			_hp_bar_bg_style.border_color = Color(0.38, 0.78, 1.0)
-			_hp_bar_bg_style.set_border_width_all(1)
-		else:
-			_hp_bar_bg_style.border_color = Color(0.38, 0.30, 0.24)
-			_hp_bar_bg_style.set_border_width_all(1)
+	var boss: bool = GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false)
+	_hp_bar_fill_style.bg_color = Color("157fc5") if block > 0 else UITheme.COL_CRIMSON
+	_hp_bar_bg_style.border_color = Color("8fe6ff") if block > 0 else (UITheme.COL_GOLD if boss else Color("67302f"))
+	_hp_bar_bg_style.bg_color = Color("112f50") if block > 0 else Color("31191c")
+	_hp_bar_bg_style.set_border_width_all(2 if block > 0 else 1)
 
 	for c in _status_row.get_children():
 		c.queue_free()

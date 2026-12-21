@@ -2,6 +2,7 @@ class_name EventScreen
 extends Control
 
 signal finished
+signal events_exhausted
 signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: int)
 signal run_lost
 
@@ -166,52 +167,66 @@ const COOP_EVENTS := [
 	"ash_steps", "buried_toll", "echo_choir", "dust_tracks", "night_watch", "thorn_school",
 ]
 
+# The host sends this outcome to every guest once all shared events are spent.
+const TREASURE_FALLBACK := "treasure"
+
 func _draw_event(ids: Array) -> String:
 	var available := ids.filter(func(id): return id not in RunState.event_history)
 	if available.is_empty():
-		available = ids.duplicate()
-		available.erase(RunState.event_history.back())
-		RunState.event_history.clear()
+		return TREASURE_FALLBACK
 	return available[RunState.rng.randi_range(0, available.size() - 1)]
 
 func pick_coop_event() -> String:
 	return _draw_event(COOP_EVENTS)
 
-func _pick_event() -> Dictionary:
+func _pick_event(resume_id: String = "") -> Dictionary:
 	var by_id := {}
 	for ev in GameData.EVENTS:
 		by_id[ev.id] = ev
 	var requested := shared_event
 	shared_event = ""
-	if requested in by_id and (requested not in GameData.SLASH_LESSONS or RunState.slash_active()):
+	# Continuing the current room is the only way to reopen a visited event.
+	if resume_id in by_id and (resume_id not in GameData.SLASH_LESSONS or RunState.slash_active()):
+		return by_id[resume_id]
+	if requested != "":
+		if requested not in COOP_EVENTS or requested in RunState.event_history:
+			return {}
 		return by_id[requested]
-	# Keep the den's original odds independent of the growing ordinary pool.
-	if not RunState.cub_den_seen and RunState.cub_max_hp == 0 and RunState.rng.randi_range(1, 53) == 1:
-		return by_id["orphaned_lion_cub"]
-	by_id.erase("orphaned_lion_cub")
+	var den: Dictionary = by_id["orphaned_lion_cub"]
+	by_id.erase(den.id)
+	var can_visit_den: bool = not RunState.cub_den_seen and RunState.cub_max_hp == 0 and den.id not in RunState.event_history
+	if can_visit_den and RunState.rng.randi_range(1, 53) == 1:
+		return den
 	var lessons := []
 	for id in GameData.SLASH_LESSONS:
 		var lesson: Dictionary = by_id[id]
 		by_id.erase(id)
-		if RunState.slash_active() and id not in RunState.slash_training:
+		if RunState.slash_active() and id not in RunState.slash_training and id not in RunState.event_history:
 			lessons.append(lesson)
 	if not lessons.is_empty() and RunState.rng.randi_range(1, 4) == 1:
 		return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
-	return by_id[_draw_event(by_id.keys())]
+	var ordinary := _draw_event(by_id.keys())
+	if ordinary != TREASURE_FALLBACK:
+		return by_id[ordinary]
+	if not lessons.is_empty():
+		return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
+	return den if can_visit_den else {}
 
 func open_random_event(saved: Dictionary = {}) -> void:
 	_picker.hide()
 	_reveal.reset()
 	_pending = {}
 	_deck_result = saved.get("deck_result", "")
-	if saved.has("id"):
-		shared_event = saved.id
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
-	var ev := _pick_event()
+	var ev := _pick_event(saved.get("id", ""))
+	if ev.is_empty():
+		_last_event_id = ""
+		events_exhausted.emit()
+		return
 	_last_event_id = str(ev["id"])
 	if _last_event_id == "orphaned_lion_cub":
 		RunState.cub_den_seen = true
-	elif _last_event_id not in GameData.SLASH_LESSONS and _last_event_id not in RunState.event_history:
+	if _last_event_id not in RunState.event_history:
 		RunState.event_history.append(_last_event_id)
 	_event_art.texture = ev.art
 	_title_label.text = ev["title"]

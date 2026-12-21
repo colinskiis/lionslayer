@@ -760,7 +760,14 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 			damage += floori(damage * 0.15)
 	return damage
 
+# Constrict grants its separate Block once after hitting all targets.
 func _calc_card_block(card: Dictionary) -> int:
+	var base := _base_card_block(card)
+	if card.has("constrict"):
+		return maxi(0, base) + player_view.get_status("slither")
+	return base
+
+func _base_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
@@ -1379,6 +1386,7 @@ func _spend_slither(shed: bool) -> void:
 	player_view.add_status("slither", -stacks)
 	_entries.append("%s · Spent %d Slither" % ["Shed Skin" if shed else "Constrict", stacks])
 	if not shed:
+		player_view.gain_block(stacks)
 		player_view.spawn_floating_text("Constrict!", Color("ffcc5d"))
 		return
 	for debuff in ["weak", "frail", "vulnerable", "poison", "bleed"]:
@@ -1443,7 +1451,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Block
 	if card.has("block"):
-		var blk := _calc_card_block(card)
+		var blk := _base_card_block(card)
 		player_view.gain_block(blk)
 		AudioManager.play("block")
 	if card.get("id") == "wind_feather":
@@ -1772,7 +1780,9 @@ func _run_enemy_turns() -> void:
 		if e.get_status("ritual") > 0:
 			e.add_status("strength", e.get_status("ritual"))
 
-		e.block = 0
+		if e.block > 0:
+			e.block = 0
+			e.update_ui()
 		var intent: Dictionary = e.current_intent
 		var mtype: String = str(intent.get("type", "attack"))
 		_entries.append(e.display_name + " · " + str(intent.get("label", mtype)))

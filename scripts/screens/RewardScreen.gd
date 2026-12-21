@@ -12,9 +12,9 @@ var _cub_label: Label
 var _unlock_label: Label
 var _rewards_vbox: VBoxContainer
 var _cards_row: HBoxContainer
-var _boss_relic_row: HBoxContainer
+var _choice_row: HBoxContainer
 var _card_section: VBoxContainer
-var _boss_section: VBoxContainer
+var _choice_section: VBoxContainer
 var _continue_btn: Button
 var _skip_card_btn: Button
 var _skip_relic_btn: Button
@@ -26,8 +26,8 @@ var _preview_caption: Label
 var _loot: VBoxContainer
 var _relic_section: VBoxContainer
 var _relic_row: HBoxContainer
-var _guardian: FighterRig
-var _guardian_name: Label
+var _chest_section: VBoxContainer
+var _chest_button: TextureButton
 var _entries: Dictionary = {}
 
 func _heading(parent: Control, words: String, px: int = 30) -> Label:
@@ -147,24 +147,59 @@ func _build_ui() -> void:
 	_relic_row = _row(_relic_section)
 	_action(_relic_section, "← Back to Loot", close_picker)
 
-	_boss_section = VBoxContainer.new()
-	_boss_section.add_theme_constant_override("separation", 14)
-	center.add_child(_boss_section)
-	var stage := _row(_boss_section)
-	_guardian = FighterRig.new()
-	_guardian.custom_minimum_size = Vector2(360, 366)
-	stage.add_child(_guardian)
-	var gifts := VBoxContainer.new()
-	gifts.alignment = BoxContainer.ALIGNMENT_CENTER
-	gifts.add_theme_constant_override("separation", 16)
-	stage.add_child(gifts)
-	_guardian_name = _heading(gifts, "", 18)
-	_heading(gifts, "Choose a Boss Relic")
-	_boss_relic_row = _row(gifts)
-	actions = _row(gifts)
-	_action(actions, "← Back to Loot", close_picker)
-	_skip_relic_btn = _action(actions, "Skip Relic", _resolve.bind("boss"), UITheme.COL_GOLD_DIM)
+	_chest_section = _picker(center, "Treasure of the Pride")
+	_chest_section.add_theme_constant_override("separation", 12)
+	_chest_button = TextureButton.new()
+	_chest_button.texture_normal = _chest_texture(false)
+	_chest_button.ignore_texture_size = true
+	_chest_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_chest_button.custom_minimum_size = Vector2(360, 360)
+	_chest_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_chest_button.accessibility_name = "Open treasure chest"
+	_chest_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_chest_button.pressed.connect(_open_chest)
+	_chest_section.add_child(_chest_button)
+	UITheme.illuminate(_chest_button, _chest_button)
+	_action(_chest_section, "Open Chest", _open_chest)
 
+	_choice_section = _picker(center, "Choose One Relic")
+	_choice_section.add_theme_constant_override("separation", 12)
+	_choice_row = _row(_choice_section)
+	var _open_art := TextureRect.new()
+	_open_art.texture = _chest_texture(true)
+	_open_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_open_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_open_art.custom_minimum_size = Vector2(176, 176)
+	_choice_section.add_child(_open_art)
+	_skip_relic_btn = _action(_choice_section, "Skip Relic", _resolve.bind("choices"), UITheme.COL_GOLD_DIM)
+
+func _chest_texture(opened: bool) -> AtlasTexture:
+	var frame := AtlasTexture.new()
+	frame.atlas = preload("res://assets/art/ui/pride_chest.png")
+	var size := frame.atlas.get_size() * Vector2(0.5, 1.0)
+	frame.region = Rect2(size.x if opened else 0.0, 0, size.x, size.y)
+	frame.filter_clip = true
+	return frame
+
+func _open_chest() -> void:
+	if not offer.get("sealed", false):
+		return
+	offer.erase("sealed")
+	if offer.gold > 0:
+		RunState.add_gold(int(offer.gold))
+	AudioManager.play("gold")
+	_reveal_choices()
+	_show_picker("")
+	for i in _choice_row.get_child_count():
+		var item := _choice_row.get_child(i)
+		var tween := item.create_tween().set_parallel()
+		tween.tween_property(item, "modulate:a", 1.0, 0.2).from(0.0).set_delay(i * 0.07)
+		tween.tween_property(item, "position:y", 0.0, 0.32).from(70.0).set_delay(i * 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _reveal_choices() -> void:
+	for rid in offer.get("choices", []):
+		Compendium.mark_relic(rid)
+		_choice_row.add_child(_relic_choice(rid, true))
 
 func _size_offers() -> void:
 	# Reserve a comparison slot on either edge so hover never moves a choice.
@@ -266,7 +301,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		_unlock_label.create_tween().tween_property(_unlock_label, "modulate:a", 1.0, 0.6)
 	_clear_preview()
 	_entries.clear()
-	for container in [_rewards_vbox, _cards_row, _relic_row, _boss_relic_row]:
+	for container in [_rewards_vbox, _cards_row, _relic_row, _choice_row]:
 		for child in container.get_children():
 			container.remove_child(child)
 			child.queue_free()
@@ -278,21 +313,26 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		if RunState.has_relic("golden_mane") and kind != "treasure":
 			amount = int(float(amount) * 1.2)
 		offer.gold = 0 if legacy_resume or RunState.has_relic("shackled_mane") else amount
-		if offer.gold > 0:
-			RunState.add_gold(amount)
-		if kind in ["elite", "treasure"]:
-			if kind == "treasure" and RunState.slash_active() and RunState.rng.randi_range(1, 3) == 1:
-				offer.relic = RunState.slash_relic_offer("treasure")
-			if offer.get("relic", "") == "":
-				offer.relic = RunState.get_random_unowned_relic(["common", "uncommon", "rare"])
+		if kind == "treasure":
+			offer.sealed = true
+			var options := RunState.loot_relics(true)
+			if not options.is_empty():
+				offer.choices = options
+		else:
+			if offer.gold > 0:
+				RunState.add_gold(offer.gold)
+			if kind == "elite" or (_was_boss and RunState.act_index < GameData.ACTS.size() - 1):
+				var ordinary := RunState.loot_relics(false)
+				if not ordinary.is_empty():
+					offer.relic = ordinary.front()
 		if RunState.rng.randf() < (0.55 if kind == "combat" else 0.85) and RunState.potions.size() < RunState.max_potions:
 			offer.potion = RunState.get_random_potion()
 		if kind != "treasure":
 			offer.cards = RunState.get_reward_cards(2 if RunState.has_relic("cursed_fang") else 3, _was_boss)
-		if _was_boss and RunState.act_index < GameData.ACTS.size() - 1:
-			offer.boss = RunState.get_random_boss_relics(3)
 	_gold_label.visible = offer.gold > 0
 	_gold_label.text = "+%d Gold" % offer.gold
+	if offer.has("chosen_relic"):
+		_show_chosen_relic(offer.chosen_relic)
 	if offer.has("relic"):
 		var rid: String = offer.relic
 		Compendium.mark_relic(rid)
@@ -328,17 +368,18 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 			_cards_row.add_child(cw)
 		_size_offers()
 
-	# Boss Relic picker (if boss & not final act)
+	# Honor the pending three-way selection in saves from earlier versions.
 	if offer.has("boss"):
-		_entry("boss", "Choose a boss relic", "ui", "compendium")
-		var g := BlessingScreen.guardian_for(RunState.act_index + 1)
-		_guardian_name.text = g.name
-		_guardian_name.add_theme_color_override("font_color", g.color)
-		_guardian.setup(UITheme.load_tex(g.sprite), 360.0, 366.0, false)
-		for rid in offer.boss:
-			Compendium.mark_relic(rid)
-			_boss_relic_row.add_child(_relic_choice(rid, true))
+		offer.choices = offer.boss
+		offer.erase("boss")
+	if not offer.get("sealed", false):
+		_reveal_choices()
 	_show_picker(offer.get("picker", ""))
+
+func _show_chosen_relic(rid: String) -> void:
+	var claimed := _action(_rewards_vbox, "✓  " + GameData.RELICS[rid].name, func(): pass)
+	UITheme.set_btn_icon(claimed, "relics", rid, 44)
+	claimed.disabled = true
 
 func _entry(key: String, words: String, category: String, icon: String) -> void:
 	var btn := _action(_rewards_vbox, words + "   →", _show_picker.bind(key))
@@ -350,7 +391,11 @@ func _entry(key: String, words: String, category: String, icon: String) -> void:
 		btn.text = "✓  " + words
 
 func _show_picker(key: String) -> void:
-	if not _entries.has(key) or _entries[key].disabled:
+	if offer.get("sealed", false):
+		key = "sealed"
+	elif offer.has("choices"):
+		key = "choices"
+	elif not _entries.has(key) or _entries[key].disabled:
 		key = ""
 	offer.picker = key
 	_clear_preview()
@@ -361,16 +406,13 @@ func _show_picker(key: String) -> void:
 			if card.card_data.rarity in ["rare", "legendary"]:
 				card.create_tween().tween_property(card, "modulate", Color.WHITE, 0.45).from(Color(1.6, 1.4, 0.8, 0.65))
 	_relic_section.visible = key == "relic"
-	_boss_section.visible = key == "boss"
-	_continue_btn.visible = not offer.has("cards") and not offer.has("boss")
-	if _boss_section.visible:
-		_bg_rect.texture = UITheme.load_tex(BlessingScreen.guardian_for(RunState.act_index + 1).bg)
-		_guardian.play_roar()
-	else:
-		_bg_rect.texture = UITheme.load_tex(RunState.get_current_act().bg)
+	_chest_section.visible = key == "sealed"
+	_choice_section.visible = key == "choices"
+	_continue_btn.visible = not offer.has("cards") and not offer.has("choices") and not offer.has("sealed")
+	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act().bg)
 
 func close_picker() -> bool:
-	if _loot.visible:
+	if _loot.visible or _chest_section.visible or _choice_section.visible:
 		return false
 	_show_picker("")
 	return true
@@ -384,9 +426,10 @@ func _resolve(key: String) -> void:
 		_entries[key].text = "✓  " + GameData.RELICS[offer.relic].name
 	else:
 		offer.erase(key)
-		_entries[key].hide()
-		_entries.erase(key)
-	close_picker()
+		if _entries.has(key):
+			_entries[key].hide()
+			_entries.erase(key)
+	_show_picker("")
 
 func _continue_run() -> void:
 	if _loot.visible and _continue_btn.visible:
@@ -394,16 +437,16 @@ func _continue_run() -> void:
 		finished.emit(_was_boss)
 
 # The whole illustration and caption form one keyboard-focusable choice.
-func _relic_choice(rid: String, boss: bool) -> Button:
+func _relic_choice(rid: String, multiple: bool) -> Button:
 	var data: Dictionary = GameData.RELICS[rid]
 	var btn := Button.new()
-	btn.disabled = not boss and offer.get("relics_claimed", false)
+	btn.disabled = not multiple and offer.get("relics_claimed", false)
 	btn.set_meta("relic_id", rid)
-	btn.accessibility_name = ("Choose " if boss else "Claim ") + str(data.name)
+	btn.accessibility_name = ("Choose " if multiple else "Claim ") + str(data.name)
 	btn.accessibility_description = data.desc
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size = Vector2(250, 230) if boss else Vector2(522, 114)
+	btn.custom_minimum_size = Vector2(250, 230) if multiple else Vector2(522, 114)
 	var clear := StyleBoxEmpty.new()
 	var lit := StyleBoxFlat.new()
 	lit.bg_color = Color.TRANSPARENT
@@ -414,16 +457,16 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 		btn.add_theme_stylebox_override(state, clear)
 	for state in ["hover", "focus", "pressed"]:
 		btn.add_theme_stylebox_override(state, lit)
-	var row: BoxContainer = VBoxContainer.new() if boss else HBoxContainer.new()
+	var row: BoxContainer = VBoxContainer.new() if multiple else HBoxContainer.new()
 	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 6
 	row.offset_right = -6
-	row.alignment = BoxContainer.ALIGNMENT_BEGIN if boss else BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 1 if boss else 14)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN if multiple else BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 1 if multiple else 14)
 	btn.add_child(row)
-	var art := UITheme.make_icon("relics", rid, 104 if boss else 98)
-	if (boss or data.rarity == "rare") and DisplayServer.get_name() != "headless":
+	var art := UITheme.make_icon("relics", rid, 104 if multiple else 98)
+	if (multiple or data.rarity == "rare") and DisplayServer.get_name() != "headless":
 		var pool := UITheme.wash(Color(data.color, 0.34))
 		pool.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 		pool.offset_left = -100
@@ -439,7 +482,7 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 			mote.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mote.color = UITheme.COL_GOLD
 			mote.modulate.a = 0
-			var start := Vector2((125 if boss else 55) + (i * 37 % 89) - 44, 88)
+			var start := Vector2((125 if multiple else 55) + (i * 37 % 89) - 44, 88)
 			btn.add_child(mote)
 			var drift := mote.create_tween().set_loops()
 			drift.tween_interval(i * 0.12)
@@ -450,10 +493,13 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 	UITheme.illuminate(btn, art)
 	if not btn.disabled:
 		btn.pressed.connect(func():
-			var key := "boss" if boss else "relic"
+			var key := "choices" if multiple else "relic"
 			if offer.get("picker") != key:
 				return
 			_collect(art, rid)
+			if multiple:
+				offer.chosen_relic = rid
+				_show_chosen_relic(rid)
 			_resolve(key)
 			RunState.add_relic(rid)
 			AudioManager.play("buff")
@@ -464,7 +510,7 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 	caption.add_theme_constant_override("separation", 2)
 	row.add_child(caption)
 	var title := Label.new()
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if boss else HORIZONTAL_ALIGNMENT_LEFT
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if multiple else HORIZONTAL_ALIGNMENT_LEFT
 	title.text = data.name
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
@@ -476,7 +522,7 @@ func _relic_choice(rid: String, boss: bool) -> Button:
 	detail.add_theme_font_size_override("font_size", 15)
 	detail.add_theme_color_override("font_color", UITheme.COL_TEXT)
 	caption.add_child(detail)
-	if not boss:
+	if not multiple:
 		var claim := Label.new()
 		claim.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		claim.add_theme_font_size_override("font_size", 15)

@@ -64,7 +64,7 @@ Choose **Difficulty** beside the roster before embarking. Explorer is the defaul
 | Slayer | Up to 4 | 5 / 10 / 30 / 42 / 48% | 5 / 10 / 30 / 36 / 40% | 0 / 5 / 17 / 23 / 28% |
 | Legend | Up to 4 | 10 / 20 / 50 / 70 / 80% | 10 / 20 / 45 / 57 / 60% | 5 / 10 / 24 / 30 / 36% |
 
-Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, remaining boss relics and other unowned relics replace further energy relic offers.
+Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, the act boss stops offering permanent Energy increases.
 
 For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with rotating build preferences.
 
@@ -100,7 +100,7 @@ To build Nearby with Xcode installed, run `tools/macos/build_nearby.sh /tmp/Lion
 
 ## Slash the lion cub
 
-Mystery rooms cycle through 28 ordinary solo encounters or 20 shared co-op encounters before repeating. Saving and continuing keeps your place in the rotation.
+Each mystery appears at most once per run, even if you pass up its reward. This includes Slash’s lessons. There are 28 ordinary solo mysteries and 20 shared co-op mysteries. Saving and continuing preserves visited rooms across all five acts. Extra question marks give treasure once all eligible mysteries have appeared.
 
 The Lion Cub’s Den can appear once per solo run, even if you choose the stash. Win the Stray challenge for 30 HP Slash or take Injury and defeat the 60 HP Fierce Cub for 45 HP Slash. Block absorbs ordinary combat damage first, then Slash takes what remains up to his current HP. Excess damage reaches your hero. While alive he recovers 1 HP at the start of each player turn. At zero he stays beside the hero until you choose **Revive Slash** at a campfire, restoring half his maximum HP rounded up.
 
@@ -108,9 +108,13 @@ While Slash is awake, each shop offers one of six companion cards and one of thr
 
 While Slash has lessons left and is awake, each solo mystery has a one-in-four chance of a training encounter. Learn each lesson once per run. **Paws Above the Falls** grants 4 opening Block while Slash is awake. **A Sip of Moonlight** adds 1 HP to his recovery each turn. **A Roar of His Own** adds 12 to his current and maximum HP.
 
-## Guardian blessings
+## Boss gifts and treasure
 
-At each act’s start, pick one of three gifts. Each guardian has six signature relics, three other relic offers, three deck changes and three provisions. One signature relic is always free. The target mix is 20% of visits with one relic, 70% with two and 10% with three. Ineligible rewards can shift this mix. The exact relic and any cost are shown before you choose. Continuing a solo save keeps the same choices, including unfinished card drafts.
+At the start of each act, the boss restores your HP and offers three signature relics. Choose one to keep. The six former end-of-act relics now appear among these gifts. Defeating a boss in Acts I–IV offers one ordinary relic alongside the card and gold rewards.
+
+Click a treasure chest to open it, collect its gold and choose one of three distinct unowned relics. If fewer remain, the chest offers what is left. Continuing preserves the chest, its choices and claimed loot.
+
+In combat, red bars show unprotected HP. A blue bar and a numbered shield show active Block. The number inside the bar always shows HP.
 
 ## Map tools
 
@@ -130,13 +134,13 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 8 Max HP and heals 8 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. Trail Bond grants 5 Block on the first Dog/Cat switch each turn and 1 on later switches. The second switch marks all enemies with 1 Scent.
-- **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a unique Ancient Guardian blessing and full HP restoration.
+- **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of signature relics from the act boss and full HP restoration.
 - **501 Cards**, 75 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
 - There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
 
 ### Rivercoil the Python
 
-Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. The starting Constrict grants 4 Block and spends all Slither for 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
+Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. Every Constrict attack spends all Slither and grants 1 Block per stack spent, once per card regardless of target count. The starting Constrict also grants 4 base Block and deals 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
 
 Each hero can find an exclusive uncommon relic in shops, claw prizes, gifts and rewards. The Tiger gets Ember Talon, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone.
 
@@ -151,8 +155,8 @@ After the first import, run `python3 tools/verify.py` to check gameplay, upgrade
 
 See [music and recording credits](MUSIC_PLAN.md) and [Godot engine credits](https://godotengine.org/license/).
 
-## The Crimson Executioner and the Lion Emperor
+## The Ivory Colossus and the Lion Emperor
 
-The uncrowned Crimson Executioner guards Act IV. The Lion Emperor rules Act V and takes on his Bloodmoon Ascendant form for the second phase. Existing encounter identifiers are retained for saved fights.
+The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Lion Emperor rules Act V and takes on his Bloodmoon Ascendant form for the second phase. Existing encounter identifiers are retained for saved fights.
 
 Sky Talon gains Block equal to Soar at turn end (up to 5) and loses one stack on even turns. Storm Plume also grants 4 Block for the first Attack targeting all enemies each turn. Shark's Serrated Tooth opens combat with 1 Bleed per enemy and grants 1 Block when a card applies Bleed. Submerge reduces incoming attack damage by 25%.

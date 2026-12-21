@@ -165,7 +165,7 @@ func _choose_blessing() -> void:
 		var score := 0.0
 		if option.has("relic"):
 			var rarity: String = data.RELICS[option.relic].rarity
-			score = float({"guardian":20, "common":16, "uncommon":18, "rare":22, "boss":27}[rarity])
+			score = float(RELIC_VALUE.get(option.relic, 20 if rarity == "guardian" else 16))
 		if option.has("draft"): score += 24 if option.draft == "rare" else 18
 		if option.has("plus"): score += 3
 		if option.has("cleanse"): score += 12
@@ -326,19 +326,20 @@ func _pick_card(container: Control, source: String, threshold: float) -> bool:
 
 func _claim_rewards() -> void:
 	var screen = game._reward_screen
+	if screen._chest_section.visible:
+		screen._chest_button.pressed.emit()
 	for child in screen._rewards_vbox.get_children():
-		if not child.is_queued_for_deletion() and not child.disabled and child != screen._entries.get("boss"):
+		if not child.is_queued_for_deletion() and not child.disabled and child.visible:
 			child.pressed.emit()
 			if screen._relic_section.visible:
 				screen._relic_row.get_child(0).pressed.emit()
 	if screen._card_section.visible:
 		if not _pick_card(screen._cards_row, "boss" if screen._was_boss else "combat", _draft_threshold()):
 			screen._skip_card_btn.pressed.emit()
-	if screen.offer.has("boss"):
-		screen._entries.boss.pressed.emit()
+	if screen.offer.has("choices"):
 		var best: Button
 		var best_score := -INF
-		for button in screen._boss_relic_row.get_children():
+		for button in screen._choice_row.get_children():
 			if button.is_queued_for_deletion():
 				continue
 			var relic_id := str(button.get_meta("relic_id"))

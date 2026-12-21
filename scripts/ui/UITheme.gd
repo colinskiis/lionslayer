@@ -75,7 +75,7 @@ static func backdrop(parent: Control) -> void:
 	light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(light)
 
-static func illuminate(btn: Button, art: Control) -> void:
+static func illuminate(btn: BaseButton, art: Control) -> void:
 	var light := func(on: bool):
 		if not is_instance_valid(art) or btn.disabled:
 			return
