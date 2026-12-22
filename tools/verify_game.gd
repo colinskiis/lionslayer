@@ -65,7 +65,8 @@ func _run_checks() -> void:
 		await process_frame
 		var cs = main._combat_screen
 		var prig = cs.player_view._rig
-		print("RIG DIAG visible=", prig.visible, " size=", prig.size, " tex=", prig._tex, " v0=", prig._deformed_verts[0], " vLast=", prig._deformed_verts[prig._deformed_verts.size() - 1], " tint=", prig._tint)
+		if not prig.visible or not prig.motion or prig.motion._pieces.is_empty():
+			errors.append("Missing player animation rig")
 		if cs.hand.size() < 5 or cs.enemies.size() != 1:
 			errors.append("Combat failed to draw hand or spawn enemy")
 

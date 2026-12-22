@@ -22,7 +22,7 @@ var _second_phase: Dictionary = {}
 var _phase_name: String = ""
 
 var _rig: FighterRig
-# The game resolves immediately. Solo tiger hits reveal one HP snapshot per rake.
+# The game resolves immediately. Solo hero hits reveal one HP snapshot per contact.
 var _shown_hp := -1
 var _shown_block := -1
 var _pending_hits := 0
@@ -188,8 +188,8 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		intent_wrap.position = Vector2(0, frame_height - drawn_height - 46)
 		intent_wrap.size = Vector2(sprite_w, 36)
 	_rig.setup(texture, sprite_w, sprite_h, is_player, mirror_sprite)
-	if _rig.tiger:
-		_rig.tiger.shadow = shadow
+	if _rig.motion:
+		_rig.motion.shadow = shadow
 		_rig.z_index = 3
 
 	# Name
@@ -309,7 +309,7 @@ func add_climb(turns: int = 2) -> void:
 	statuses["climb"] = maxi(get_status("climb"), turns)
 	climb_dodge_pct = mini(75, climb_dodge_pct + 25)
 	spawn_floating_text("Climb! %d%% Dodge" % climb_dodge_pct, Color(0.32, 0.96, 0.62))
-	if _rig != null:
+	if _rig != null and not _rig.motion:
 		_rig.play_roar()
 	update_ui()
 
@@ -388,7 +388,7 @@ func _show_damage(damage: int, absorbed: int, after: int, armor: int, beat: int,
 	if damage == 0:
 		spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
 		AudioManager.play("block")
-		if _rig and _rig.tiger:
+		if _rig and _rig.motion:
 			_rig.play_hit(0, true)
 		if _hp_bar:
 			_hp_bar.create_tween().tween_property(_hp_bar, "self_modulate", Color.WHITE, 0.28).from(Color(1.6, 1.6, 1.6))
@@ -639,7 +639,9 @@ func play_attack_lunge(_dir_x: float) -> void:
 
 func play_shed() -> void:
 	spawn_floating_text("Shed Skin!", Color("abffeb"))
-	_rig.play_roar()
+	# Fire Molt spends Slither and attacks with the same card.
+	if _rig and _rig._anim_state != "attack":
+		_rig.play_roar()
 	if DisplayServer.get_name() == "headless":
 		return
 	# Leave a pale cast of the old skin as the living serpent rises.

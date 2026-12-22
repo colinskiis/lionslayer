@@ -637,7 +637,7 @@ func _start_player_turn() -> void:
 	if turn_number == 1 and encounter_kind == "boss":
 		_show_turn_banner(enemies[0].display_name.to_upper(), 1.35)
 		enemies[0].play_roar_anim()
-		if _solo_tiger():
+		if _animate_solo():
 			var boss := enemies[0]._rig
 			var arrival := boss.create_tween().set_parallel()
 			arrival.tween_property(boss, "position:x", boss.position.x, 0.38).from(boss.position.x + 90.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1160,10 +1160,10 @@ func _cancel_targeting() -> void:
 		_targeting_arrow.stop_aiming()
 	_set_enemies_targetable(false)
 
-# Accept the next play while the tiger is mid-combo. Starting it immediately
+# Accept the next play while the hero is mid-combo. Starting it immediately
 # would flush the remaining contacts (including all their sounds) in one frame.
 func _combo_active() -> bool:
-	return _solo_tiger() and player_view._rig != null and player_view._rig.playing_combo()
+	return _animate_solo() and player_view._rig.playing_combo()
 
 func _process(delta: float) -> void:
 	if not visible or input_blocked:
@@ -1266,7 +1266,7 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if _combo_active():
 		_after_combo = _execute_potion.bind(potion_idx, target)
 		return
-	if _solo_tiger():
+	if _animate_solo():
 		player_view._rig.finish_contacts()
 	var pid: String = run_state.potions[potion_idx]
 	var session = leader.network if secondary else network
@@ -1433,10 +1433,11 @@ func _spend_slither(shed: bool) -> void:
 		_draw_cards(1)
 		run_state.trigger_relic("opal_husk")
 
-func _solo_tiger() -> bool:
-	return run_state.hero_id == "tiger" and not network and not secondary and DisplayServer.get_name() != "headless"
+func _animate_solo() -> bool:
+	return not network and not secondary and DisplayServer.get_name() != "headless" \
+		and player_view != null and player_view._rig != null and player_view._rig.motion != null
 
-func _tiger_strike(card: Dictionary, target: FighterView) -> FighterRig:
+func _hero_strike(card: Dictionary, target: FighterView) -> FighterRig:
 	var rig := player_view._rig
 	var victim := target
 	if victim == null:
@@ -1451,15 +1452,17 @@ func _tiger_strike(card: Dictionary, target: FighterView) -> FighterRig:
 	rig.play_strike(card, distance)
 	return rig
 
-func _tiger_impact(enemy: FighterView, beat: int, damage: int, sound: bool, killed: bool) -> void:
+func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, killed: bool) -> void:
 	if not is_instance_valid(enemy):
 		return
-	var swing := player_view._rig.tiger
+	var swing := player_view._rig.motion
 	var strong := swing.heavy or damage >= 12
 	var upward := swing.upswing(beat)
 	# The return cut starts by the jaw, above the low end of the downward rake.
 	var center := enemy._rig.get_global_rect().get_center() + Vector2(-21, -16 if upward else 19)
-	CombatVFX.tiger_hit(self, center, upward, strong, damage == 0, swing.bite)
+	CombatVFX.hero_hit(self, center, upward, strong, damage == 0, swing.bite, swing.effect, swing.accent)
+	if swing.poisons and not killed:
+		CombatVFX.spawn_on(self, center, "poison", Color(0.32, 0.95, 0.36))
 	if swing.bleeds and not killed:
 		CombatVFX.spawn_on(self, center, "bleed", Color("e62b36"))
 	if sound and damage > 0:
@@ -1473,7 +1476,7 @@ func _tiger_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kill
 		_finish_effect(enemy)
 
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
-	if _solo_tiger() and not repeated:
+	if _animate_solo() and not repeated:
 		player_view._rig.finish_contacts()
 	if card.get("slash", false) and run_state.slash_active() and is_instance_valid(_cub_view):
 		if card.has("slash_heal"):
@@ -1509,7 +1512,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	var strike: FighterRig
 	var is_attack: bool = (card.get("type") == "attack")
-	if _solo_tiger() and not repeated and not is_attack:
+	if _animate_solo() and not repeated and not is_attack:
+		player_view._rig.motion.set_card(card)
 		if card.get("id") == "primal_roar" or not card.has("block"):
 			player_view.play_roar_anim()
 		else:
@@ -1520,8 +1524,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		if attack_number == 1 and run_state.has_relic("echo_shell"):
 			player_view.gain_block(3)
 			run_state.trigger_relic("echo_shell")
-		if _solo_tiger() and not card.get("slash", false):
-			strike = _tiger_strike(card, target)
+		if _animate_solo() and not card.get("slash", false):
+			strike = _hero_strike(card, target)
 		else:
 			player_view.play_attack_lunge(1.0)
 		if run_state.has_relic("bone_talisman"):
@@ -1579,7 +1583,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				var dealt: int = int(t.receive_damage(dmg, false, strike, _h))
 				run_state.stats_damage_dealt += dealt
 				if strike:
-					strike.at_contact(_h, _tiger_impact.bind(t, _h, dealt, t == targets[0], t.dead))
+					strike.at_contact(_h, _hero_impact.bind(t, _h, dealt, t == targets[0], t.dead))
 					if t.dead and targets.size() == 1:
 						strike.stop_after_hit(_h)
 				else:
@@ -1656,7 +1660,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			for dk in card["debuffs"].keys():
 				_apply_debuff(t, dk, int(card["debuffs"][dk]))
 			if card["debuffs"].has("poison"):
-				CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
+				if not strike:
+					CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
 			elif card["debuffs"].has("bleed"):
 				if not strike:
 					CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
@@ -1675,7 +1680,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Buffs to self
 	if card.has("buffs"):
-		if not _solo_tiger():
+		if not _animate_solo():
 			player_view.play_roar_anim()
 		CombatVFX.spawn_on(self, player_view.get_impact_center(), "roar", UITheme.COL_GOLD)
 		for bk in card["buffs"].keys():
@@ -1941,7 +1946,7 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if combat_over or (network != null and e.dead):
 				break
 			e.play_attack_lunge(-1.0)
-			if _solo_tiger():
+			if _animate_solo():
 				# The standard enemy motion reaches its apex 58% through its lunge.
 				await get_tree().create_timer(0.42 * 0.58).timeout
 				if generation != _combat_generation or combat_over or e.dead:
@@ -1950,7 +1955,8 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if run_state.cub_hp == 0 and player_view.get_status("climb") > 0 and player_view.climb_dodge_pct > 0 and run_state.rng.randf() * 100.0 < float(player_view.climb_dodge_pct):
 				_entries.append("Dodged " + e.display_name)
 				player_view.spawn_floating_text("DODGED! (Climb)", Color(0.36, 0.98, 0.66))
-				player_view.play_roar_anim()
+				if player_view._rig and player_view._rig.motion:
+					player_view._rig.play_dodge()
 				AudioManager.play("card_play")
 				if _counter_climb_dodge(e):
 					counter_killed_attacker = true
@@ -1965,15 +1971,15 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if run_state.cub_hp == 0 and player_view.get_status("submerge") > 0:
 				dmg = FighterView.submerged_damage(dmg)
 				player_view.spawn_floating_text("Submerged! -25%", Color(0.26, 0.84, 0.98))
-			var guarded := _solo_tiger() and player_view.block >= dmg
+			var guarded := _animate_solo() and run_state.cub_hp == 0 and player_view.block >= dmg
 			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
 			if guarded:
-				CombatVFX.tiger_hit(self, player_view.get_impact_center(), false, false, true, false)
+				CombatVFX.hero_hit(self, player_view.get_impact_center(), false, false, true, false)
 			else:
 				CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
 				if dmg >= 10:
 					_shake_arena(6.5)
-				if _solo_tiger() and hits > 1 and dmg < 12:
+				if _animate_solo() and hits > 1 and dmg < 12:
 					AudioManager.play("tiger_down" if _h % 2 == 0 else "tiger_up")
 				else:
 					AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
@@ -1981,7 +1987,7 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 				e.receive_damage(player_view.get_status("thorns"))
 			_check_combat_end()
 			if hits > 1:
-				var recovery := 0.29 if _solo_tiger() and _h + 1 < hits else 0.18
+				var recovery := 0.29 if _animate_solo() and _h + 1 < hits else 0.18
 				await get_tree().create_timer(recovery).timeout
 				if generation != _combat_generation:
 					return
@@ -2024,7 +2030,7 @@ func _check_combat_end() -> void:
 			member.combat_over = true
 			member._finish_victory()
 		_finish_victory()
-		if _solo_tiger() and player_view._rig._anim_state == "attack":
+		if _animate_solo() and player_view._rig._anim_state == "attack":
 			await get_tree().create_timer(player_view._rig._anim_duration - player_view._rig._anim_time).timeout
 			if generation != _combat_generation:
 				return

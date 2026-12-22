@@ -33,7 +33,7 @@ func _start() -> void:
 	var enemy = combat.enemies[0]
 	var before: int = enemy.hp
 	var rig = combat.player_view._rig
-	check(rig.tiger != null, "Tiger rig missing")
+	check(rig.motion != null, "Tiger rig missing")
 	combat._play_card(combat.hand[2], enemy)
 	check(enemy.hp == before - 15, "Crimson Frenzy did not resolve immediately")
 	check(enemy._hp_bar.value == before, "HP bar changed before the first rake")
@@ -67,7 +67,7 @@ func _start() -> void:
 	await _frames(32)
 	combat._on_end_turn_pressed()
 	await _frames(43)
-	check(rig.tiger.guarding, "Missing parry")
+	check(rig.motion.guarding, "Missing parry")
 	await _frames(60)
 	check(combat.player_view.hp == 80, "Guard did not protect hero")
 	var bite = combat.hand.filter(func(card): return card.id == "savage_bite")
@@ -122,11 +122,58 @@ func _start() -> void:
 	await _frames(40)
 	check(combat.enemies[0].hp == combat.enemies[0].max_hp, "Hit escaped previous fight")
 	combat.player_view.receive_damage(3)
-	var force = combat.player_view._rig.tiger.force
+	var force = combat.player_view._rig.motion.force
 	combat.player_view.receive_damage(15)
-	check(combat.player_view._rig.tiger.force > force, "Heavy attack should recoil further")
+	check(combat.player_view._rig.motion.force > force, "Heavy attack should recoil further")
 	combat.player_view.receive_damage(99)
 	await _frames(48)
 	check(not combat.player_view.visible, "Tiger defeat did not finish")
-	print("TIGER TEST FAILED" if failed else "TIGER TEST PASSED")
+	await _check_roster()
+	print("HERO TEST FAILED" if failed else "HERO TEST PASSED")
 	await _quit_practice(1 if failed else 0)
+
+func _check_roster() -> void:
+	for index in range(1, HANDS.size()):
+		var hero: String = HANDS.keys()[index]
+		picker.select(index)
+		picker.item_selected.emit(index)
+		await _frames(50)
+		var rig = combat.player_view._rig
+		var enemy = combat.enemies[0]
+		check(rig.motion != null and rig.motion._pieces.size() >= 5, hero + " missing joints")
+		for key in rig.motion._pieces:
+			var mesh = rig.motion._pieces[key]
+			check(mesh[2].size() == (mesh[0].size()-2)*3, hero + " invalid piece " + key)
+		var before: int = enemy.hp
+		combat._play_card(combat.hand[2], enemy)
+		check(enemy.hp < before and enemy._hp_bar.value == before, hero + " premature damage display")
+		check(enemy._pending_hits == 2 and rig.playing_combo(), hero + " missing combo")
+		for frame in 75:
+			await process_frame
+			if rig._anim_state == "attack":
+				var pending := 0
+				for beat in 2:
+					if rig.motion.impact_time(beat) > rig._anim_time + 0.000001:
+						pending += 1
+				check(enemy._pending_hits == pending, hero + " contact mismatch")
+		check(enemy._hp_bar.value == enemy.hp and rig._contacts.is_empty(), hero + " stale damage")
+		check(rig._anim_state == "idle", hero + " combo did not recover")
+		combat._play_card(combat.hand[2], null)
+		check(rig._anim_state == "defend", hero + " missing guard")
+		await _frames(32)
+		var attack = combat.hand[1]
+		combat._play_card(attack, enemy)
+		check(rig._anim_state == "attack" and rig.motion.move_id == attack.id, hero + " attack interrupted")
+		if hero == "duo":
+			check(rig.motion.bite and rig.motion.partner == "dog", "Dog attack assigned to wrong partner")
+		await _frames(50)
+		check(enemy._pending_hits == 0 and rig._anim_state == "idle", hero + " did not settle")
+		if hero == "python":
+			combat.player_view.add_status("slither", 2)
+			var molt = root.get_node("GameData").make_card_instance("python_fire", false)
+			combat.hand.append(molt)
+			combat._play_card(molt, enemy)
+			check(rig._anim_state == "attack" and enemy._pending_hits == 1, "Fire Molt interrupted by shedding")
+			await _frames(46)
+			check(enemy._pending_hits == 0, "Fire Molt hit never landed")
+		print("Checked ", hero)

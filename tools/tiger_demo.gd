@@ -1,10 +1,45 @@
 extends SceneTree
 
 # A small, repeatable encounter using the real combat screen and card data.
-const HANDS := [
-	["tiger_strike", "pounce", "crimson_frenzy", "tiger_defend", "primal_roar"],
-	["rending_claw", "savage_bite", "ferocious_swipe", "iron_pelt", "king_slayer"],
-]
+const HANDS := {
+	"tiger": [
+		["tiger_strike", "pounce", "crimson_frenzy", "tiger_defend", "primal_roar"],
+		["rending_claw", "savage_bite", "ferocious_swipe", "iron_pelt", "king_slayer"],
+	],
+	"chimp": [
+		["chimp_strike", "branch_kick", "twin_daggers", "chimp_defend", "canopy_leap"],
+		["venom_dart", "high_branch", "dagger_toss", "agile_feint", "skirmish"],
+	],
+	"eagle": [
+		["eagle_strike", "sky_dive", "feather_barrage", "eagle_defend", "updraft"],
+		["dive_bomb", "wind_wall", "thermal_glide", "stoop_strike", "cyclone_sweep"],
+	],
+	"shark": [
+		["shark_strike", "breach_strike", "maelstrom", "shark_defend", "deep_dive"],
+		["serrated_bite", "shark_deep_cuts", "megalodon_jaws", "riptide_slash", "kelp_armor"],
+	],
+	"wolf": [
+		["wolf_strike", "moonlit_lunge", "pack_frenzy", "wolf_defend", "call_the_pack"],
+		["frost_bite", "alpha_pounce", "feral_howl", "shadow_ambush", "wolf_winter_pursuit"],
+	],
+	"anteater": [
+		["anteater_strike", "tongue_snap", "twin_talons", "anteater_defend", "red_rally"],
+		["mound_rake", "root_supper", "tunnel_rush", "split_patrol", "clay_wall"],
+	],
+	"duo": [
+		["ember_swipe", "bay_and_bite", "duo_crossfire", "bramble_guard", "tandem_charge"],
+		["warning_bark", "darting_pounce", "shielding_dash", "rake_and_run", "two_against_the_pride"],
+	],
+	"armadillo": [
+		["armadillo_strike", "armadillo_tumble", "armadillo_ricochet", "armadillo_defend", "armadillo_dig"],
+		["armadillo_meteor_roll", "armadillo_tail_whip", "armadillo_tuck", "armadillo_spin_up", "armadillo_rockbreaker"],
+	],
+	"python": [
+		["python_snap", "python_constrict", "python_twins", "python_curl", "python_shed"],
+		["python_poised", "python_drop", "python_slap", "python_glide", "python_crush"],
+	],
+}
+var picker := OptionButton.new()
 var combat
 var deck_view
 var boss := false
@@ -22,7 +57,7 @@ func _start() -> void:
 		return
 	auto_accept_quit = false
 	root.close_requested.connect(_quit_practice)
-	root.title = "Lion Slayer  •  Tiger practice"
+	root.title = "Lion Slayer  •  Hero practice"
 	deck_view = load("res://scripts/ui/DeckViewerModal.gd").new()
 	root.add_child(deck_view)
 	deck_view.visibility_changed.connect(func(): combat.input_blocked = deck_view.visible)
@@ -35,10 +70,18 @@ func _start() -> void:
 	toolbar.add_theme_constant_override("separation", 12)
 	toolbar.z_index = 98
 	var title := Label.new()
-	title.text = "BENGAL RAVAGER    /    PRACTICE     "
+	title.text = "PRACTICE"
 	title.add_theme_color_override("font_color", Color("ffdc8d"))
 	title.add_theme_constant_override("outline_size", 5)
 	toolbar.add_child(title)
+	var data = root.get_node("GameData")
+	for hero in HANDS:
+		picker.add_item(data.HEROES[hero].name)
+	picker.custom_minimum_size = Vector2(224, 38)
+	picker.add_theme_color_override("font_color", Color("ffdc8d"))
+	picker.add_theme_stylebox_override("normal", load("res://scripts/ui/UITheme.gd").make_panel_style(Color("241910ec"), Color("e7b451"), 7))
+	picker.item_selected.connect(func(_index): _restart())
+	toolbar.add_child(picker)
 	_button(Button.new(), "Restart", _restart)
 	_button(matchup, "Fight boss", _swap)
 	_button(slow, "Slow motion", _speed)
@@ -69,10 +112,11 @@ func _restart() -> void:
 		combat.queue_free()
 	var run = root.get_node("RunState")
 	var data = root.get_node("GameData")
-	run.start_new_run("tiger")
+	var hero: String = HANDS.keys()[picker.selected]
+	run.start_new_run(hero)
 	run.base_energy = 8
 	run.deck.clear()
-	for cards in HANDS:
+	for cards in HANDS[hero]:
 		for id in cards:
 			run.deck.append(data.make_card_instance(id, false))
 	combat = load("res://scripts/combat/CombatScreen.gd").new()
