@@ -9,7 +9,8 @@ const ELBOW := Vector2(94, 159)
 const LEAD := Vector2(330, 174)
 const WRIST := Vector2(352, 238)
 const TAIL := Vector2(137, 358)
-const BEAT := 0.145
+# Seconds between contacts. The same clock drives joints, claw arcs, sound and HP.
+const BEAT := 0.30
 
 var contact := 0.16
 var hits := 1
@@ -63,8 +64,22 @@ func start(card: Dictionary, distance: float) -> float:
 	sweep = card.get("target") == "all_enemies"
 	reverse = id in ["bleed_slash", "rending_claw"]
 	travel = distance
-	contact = 0.265 if leap else (0.205 if heavy else 0.165)
-	return contact + BEAT * (hits - 1) + (0.32 if heavy else 0.235)
+	contact = 0.285 if leap else (0.235 if heavy else 0.20)
+	return duration()
+
+func impact_time(index: int) -> float:
+	return contact + BEAT * index
+
+func duration() -> float:
+	return impact_time(hits - 1) + (0.365 if heavy else 0.315)
+
+func upswing(index: int) -> bool:
+	return (index % 2 == 1) != reverse
+
+# A continuous pulse with a short hold. Negative time lets a joint lead contact.
+func _pulse(t: float, start: float, peak: float, release: float, end: float) -> float:
+	return smoothstep(start, peak, t) - smoothstep(release, end, t)
+
 
 func _pivot(point: Vector2, angle: float) -> Transform2D:
 	return Transform2D(angle, point - point.rotated(angle))
@@ -104,36 +119,52 @@ func draw(view: Control, clock: float, state: String, time: float, duration: flo
 	var progress := clampf(time / maxf(duration, 0.01), 0.0, 1.0)
 	match state:
 		"attack":
-			var end := contact + (hits - 1) * BEAT
-			var wind := contact * 0.41
-			var load_up := smoothstep(0.0, wind, time) - smoothstep(wind, contact, time)
+			var end := impact_time(hits - 1)
+			var wind := contact * 0.38
+			var load_up := _pulse(time, 0.0, wind, wind, contact)
 			var drive := smoothstep(wind, contact, time)
-			var recover := smoothstep(end + (0.055 if heavy else 0.028), duration, time)
+			var recover := smoothstep(end + 0.082, duration, time)
 			var reach := drive - recover
-			var swipe := reach
-			# Open the shoulder again between rakes. Each contact has its own hold.
-			for i in range(hits - 1):
-				var beat := time - contact - i * BEAT
-				swipe -= 0.89 * (smoothstep(0.013, 0.079, beat) - smoothstep(0.079, BEAT, beat))
+			var pull := 0.0
+			var arc := 0.0
+			var finish := 0.0
+			# Stay in range while the shoulder resets. The forearm sweeps through
+			# contact, winds up low for a backhand, then rakes down on the finisher.
+			for i in hits:
+				var t := time - impact_time(i)
+				var direction := -1.0 if upswing(i) else 1.0
+				arc += direction * (_pulse(t, -0.035, 0.071, 0.084, 0.18) * 0.54
+					- _pulse(t, -0.17, -0.09, -0.068, 0.022) * 0.43)
+				finish += _pulse(t, 0.0, 0.066, 0.08, 0.176)
+				if i < hits - 1:
+					pull += _pulse(t, 0.048, 0.166, 0.184, BEAT)
+			var swipe := smoothstep(wind + 0.018, contact, time) - recover - 0.78 * pull
 			advance = travel * reach - load_up * 10.0
-			lift = (46.0 if leap else 10.0) * sin(PI * drive) + (18.0 if leap else 6.0) * sin(PI * recover)
-			hips += Vector2(14 * swipe, (42 if leap else 24) * load_up + 13 * reach)
-			lean += -0.13 * load_up + (0.36 if bite else 0.23) * reach + 0.09 * swipe
-			nod += -0.13 * reach + (0.27 if bite else 0.05) * swipe
+			lift = (48.0 if leap else 13.0) * sin(PI * drive) + (20.0 if leap else 9.0) * sin(PI * recover)
+			var land := _pulse(time, duration - 0.098, duration - 0.047, duration - 0.04, duration)
+			hips += Vector2(14 * swipe - 10 * pull, (42 if leap else 24) * load_up + 13 * reach + 9 * finish + 7 * land)
+			lean += -0.13 * load_up + (0.36 if bite else 0.23) * reach + 0.09 * swipe - 0.14 * pull + 0.045 * finish
+			nod += -0.13 * reach + (0.27 if bite else 0.05) * swipe + 0.09 * pull - 0.06 * finish
 			arm += 0.24 * load_up - (0.38 if bite else 2.56) * swipe
-			if reverse:
-				claw += 0.67 * load_up - 0.49 * swipe
+			claw += -0.26 * load_up + (0.23 if bite else 1.40) * swipe
+			if not bite:
+				claw += arc
+				arm += arc * 0.24
 			if sweep:
 				arm += 0.24 * swipe
 				claw += 0.27 * swipe
-			claw += -0.26 * load_up + (0.23 if bite else 1.40) * swipe
 			lead += 0.32 * load_up - 0.78 * (reach - swipe) - 0.31 * swipe
-			paw += -0.45 * load_up + (0.48 if sweep else 0.26) * swipe
-			tail += 0.31 * load_up - 0.37 * reach + 0.24 * sin(recover * TAU)
+			paw += -0.45 * load_up + (0.48 if sweep else 0.26) * swipe - 0.28 * pull
+			tail += 0.31 * load_up - 0.37 * reach + 0.24 * sin(recover * TAU) + 0.24 * pull - 0.12 * finish
 		"defend":
-			brace = smoothstep(0.0, 0.22, progress) - smoothstep(0.54, 1.0, progress)
+			brace = _pulse(progress, 0.0, 0.30, 0.54, 1.0)
+			# Compress on planting the guard, then ease the shoulders back up.
+			hips.y += 7 * _pulse(progress, 0.14, 0.34, 0.35, 0.57)
+			tail += 0.24 * _pulse(progress, 0.22, 0.51, 0.58, 1.0)
 		"roar":
-			var roar := sin(PI * progress)
+			var roar := _pulse(progress, 0.0, 0.38, 0.53, 1.0)
+			nod += 0.09 * _pulse(progress, 0.0, 0.14, 0.15, 0.32)
+			hips.y += 12 * _pulse(progress, 0.0, 0.16, 0.17, 0.37)
 			lean -= 0.105 * roar
 			nod -= 0.26 * roar
 			arm += 0.28 * roar

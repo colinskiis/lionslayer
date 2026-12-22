@@ -140,16 +140,21 @@ func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bo
 
 	queue_redraw()
 
-# Only visual cues are queued. A fast follow-up finishes pending impacts
-# immediately, so no previously played card can interrupt the next swing.
+func playing_combo() -> bool:
+	return tiger != null and _anim_state == "attack" and tiger.hits > 1
+
+func stop_after_hit(index: int) -> void:
+	tiger.hits = index + 1
+	_anim_duration = tiger.duration()
+
 func cancel_contacts() -> void:
 	_contacts.clear()
 
 func at_contact(hit: int, callback: Callable) -> void:
-	_contacts.append({"time": tiger.contact + hit * TigerMotion.BEAT, "callback": callback})
+	_contacts.append({"time": tiger.impact_time(hit), "callback": callback})
 
 func finish_contacts(until := INF) -> void:
-	while not _contacts.is_empty() and _contacts.front().time <= until:
+	while not _contacts.is_empty() and _contacts.front().time <= until + 0.000001:
 		var cue: Callable = _contacts.pop_front().callback
 		if cue.is_valid():
 			cue.call()
@@ -172,13 +177,13 @@ func play_defend() -> void:
 	finish_contacts()
 	_anim_state = "defend"
 	_anim_time = 0.0
-	_anim_duration = 0.36
+	_anim_duration = 0.445 if tiger else 0.36
 
 func play_roar() -> void:
 	finish_contacts()
 	_anim_state = "roar"
 	_anim_time = 0.0
-	_anim_duration = 0.50
+	_anim_duration = 0.57 if tiger else 0.50
 
 func play_hit(damage := 6, blocked := false, timed := false) -> void:
 	if _anim_state == "death":

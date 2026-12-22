@@ -15,7 +15,10 @@ func _start() -> void:
 	super()
 	if not combat:
 		return
-	root.get_node("AudioManager").muted = true
+	# Exercise sound dispatch, with no audible output.
+	var audio = root.get_node("AudioManager")
+	AudioServer.set_bus_mute(0, true)
+	audio.muted = false
 	await _frames(100)
 	# Exercise real button hit-testing, not just the connected method.
 	for speed in [0.3, 1.0]:
@@ -34,9 +37,22 @@ func _start() -> void:
 	combat._play_card(combat.hand[2], enemy)
 	check(enemy.hp == before - 15, "Crimson Frenzy did not resolve immediately")
 	check(enemy._hp_bar.value == before, "HP bar changed before the first rake")
-	for n in 3:
-		await _frames(12 if n == 0 else 9)
-		check(enemy._hp_bar.value == before - 5 * (n + 1), "Missing rake %d" % (n + 1))
+	var sound_index: int = audio._next_player
+	var strikes := 0
+	for frame in range(1, 52):
+		await process_frame
+		while sound_index != audio._next_player:
+			var stream = audio._players[sound_index].stream
+			sound_index = (sound_index + 1) % audio._players.size()
+			if not stream.resource_path.contains("/tiger_"):
+				continue
+			var cue := "tiger_up.wav" if strikes == 1 else "tiger_down.wav"
+			check(stream.resource_path.ends_with(cue), "Incorrect slash direction")
+			check(stream.get_length() < 0.25, "Slash tail overlaps next contact")
+			check(abs(frame - (12 + strikes * 18)) <= 1, "Unexpected sound at frame %d" % frame)
+			strikes += 1
+		check(enemy._hp_bar.value == before - 5 * strikes, "Sound and damage out of sync")
+	check(strikes == 3, "Expected three distinct contacts")
 	await _frames(25)
 	check(rig._contacts.is_empty() and rig._anim_state == "idle", "Unfinished combo")
 	combat._play_card(combat.hand[1], enemy)
@@ -68,6 +84,9 @@ func _start() -> void:
 	await _frames(3)
 	combat._play_card(combat.hand[0], enemy)
 	await _frames(30)
+	check(enemy._pending_hits == 1 and combat._after_combo.is_valid(), "Fast input interrupted combo")
+	await _frames(55)
+	check(not combat._after_combo.is_valid() and enemy.hp == enemy.max_hp - 21, "Follow-up did not play")
 	check(enemy._pending_hits == 0 and enemy._hp_bar.value == enemy.hp, "Rapid play left stale cues")
 	enemy.block = 10
 	var hp: int = enemy.hp
@@ -82,7 +101,23 @@ func _start() -> void:
 	check(not enemy.visible, "Boss stayed visible")
 	_restart()
 	await _frames(15)
+	enemy = combat.enemies[0]
+	enemy.hp = 9
+	combat._play_card(combat.hand[2], enemy)
+	await _frames(20)
+	check(enemy._hp_bar.value == 4 and enemy._rig._anim_state != "death", "Second hit came too early")
+	await _frames(13)
+	check(enemy._rig._anim_state == "death" and combat.player_view._rig._contacts.is_empty(), "Two-hit finish")
+	_restart()
+	await _frames(15)
 	combat._play_card(combat.hand[2], combat.enemies[0])
+	combat._on_end_turn_pressed()
+	check(combat._end_after_combo, "End turn interrupted combo")
+	await _frames(70)
+	check(not combat.is_player_turn and not combat._end_after_combo, "End turn did not resume")
+	_restart()
+	combat._play_card(combat.hand[2], combat.enemies[0])
+	combat._play_card(combat.hand[0], combat.enemies[0])
 	_restart()
 	await _frames(40)
 	check(combat.enemies[0].hp == combat.enemies[0].max_hp, "Hit escaped previous fight")

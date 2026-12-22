@@ -293,6 +293,9 @@ func _build_sounds() -> void:
 	_streams["card_play"] = _make_card_play()
 	_streams["card_exhaust"] = _make_exhaust_burn()
 	_streams["slash"] = _make_claw_slash()
+	# Single accents trimmed from slash_1 and slash_2 for alternating tiger strikes.
+	_streams["tiger_down"] = preload("res://assets/sfx/tiger_down.wav")
+	_streams["tiger_up"] = preload("res://assets/sfx/tiger_up.wav")
 	_streams["heavy_hit"] = _make_heavy_impact()
 	_streams["block"] = _make_shield_clang()
 	_streams["buff"] = _make_chord_shimmer([392.0, 493.88, 587.33, 783.99], 0.34)
