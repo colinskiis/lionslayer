@@ -279,7 +279,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	hands.targets.clear()
 	_skip_relic_btn.disabled = false
 	_choice_hint.visible = party != null
-	_choice_hint.text = "Choose together. A tied pick goes to one player at random. Others draw from the remaining relics."
+	_choice_hint.text = "Pick a relic. A tie starts an automatic thumb war! Each contender has an equal chance to win."
 	offer = saved.duplicate(true)
 	if saved.is_empty():
 		offer = {"kind": kind, "cub": recruited_cub, "unlock": unlocked_hero}
@@ -623,5 +623,40 @@ func receive_relic(rid: String, wanted: String) -> void:
 		RunState.add_relic(rid)
 		AudioManager.play("buff")
 	if rid != wanted:
-		_heading(_rewards_vbox, "Shared pick went to your partner. You drew another relic." if rid != "" else "No unclaimed relics remain.", 16)
+		_heading(_rewards_vbox, "Your partner won the thumb war. You drew another relic." if rid != "" else "No unclaimed relics remain.", 16)
 	_resolve("choices")
+
+# A contest is cosmetic. Keep the authoritative award available for Save & Quit
+# even when a player is partway through the animation on a slower machine.
+var contest: Control
+var _award := ""
+var _wanted := ""
+
+func show_draw(rounds: Array, rid: String, wanted: String) -> void:
+	if rounds.is_empty():
+		receive_relic(rid, wanted)
+		return
+	_award = rid
+	_wanted = wanted
+	hands.hide()
+	var showpiece := preload("res://scripts/ui/ThumbWar.gd").new()
+	contest = showpiece
+	add_child(contest)
+	var fit := minf(size.x / 1280, size.y / 620)
+	for duel in rounds:
+		var item := _choice_row.get_child(offer.choices.find(duel.relic))
+		var art: TextureRect = item.get_meta("art")
+		showpiece.origins[duel.relic] = (art.get_global_rect().get_center() - get_global_rect().get_center()) / fit + showpiece.CENTER
+	showpiece.finished.connect(finish_contest)
+	showpiece.play(rounds, party.party_ids, party.party_names)
+
+func finish_contest() -> void:
+	if not contest: return
+	cancel_contest()
+	receive_relic(_award, _wanted)
+
+func cancel_contest() -> void:
+	if contest:
+		contest.set_process(false)
+		contest.queue_free()
+		contest = null

@@ -2,10 +2,10 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-14"
+const BEACON := "LionSlayer-LAN-15"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
-const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "end_countdown", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
+const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
 
 @onready var main = get_parent()
 @onready var local: CombatScreen = main._combat_screen
@@ -38,6 +38,10 @@ var active := false
 var at_map := false
 var fighting := false
 var hero := ""
+var hero_ready := false
+var party_names := []
+var lobby := preload("res://scripts/coop/HeroLobby.gd").new()
+var rules := Label.new()
 var checkpoint := ""
 var pending := false
 var sequence := 0
@@ -84,7 +88,7 @@ func _set_mode(use_nearby: bool) -> void:
 	address.placeholder_text = "Enter the host’s Nearby code to join" if nearby else "Host IP address · auto-filled when discovered"
 	join_btn.text = "Join with code" if nearby else "Join game"
 	host_btn.text = ("Host nearby" if nearby else "Host game") + "  ·  " + RunState.LEVELS[level]
-	info.text = "Keep Wi-Fi on. Host to get a code, or enter a friend’s code." if nearby else "Your hero  ·  " + GameData.HEROES[hero].name
+	info.text = "Keep Wi-Fi on. Host to get a code, or enter a friend’s code." if nearby else "Host or join a game, then choose your hero together."
 
 	if not nearby:
 		udp = PacketPeerUDP.new()
@@ -110,7 +114,7 @@ func _start_bridge() -> void:
 func _bridge_error(message: String) -> void:
 	var retry := "" if hosting else room_code
 	close()
-	open(hero, message)
+	open(message)
 	address.text = retry
 
 func _poll_bridge(now: int) -> void:
@@ -158,7 +162,14 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color(0.035, 0.025, 0.04, 0.98)
+	color = Color("130d11")
+	var scenery := TextureRect.new()
+	scenery.texture = UITheme.load_tex(GameData.ACTS[0].bg)
+	scenery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scenery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	scenery.modulate.a = 0.27
+	scenery.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(scenery)
 	z_index = 200
 	UITheme.backdrop(self)
 	var center := CenterContainer.new()
@@ -169,9 +180,9 @@ func _ready() -> void:
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for edge in ["top","bottom","left","right"]:
-		margin.add_theme_constant_override("margin_" + edge, 32)
+		margin.add_theme_constant_override("margin_" + edge, 18)
 	panel.add_child(margin)
-	column.add_theme_constant_override("separation", 14)
+	column.add_theme_constant_override("separation", 9)
 	margin.add_child(column)
 	var title := Label.new()
 	title.text = "Co-op  ·  2–4 players  ·  v" + version
@@ -179,16 +190,19 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
-	var rules := Label.new()
 	rules.text = "Use the same game version and connection mode on every Mac.\nVote on the route together. The host sets difficulty. Everyone must end their turn.\nEnemies attack everyone. If one hero falls, the run ends."
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(rules)
-	info.custom_minimum_size = Vector2(490, 64)
+	info.custom_minimum_size = Vector2(510, 54)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_color_override("font_color", UITheme.COL_EMERALD)
+	info.add_theme_color_override("font_color", Color("ffe4ac"))
+	info.add_theme_constant_override("outline_size", 5)
 	column.add_child(info)
+	column.add_child(lobby)
+	lobby.picked.connect(_pick_hero)
+	lobby.ready_pressed.connect(_toggle_ready)
 	address.placeholder_text = "Host IP address · auto-filled when discovered"
 	address.max_length = 45
 	address.text_submitted.connect(func(_value):
@@ -199,9 +213,16 @@ func _ready() -> void:
 	nearby = _supports_nearby()
 	_button(host_btn, "Host game", host_game)
 	_button(join_btn, "Join game", join_game)
-	_button(resume, "Resume together", begin.bind(true))
-	_button(start, "Start together", _new_game)
-	_button(Button.new(), "Back to heroes", close)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 24)
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(actions)
+	_button(Button.new(), "Back to heroes", close, actions)
+	_button(resume, "Resume together", begin.bind(true), actions)
+	_button(start, "Start together", _new_game, actions)
+	for btn in [start, resume, host_btn, join_btn]:
+		btn.custom_minimum_size.x = 210
+		btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color("502f16ea"), UITheme.COL_GOLD))
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_join_failed)
 	multiplayer.server_disconnected.connect(_disconnected)
@@ -213,15 +234,19 @@ func _ready() -> void:
 				guests.erase(id)
 				_lobby())
 
-func _button(btn: Button, title: String, callback: Callable) -> void:
+func _button(btn: Button, title: String, callback: Callable, parent: Container = column) -> void:
 	btn.text = title
 	btn.custom_minimum_size.y = 40
 	UITheme.style_button(btn, UITheme.COL_GOLD)
 	btn.pressed.connect(callback)
-	column.add_child(btn)
+	parent.add_child(btn)
 
-func open(selected: String, message := "") -> void:
-	hero = selected
+func open(message := "") -> void:
+	hero = ""
+	hero_ready = false
+	rules.show()
+	lobby.hide()
+	start.disabled = false
 	hosting = false
 	deadline = 0
 	level = main._title_screen.difficulty
@@ -229,13 +254,10 @@ func open(selected: String, message := "") -> void:
 	show()
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	if message: info.text = message
-	var unlocked := Compendium.is_hero_unlocked(hero)
-	if not unlocked:
-		info.text = "Choose an unlocked hero first."
-	mode_btn.visible = unlocked and _supports_nearby()
-	host_btn.visible = unlocked
-	join_btn.visible = unlocked
-	address.visible = unlocked
+	mode_btn.visible = _supports_nearby()
+	host_btn.show()
+	join_btn.show()
+	address.show()
 	address.clear()
 	resume.hide()
 	start.hide()
@@ -293,22 +315,67 @@ func host_game() -> void:
 	host_address = "  ·  ".join(ips) if ips.size() else "Check Wi-Fi in System Settings"
 	_lobby()
 
+func _profile_name() -> String:
+	return str(Compendium.profiles[Compendium.active_profile_idx].name).strip_edges().left(20)
+
+func _pick_hero(id: String) -> void:
+	if not peer or active or confirming or hero_ready or not Compendium.is_hero_unlocked(id):
+		return
+	AudioManager.play("click")
+	hero = id
+	_sync_pick()
+
+func _toggle_ready() -> void:
+	if not peer or active or confirming or hero.is_empty():
+		return
+	AudioManager.play("click")
+	hero_ready = not hero_ready
+	_sync_pick()
+
+func _sync_pick() -> void:
+	if hosting:
+		_lobby()
+	else:
+		_send("select", [hero, hero_ready])
+
+func _party_ready() -> bool:
+	return hero_ready and not guests.is_empty() and guests.values().all(func(g): return g.hero_ready)
+
+func _show_lobby(players: Array, own: int, locked: bool) -> void:
+	my_slot = own
+	party_size = players.size()
+	party_names = players.map(func(p): return p[0])
+	rules.hide()
+	lobby.refresh(players, own, locked)
+	if locked:
+		info.text = "Waiting for everyone to confirm the new run…"
+		return
+	var count := players.filter(func(p): return p[2]).size()
+	var line := "%s   •   %d / %d ready" % [RunState.LEVELS[level], count, party_size]
+	if hosting:
+		if party_size == 1: line += "   •   Waiting for players…"
+		info.text = ("Nearby code   " if nearby else "Host IP   ") + host_address + "\n" + line
+	else:
+		info.text = "Joined " + players[0][0] + "’s party\n" + line
+
 func _lobby() -> void:
-	party_size = 1 + guests.size()
-	var names := PackedStringArray()
-	var matches := not checkpoint.is_empty() and saved_size == party_size
-	var old_matches := not previous_key.is_empty() and saved_size == party_size
+	var players := [[_profile_name(), hero, hero_ready]]
+	var matches := not checkpoint.is_empty() and saved_size == guests.size() + 1
+	var old_matches := not previous_key.is_empty() and saved_size == guests.size() + 1
 	for guest in guests.values():
-		names.append(GameData.HEROES[guest.hero].species)
+		players.append([guest.name, guest.hero, guest.hero_ready])
 		matches = matches and checkpoint in guest.keys_saved
 		old_matches = old_matches and previous_key in guest.keys_saved
-	var summary := ", ".join(names) if names.size() else "Waiting for players…"
-	info.text = ("Nearby code  ·  " if nearby else "Host IP  ·  ") + "%s\n%d / 4 connected  ·  %s" % [host_address, party_size, summary]
-	start.visible = not guests.is_empty()
+	_show_lobby(players, 0, confirming)
+	start.visible = not confirming and not guests.is_empty()
+	start.disabled = not _party_ready()
 	resume.visible = start.visible and (matches or old_matches)
 	resume.set_meta("key", checkpoint if matches else previous_key)
 	start.text = "New run · replace co-op saves" if checkpoint or guests.values().any(func(g): return g.keys_saved.size() > 0) else "Start together"
-	_send("lobby", [party_size, level, GameData.HEROES[hero].species])
+	var slot := 1
+	for id in guests:
+		_send("lobby", [players, level, slot, confirming], id)
+		slot += 1
 
 func join_game() -> void:
 	handshake = false
@@ -343,7 +410,9 @@ func _join_peer(ip: String, port: int) -> void:
 
 func _new_game() -> void:
 	if hosting:
+		if confirming or not _party_ready(): return
 		confirming = true
+		_lobby()
 		start.hide()
 		resume.hide()
 		peer.refuse_new_connections = true
@@ -370,7 +439,7 @@ func _connected() -> void:
 	for key in [checkpoint, previous_key]:
 		if key:
 			keys.append(key)
-	_send("hello", [BEACON, hero, keys])
+	_send("hello", [BEACON, _profile_name(), keys])
 
 func _join_failed() -> void:
 	if not peer:
@@ -381,7 +450,7 @@ func _join_failed() -> void:
 	var attempted := address.text
 	var issue := "Host reached, but the lobby didn’t respond. Check v%s on both Macs." % version if handshake else "No reply from %s. Check the IP and use the same non-guest Wi-Fi." % attempted
 	close()
-	open(hero, issue + "\nAllow Lion Slayer in Privacy & Security → Local Network on both Macs.")
+	open(issue + "\nAllow Lion Slayer in Privacy & Security → Local Network on both Macs.")
 	address.text = attempted
 
 func _disconnected() -> void:
@@ -403,7 +472,7 @@ func _disconnected() -> void:
 		main._return_to_title()
 	else:
 		close()
-	open(hero, "Connection ended. Reconnect to resume the last shared save.")
+	open("Connection ended. Reconnect to resume the last shared save.")
 
 func _drop_connection() -> void:
 	_stop_bridge()
@@ -423,6 +492,7 @@ func close() -> void:
 	chest_choices = []
 	chest_picks.clear()
 	chest_points.clear()
+	main._reward_screen.cancel_contest()
 	main._reward_screen.party = null
 	active = false
 	fighting = false
@@ -444,6 +514,8 @@ func close() -> void:
 	main._map_screen.ink.party = null
 	main._map_screen.ink.set_party([])
 	party_ids.clear()
+	party_names.clear()
+	lobby.hide()
 	main._map_screen.can_choose = true
 	main._top_hud._potion_popup.set_item_disabled(1, false)
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
@@ -490,17 +562,22 @@ func _receive(kind: String, data: Array) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if hosting:
 		if kind == "hello" and not active and not confirming and not guests.has(sender):
-			if data.size() != 3 or data[0] != BEACON or not GameData.HEROES.has(data[1]) or not data[2] is Array or guests.size() >= MAX_PLAYERS - 1:
+			if data.size() != 3 or data[0] != BEACON or not data[1] is String or not data[2] is Array or guests.size() >= MAX_PLAYERS - 1:
 				peer.disconnect_peer(sender)
 				return
-			guests[sender] = {"hero":data[1], "keys_saved":data[2], "accepted":true, "ready":false, "saved":false, "ack":0, "digest":-1}
+			guests[sender] = {"name":data[1].strip_edges().left(20), "hero":"", "hero_ready":false, "keys_saved":data[2], "accepted":true, "ready":false, "saved":false, "ack":0, "digest":-1}
 			_lobby()
 			return
 		if not guests.has(sender):
 			return
 		var guest: Dictionary = guests[sender]
 		if not active:
-			if confirming and kind == "accept":
+			if not confirming and kind == "select" and data.size() == 2 and data[0] is String and GameData.HEROES.has(data[0]) and data[1] is bool:
+				if not guest.hero_ready or guest.hero == data[0]:
+					guest.hero = data[0]
+					guest.hero_ready = data[1]
+					_lobby()
+			elif confirming and kind == "accept":
 				guest.accepted = true
 				_check_accepts()
 		elif quitting:
@@ -551,7 +628,9 @@ func _receive(kind: String, data: Array) -> void:
 	if not active:
 		if kind == "lobby":
 			deadline = 0
-			info.text = "Connected to %s  ·  %d / 4 players  ·  %s\nWaiting for the host to start…" % [data[2], data[0], RunState.LEVELS[data[1]]]
+			level = data[1]
+			confirming = data[3]
+			_show_lobby(data[0], data[2], confirming)
 		elif kind == "confirm":
 			info.text = "Start a new run together? This replaces your guest checkpoint."
 			awaiting_new_run = true
@@ -565,6 +644,7 @@ func _receive(kind: String, data: Array) -> void:
 			party_size = data[2]
 			party_ids = data[3]
 			my_slot = data[4]
+			if data[0] == "": hero = party_ids[my_slot]
 			resume.set_meta("key", data[0])
 			begin(data[0] != "")
 		return
@@ -579,7 +659,7 @@ func _receive(kind: String, data: Array) -> void:
 				_resume_room()
 		"picks":
 			if data[0] == checkpoint and not chest_choices.is_empty():
-				_update_picks(data[1], data[2])
+				_update_picks(data[1], data[2], data[3])
 		"voting":
 			if at_map and data == [checkpoint]: _open_ballot()
 		"votes":
@@ -623,7 +703,7 @@ func _receive(kind: String, data: Array) -> void:
 					main._on_combat_lost()
 
 func begin(continuing: bool) -> void:
-	if active or not peer or (hosting and guests.is_empty()):
+	if active or not peer or (hosting and (guests.is_empty() or (not continuing and not _party_ready()) or (continuing and not resume.visible))):
 		return
 	var key: String = resume.get_meta("key", "") if continuing else ""
 	deadline = 0
@@ -650,7 +730,9 @@ func begin(continuing: bool) -> void:
 	main._reward_screen.party = self
 	main._map_screen.party = self
 	main._map_screen.ink.party = self
-	main._map_screen.ink.set_party(party_ids)
+	if not continuing:
+		main._map_screen.ink.set_party(party_ids)
+	lobby.hide()
 	hide()
 	status.show()
 	status.text = "Co-op  ·  Choose a blessing"
@@ -973,7 +1055,7 @@ func _sync(data: Array) -> void:
 	for i in local.enemies.size():
 		_sync_fighter(local.enemies[i], data[4][i])
 	_show_party(data[5], data[6])
-	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready or local.end_countdown != data[2].end_countdown:
+	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
 		_restore(local, HAND, data[2])
 		if new_turn:
 			local._animate_card_draw(local.hand.duplicate())
@@ -1144,6 +1226,7 @@ func save_and_quit() -> void:
 		_send("save_quit", [checkpoint])
 
 func _save_for_exit(key: String) -> bool:
+	main._reward_screen.finish_contest()
 	var payload := fight_start if fighting else RunState.snapshot(main._capture_resume_info())
 	payload.resume.next_guide = next_guide
 	if not _save_map(key, payload): return false
@@ -1167,24 +1250,36 @@ func _resume_room() -> void:
 		_fight(saved.enemies, saved.kind)
 	else:
 		if saved.screen == "reward" and saved.get("offer", {}).get("kind") == "treasure":
-			chest_choices = saved.offer.get("choices", [])
+			# Earlier versions offered three choices to a party of two.
+			if saved.offer.has("choices"):
+				chest_choices = saved.offer.choices.slice(0, party_size)
+				saved.offer.choices = chest_choices
 		main._restore_room(saved)
 
 func _shared_relics() -> Array:
 	var pool := []
 	var specials := []
+	var spare := []
+	var party := [RunState]
+	for teammate in local.teammates:
+		party.append(teammate.run_state)
 	for rid in GameData.RELICS:
-		if not RunState.can_offer_relic(rid, "treasure"): continue
-		if not local.teammates.all(func(m): return m.run_state.can_offer_relic(rid, "treasure")): continue
+		if not party.all(func(run): return run.can_offer_relic(rid, "treasure")): continue
 		if rid in GameData.SLASH_RELICS:
 			specials.append(rid)
 		elif GameData.RELICS[rid].rarity in ["common","uncommon","rare"]:
 			pool.append(rid)
+		elif GameData.RELICS[rid].rarity == "guardian" and GameData.RELICS[rid].guardian <= RunState.act_index:
+			# Late in a run the party may own every ordinary relic between them.
+			if rid in RunState.ENERGY_RELICS and party.any(func(run): return run.energy_capped()): continue
+			if rid == "golden_seed" and party.any(func(run): return run.has_relic("shackled_mane")): continue
+			spare.append(rid)
 	var choices := []
 	if not specials.is_empty() and RunState.rng.randi_range(1, 3) == 1:
 		choices.append(specials.pop_at(RunState.rng.randi_range(0, specials.size()-1)))
-	while choices.size() < maxi(3, party_size) and not pool.is_empty():
-		choices.append(pool.pop_at(RunState.rng.randi_range(0, pool.size()-1)))
+	for source in [pool, specials, spare]:
+		while choices.size() < party_size and not source.is_empty():
+			choices.append(source.pop_at(RunState.rng.randi_range(0, source.size()-1)))
 	return choices
 
 func pick_relic(rid: String) -> void:
@@ -1198,6 +1293,7 @@ func _record_pick(slot: int, rid: String) -> void:
 	if rid != "" and rid not in chest_choices: return
 	chest_picks[slot] = rid
 	var awards := {}
+	var contests := []
 	if chest_picks.size() == party_size:
 		# Reserve every uncontested pick before assigning consolation prizes.
 		var remaining := chest_choices.duplicate()
@@ -1207,22 +1303,32 @@ func _record_pick(slot: int, rid: String) -> void:
 			if contenders.is_empty(): continue
 			var winner = contenders.pop_at(RunState.rng.randi_range(0, contenders.size()-1))
 			awards[winner] = choice
+			if not contenders.is_empty():
+				# Keep the presentation order independent of network arrival order.
+				var order := contenders.duplicate()
+				order.sort()
+				var variant := RunState.rng.randi_range(0, 11)
+				if order.size() > 1:
+					var finalist = order.pop_at(RunState.rng.randi_range(0, order.size()-1))
+					order.push_front(finalist)
+				order.insert(variant % 2, winner)
+				contests.append({"relic":choice, "winner":winner, "slots":order, "variant":variant})
 			remaining.erase(choice)
 			redraw.append_array(contenders)
 		while not redraw.is_empty() and not remaining.is_empty():
 			var player = redraw.pop_at(RunState.rng.randi_range(0, redraw.size()-1))
 			awards[player] = remaining.pop_at(RunState.rng.randi_range(0, remaining.size()-1))
-	_send("picks", [checkpoint, chest_picks, awards])
-	_update_picks(chest_picks, awards)
+	_send("picks", [checkpoint, chest_picks, awards, contests])
+	_update_picks(chest_picks, awards, contests)
 
-func _update_picks(picks: Dictionary, awards: Dictionary) -> void:
+func _update_picks(picks: Dictionary, awards: Dictionary, contests: Array) -> void:
 	chest_picks = picks
 	if picks.size() < party_size:
 		status.text = "Relics chosen  ·  %d/%d" % [picks.size(), party_size]
 		return
 	chest_choices = []
 	status.text = "Co-op  ·  Finish the room to regroup"
-	main._reward_screen.receive_relic(awards.get(my_slot, ""), picks[my_slot])
+	main._reward_screen.show_draw(contests, awards.get(my_slot, ""), picks[my_slot])
 
 func point_chest(point: Vector2) -> void:
 	if not peer or chest_choices.is_empty(): return

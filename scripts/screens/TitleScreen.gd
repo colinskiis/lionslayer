@@ -8,7 +8,7 @@ signal compendium_pressed
 signal settings_pressed
 signal switch_profile_pressed
 
-signal coop_requested(hero: String)
+signal coop_requested
 var difficulty := 0
 var _level_button := Button.new()
 var _level_picker := PopupPanel.new()
@@ -112,7 +112,7 @@ func _build_ui() -> void:
 	coop.text = "Co-op"
 	coop.custom_minimum_size = Vector2(76, 38)
 	UITheme.style_button(coop, UITheme.COL_EMERALD)
-	coop.pressed.connect(func(): coop_requested.emit(_selected_hero))
+	coop.pressed.connect(func(): coop_requested.emit())
 	left_box.add_child(coop)
 
 	var title_col := VBoxContainer.new()

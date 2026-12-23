@@ -41,8 +41,6 @@ var _black_label := Label.new()
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var turn_ready := false
-var end_countdown := false
-var _end_revision := 0
 var combat_over: bool = false
 var input_blocked: bool = false
 var _combat_generation: int = 0
@@ -386,9 +384,7 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
-	_end_revision += 1
 	turn_ready = false
-	end_countdown = false
 	_combat_generation += 1
 	_after_combo = Callable()
 	_end_after_combo = false
@@ -852,7 +848,7 @@ func _refresh_all_ui() -> void:
 	_discard_btn.set_count(discard_pile.size())
 	_exhaust_label.text = "Exhaust: %d" % exhaust_pile.size()
 	_end_turn_btn.disabled = not (is_player_turn or turn_ready) or combat_over or _end_after_combo
-	_end_turn_btn.set_cancel(turn_ready and not combat_over, end_countdown)
+	_end_turn_btn.set_cancel(turn_ready and not combat_over)
 
 	_cancel_aim_btn.visible = pending_potion_idx >= 0 or selected_card_widget != null or _sticky_card_mode
 
@@ -1759,26 +1755,18 @@ func _on_end_turn_pressed() -> void:
 		AudioManager.play("click")
 	if host.network:
 		host.network.played(self, "Ready" if turn_ready else "Back in play", "end", null)
-	_refresh_all_ui()
-	host._check_ready()
+	# The host accepts cancellations until the last player commits. Clear
+	# readiness for everyone synchronously before any end-of-turn effects.
+	if not host.turn_ready or not host.teammates.all(func(member): return member.turn_ready):
+		_refresh_all_ui()
+		return
+	host._end_party_turn()
 
-# Never undo damage, discard or random effects. Wait until the party commits.
-func _check_ready() -> void:
-	_end_revision += 1
-	var revision := _end_revision
+func _end_party_turn() -> void:
 	var party := [self]
 	party.append_array(teammates)
-	var ready := party.all(func(member): return member.turn_ready)
-	for member in party:
-		member.end_countdown = ready
-	_end_turn_btn.set_cancel(turn_ready, ready)
-	if not ready: return
-	if network or DisplayServer.get_name() != "headless":
-		await get_tree().create_timer(1.0).timeout
-	if revision != _end_revision or combat_over: return
 	for member in party:
 		member.turn_ready = false
-		member.end_countdown = false
 	for member in party:
 		member._commit_end_turn()
 		if combat_over: return
