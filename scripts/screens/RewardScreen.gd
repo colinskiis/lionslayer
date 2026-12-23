@@ -3,6 +3,9 @@ extends Control
 
 signal finished(was_boss: bool)
 
+var party
+var hands := preload("res://scripts/ui/RelicHands.gd").new()
+var _choice_hint := Label.new()
 var offer: Dictionary = {}
 var _was_boss: bool = false
 var _bg_rect: TextureRect
@@ -164,14 +167,19 @@ func _build_ui() -> void:
 
 	_choice_section = _picker(center, "Choose One Relic")
 	_choice_section.add_theme_constant_override("separation", 12)
+	_choice_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_choice_hint.add_theme_color_override("font_color", UITheme.COL_TEXT)
+	_choice_section.add_child(_choice_hint)
 	_choice_row = _row(_choice_section)
+	hands.row = _choice_row
+	add_child(hands)
 	var _open_art := TextureRect.new()
 	_open_art.texture = _chest_texture(true)
 	_open_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_open_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_open_art.custom_minimum_size = Vector2(176, 176)
 	_choice_section.add_child(_open_art)
-	_skip_relic_btn = _action(_choice_section, "Skip Relic", _resolve.bind("choices"), UITheme.COL_GOLD_DIM)
+	_skip_relic_btn = _action(_choice_section, "Skip Relic", _skip_choice, UITheme.COL_GOLD_DIM)
 
 func _chest_texture(opened: bool) -> AtlasTexture:
 	var frame := AtlasTexture.new()
@@ -266,7 +274,12 @@ func _inspect_card(widget: CardWidget, hovered: bool) -> void:
 		points -= 1
 		_details.add_theme_font_size_override("normal_font_size", points)
 
-func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: String = "", saved: Dictionary = {}, legacy_resume: bool = false) -> void:
+func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: String = "", saved: Dictionary = {}, legacy_resume: bool = false, shared: Array = []) -> void:
+	hands.party = party
+	hands.targets.clear()
+	_skip_relic_btn.disabled = false
+	_choice_hint.visible = party != null
+	_choice_hint.text = "Choose together. A tied pick goes to one player at random. Others draw from the remaining relics."
 	offer = saved.duplicate(true)
 	if saved.is_empty():
 		offer = {"kind": kind, "cub": recruited_cub, "unlock": unlocked_hero}
@@ -315,7 +328,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		offer.gold = 0 if legacy_resume or RunState.has_relic("shackled_mane") else amount
 		if kind == "treasure":
 			offer.sealed = true
-			var options := RunState.loot_relics(true)
+			var options := shared if party else RunState.loot_relics(true)
 			if not options.is_empty():
 				offer.choices = options
 		else:
@@ -408,6 +421,7 @@ func _show_picker(key: String) -> void:
 	_relic_section.visible = key == "relic"
 	_chest_section.visible = key == "sealed"
 	_choice_section.visible = key == "choices"
+	hands.visible = party != null and key == "choices"
 	_continue_btn.visible = not offer.has("cards") and not offer.has("choices") and not offer.has("sealed")
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act().bg)
 
@@ -471,8 +485,8 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 		pool.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 		pool.offset_left = -100
 		pool.offset_right = 100
-		pool.offset_top = 76
-		pool.offset_bottom = 110
+		pool.offset_top = 186 if multiple and party else 76
+		pool.offset_bottom = pool.offset_top + 34
 		btn.add_child(pool)
 		btn.move_child(pool, 0)
 		# Deterministic drift avoids consuming the deck shuffle RNG.
@@ -482,7 +496,7 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 			mote.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			mote.color = UITheme.COL_GOLD
 			mote.modulate.a = 0
-			var start := Vector2((125 if multiple else 55) + (i * 37 % 89) - 44, 88)
+			var start := Vector2((125 if multiple else 55) + (i * 37 % 89) - 44, 198 if multiple and party else 88)
 			btn.add_child(mote)
 			var drift := mote.create_tween().set_loops()
 			drift.tween_interval(i * 0.12)
@@ -490,11 +504,15 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 			drift.parallel().tween_property(mote, "modulate:a", 0.76, 0.4)
 			drift.parallel().tween_property(mote, "modulate:a", 0.0, 1.05).set_delay(0.4)
 	row.add_child(art)
+	btn.set_meta("art", art)
 	UITheme.illuminate(btn, art)
 	if not btn.disabled:
 		btn.pressed.connect(func():
 			var key := "choices" if multiple else "relic"
 			if offer.get("picker") != key:
+				return
+			if multiple and party:
+				_lock_pick(rid)
 				return
 			_collect(art, rid)
 			if multiple:
@@ -509,6 +527,11 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 	caption.alignment = BoxContainer.ALIGNMENT_CENTER
 	caption.add_theme_constant_override("separation", 2)
 	row.add_child(caption)
+	if multiple and party:
+		# Keep the description clear of hands reaching up from below.
+		caption.custom_minimum_size.y = 110
+		row.move_child(caption, 0)
+
 	var title := Label.new()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if multiple else HORIZONTAL_ALIGNMENT_LEFT
 	title.text = data.name
@@ -575,3 +598,30 @@ func _add_claim_button(label_txt: String, icon_cat: String, icon_id: String, col
 		btn.text = "✓  Claimed"
 	)
 	_rewards_vbox.add_child(btn)
+
+func _skip_choice() -> void:
+	if party:
+		_lock_pick("")
+	else:
+		_resolve("choices")
+
+func _lock_pick(rid: String) -> void:
+	if _skip_relic_btn.disabled or offer.get("picker") != "choices": return
+	_skip_relic_btn.disabled = true
+	for item in _choice_row.get_children():
+		item.disabled = true
+	_choice_hint.text = ("Skipped" if rid == "" else "You chose " + GameData.RELICS[rid].name) + "  ·  Waiting for the party…"
+	party.pick_relic(rid)
+
+func receive_relic(rid: String, wanted: String) -> void:
+	if offer.get("picker") != "choices": return
+	if rid != "" and rid in offer.choices:
+		var btn := _choice_row.get_child(offer.choices.find(rid))
+		_collect(btn.get_meta("art"), rid)
+		offer.chosen_relic = rid
+		_show_chosen_relic(rid)
+		RunState.add_relic(rid)
+		AudioManager.play("buff")
+	if rid != wanted:
+		_heading(_rewards_vbox, "Shared pick went to your partner. You drew another relic." if rid != "" else "No unclaimed relics remain.", 16)
+	_resolve("choices")

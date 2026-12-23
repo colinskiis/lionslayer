@@ -15,6 +15,8 @@ var _reward_screen: RewardScreen
 var _rest_screen: RestSiteScreen
 var _shop_screen: ShopScreen
 var _event_screen: EventScreen
+var _upgrade_reveal := preload("res://scripts/ui/EventCardReveal.gd").new()
+var _upgrade_batch := []
 var _top_hud: TopHUD
 var _deck_modal: DeckViewerModal
 var _settings_modal: SettingsModal
@@ -119,9 +121,12 @@ func _build_screens() -> void:
 	_settings_modal = SettingsModal.new()
 	add_child(_settings_modal)
 
+	add_child(_upgrade_reveal)
+	RunState.card_upgraded.connect(_queue_upgrade)
+	_shop_screen.upgraded_purchase.connect(_queue_upgrade)
 	_build_end_modal()
 	_build_abandon_modal()
-	for modal in [_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal]:
+	for modal in [_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal, _upgrade_reveal]:
 		modal.visibility_changed.connect(_update_modal_input)
 
 func _build_abandon_modal() -> void:
@@ -196,16 +201,32 @@ func _build_abandon_modal() -> void:
 
 func _ask_to_abandon_run() -> void:
 	_abandon.visible = not coop.active
-	_leave.text = "Leave Co-op" if coop.active else "Save & Quit"
-	_quit_detail.text = "The party disconnects. Resume from the last shared map." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
+	_leave.text = "Save & Quit"
+	_quit_detail.text = "Save for everyone and return to the title.\nReconnect with the same host and choose Resume together." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
+	if coop.active and coop.fighting:
+		_quit_detail.text += "\nThis fight will restart from the beginning."
 	_abandon_modal.show()
 	_keep_playing_btn.grab_focus()
+
+# Several upgrades can be committed synchronously by one event.
+func _queue_upgrade(before: Dictionary, after: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_upgrade_batch.append([before, after])
+	if _upgrade_batch.size() == 1:
+		_show_upgrades.call_deferred()
+
+func _show_upgrades() -> void:
+	if _upgrade_batch.is_empty():
+		return
+	_upgrade_reveal.play("Upgrade", _upgrade_batch)
+	_upgrade_batch = []
 
 func _event_card_modal() -> bool:
 	return _current_screen == _event_screen and (_event_screen._picker.visible or _event_screen._reveal.visible)
 
 func _update_modal_input() -> void:
-	var blocked := _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
+	var blocked := _upgrade_reveal.visible or _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
 	var focus_behavior := Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
 	_combat_screen.input_blocked = blocked
 	if _current_screen != null:
@@ -272,6 +293,9 @@ func _build_end_modal() -> void:
 	btn_c.add_child(again_btn)
 
 func _show_screen(target: Control) -> void:
+	_upgrade_batch.clear()
+	if _upgrade_reveal.visible:
+		_upgrade_reveal.reset()
 	if _current_screen != null:
 		_current_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	for s in [_profile_screen, _title_screen, _compendium_screen, _blessing_screen, _map_screen, _combat_screen, _reward_screen, _rest_screen, _shop_screen, _event_screen]:
@@ -329,7 +353,7 @@ func _capture_resume_info() -> Dictionary:
 	elif active_scr == _combat_screen:
 		return {"screen": "combat", "kind": _combat_screen.encounter_kind, "enemies": _combat_screen.current_enemy_ids.duplicate(), "cub_reward": _combat_screen._cub_reward_hp}
 	elif active_scr == _rest_screen:
-		return {"screen": "rest"}
+		return {"screen": "map" if _rest_screen._used else "rest"}
 	elif active_scr == _shop_screen:
 		return _shop_screen.resume_info()
 	elif active_scr == _event_screen:
@@ -339,7 +363,10 @@ func _capture_resume_info() -> Dictionary:
 	return {"screen": "map"}
 
 func _save_and_quit_to_title() -> void:
-	if RunState.active and not coop.active:
+	if coop.active:
+		coop.save_and_quit()
+		return
+	if RunState.active:
 		RunState.save_run(_capture_resume_info())
 	_return_to_title()
 
@@ -347,6 +374,9 @@ func _on_continue_run() -> void:
 	var resume := RunState.load_saved_run()
 	if resume.is_empty():
 		return
+	_restore_room(resume)
+
+func _restore_room(resume: Dictionary) -> void:
 	_screen_before_map_peek = null
 	_top_hud.visible = true
 	_top_hud.refresh()
@@ -433,7 +463,7 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 
 func _open_treasure() -> void:
 	_show_screen(_reward_screen)
-	_reward_screen.setup_rewards("treasure")
+	_reward_screen.setup_rewards("treasure", false, "", {}, false, coop.chest_choices if coop.active else [])
 
 func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void:
 	if coop.active:
@@ -460,7 +490,7 @@ func _on_reward_finished(was_boss: bool) -> void:
 			AudioManager.play("heal")
 			_top_hud.refresh()
 			_show_screen(_blessing_screen)
-			_blessing_screen.open_blessing()
+			_blessing_screen.open_blessing({"guide":coop.next_guide} if coop.active else {})
 		else:
 			_show_end_screen(true)
 	else:
@@ -575,6 +605,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _deck_modal.visible:
 		if event.keycode == KEY_ESCAPE or event.keycode == KEY_D:
 			_deck_modal.hide()
+	elif _upgrade_reveal.visible:
+		return
 	elif _event_card_modal():
 		if event.keycode == KEY_ESCAPE and _event_screen._picker.visible:
 			_event_screen._picker.hide()

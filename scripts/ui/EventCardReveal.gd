@@ -1,6 +1,6 @@
 extends ColorRect
 
-# Only present snapshots. The event has already committed the changes.
+# The deck changes are already committed. Animate only the before/after snapshots.
 signal finished
 
 const WIDTH := 244
@@ -22,10 +22,10 @@ func reset() -> void:
 	for child in get_children():
 		child.queue_free()
 
-func _face(data: Dictionary, upgrade := false) -> CardWidget:
+func _face(data: Dictionary, original: Dictionary = {}) -> CardWidget:
 	var card := CardWidget.new()
-	if upgrade:
-		card.setup_upgrade(data)
+	if not original.is_empty():
+		card.setup_upgrade(original, data)
 	else:
 		card.setup(data)
 	card.set_card_width(WIDTH)
@@ -35,7 +35,7 @@ func _face(data: Dictionary, upgrade := false) -> CardWidget:
 func play(verb: String, changes: Array) -> void:
 	reset()
 	var tint: Color = {"Transform": Color("c495ff"), "Remove": Color("ff8467"),
-		"Duplicate": Color("8ae8ff"), "Upgrade": UITheme.COL_GOLD}[verb]
+		"Duplicate": Color("8ae8ff"), "Upgrade": Color("79f3b4")}[verb]
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(center)
@@ -45,8 +45,8 @@ func play(verb: String, changes: Array) -> void:
 	var heading := UITheme.inscription(GameData.get_card_display_name(changes[0][0]), 28, tint)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(heading)
-	if changes.size() == 2:
-		heading.text = "Forging two upgrades"
+	if verb == "Upgrade":
+		heading.text = "Card Upgrade" if changes.size() == 1 else "Upgrading %d Cards" % changes.size()
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
@@ -68,7 +68,7 @@ func play(verb: String, changes: Array) -> void:
 	_timeline = create_tween()
 	_timeline.tween_property(center, "modulate:a", 1.0, 0.16).from(0.0)
 	_timeline.tween_interval(0.45)
-	_timeline.tween_callback(AudioManager.play.bind("smith" if verb == "Upgrade" else "slash" if verb == "Remove" else "buff"))
+	_timeline.tween_callback(AudioManager.play.bind("upgrade" if verb == "Upgrade" else "slash" if verb == "Remove" else "buff"))
 	var results := PackedStringArray()
 	for pair in changes:
 		var holder := Control.new()
@@ -92,12 +92,14 @@ func play(verb: String, changes: Array) -> void:
 			_timeline.parallel().tween_property(twin, "modulate", Color.WHITE, 0.65).from(Color(tint, 0.35))
 		else:
 			if verb != "Remove":
-				var next := _face(pair[0], true) if verb == "Upgrade" else _face(pair[1])
+				var next := _face(pair[1], pair[0]) if verb == "Upgrade" else _face(pair[1])
 				holder.add_child(next)
 				results.append(GameData.get_card_display_name(pair[1]))
-			_sweep(holder, original, tint, verb == "Remove")
+			_sweep(holder, original, tint, verb == "Remove", verb == "Upgrade")
 	var title := "  +  ".join(results)
-	if verb == "Duplicate":
+	if verb == "Upgrade":
+		title = "Card Upgraded" if changes.size() == 1 else "%d Cards Upgraded" % changes.size()
+	elif verb == "Duplicate":
 		title = "Duplicated " + heading.text
 	elif verb == "Remove":
 		title = "Removed " + heading.text
@@ -108,8 +110,8 @@ func play(verb: String, changes: Array) -> void:
 	)
 	_timeline.tween_property(_done, "modulate:a", 1.0, 0.16)
 
-# Move a luminous seam up the old face, uncovering the new one in place.
-func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool) -> void:
+# Clip the old face away while both cards stay aligned at the same position.
+func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool, downward: bool) -> void:
 	var mask := Control.new()
 	mask.size = Vector2(WIDTH, HEIGHT)
 	mask.clip_contents = true
@@ -117,7 +119,7 @@ func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool) -> vo
 	mask.add_child(card)
 	var seam := UITheme.wash(tint)
 	seam.size = Vector2(WIDTH + 80, 84)
-	seam.position = Vector2(-40, HEIGHT - 42)
+	seam.position = Vector2(-40, -42 if downward else HEIGHT - 42)
 	holder.add_child(seam)
 	var line := ColorRect.new()
 	line.color = tint.lightened(0.55)
@@ -126,14 +128,17 @@ func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool) -> vo
 	seam.add_child(line)
 	var duration := 0.84
 	_timeline.parallel().tween_property(mask, "size:y", 0.0, duration)
-	_timeline.parallel().tween_property(seam, "position:y", -42.0, duration)
+	if downward:
+		_timeline.parallel().tween_property(mask, "position:y", float(HEIGHT), duration)
+		_timeline.parallel().tween_property(card, "position:y", -float(HEIGHT), duration)
+	_timeline.parallel().tween_property(seam, "position:y", HEIGHT - 42.0 if downward else -42.0, duration)
 	_timeline.parallel().tween_property(seam, "modulate:a", 0.0, 0.16).set_delay(duration - 0.05)
 	for i in 36:
 		var t := i / 36.0
 		var spark := Polygon2D.new()
 		spark.polygon = PackedVector2Array([Vector2(0,-5), Vector2(2,0), Vector2(0,5), Vector2(-2,0)])
 		spark.color = tint.lightened(0.18 * (i % 4))
-		spark.position = Vector2(9 + (i * 71) % (WIDTH - 18), (1.0 - t) * HEIGHT)
+		spark.position = Vector2(9 + (i * 71) % (WIDTH - 18), (t if downward else 1.0 - t) * HEIGHT)
 		spark.modulate.a = 0
 		holder.add_child(spark)
 		var delay := t * duration

@@ -4,6 +4,7 @@ signal state_changed
 signal relic_added(relic_id: String)
 signal relic_triggered(relic_id: String)
 signal potion_changed
+signal card_upgraded(before: Dictionary, after: Dictionary)
 
 # Keep the original save IDs. Retired Hunter saves continue on Explorer.
 const LEVEL_SAVE_IDS := [0, 2, 3]
@@ -252,9 +253,11 @@ func spend_gold(amount: int) -> bool:
 	state_changed.emit()
 	return true
 
-func add_card_to_deck(card: Dictionary) -> void:
+func add_card_to_deck(card: Dictionary, reveal_upgrade := true) -> void:
 	Compendium.mark_card(str(card.get("id", "")))
 	deck.append(card.duplicate(true))
+	if reveal_upgrade and card.get("upgraded", false):
+		card_upgraded.emit(GameData.make_card_instance(card.id), card.duplicate(true))
 	if has_relic("living_deck"):
 		gain_max_hp(GameData.RELICS.living_deck.card_hp)
 		trigger_relic("living_deck")
@@ -279,7 +282,9 @@ func upgrade_card_in_deck(index: int) -> bool:
 	var c: Dictionary = deck[index]
 	if c.get("upgraded", false) or not c.has("upgrade"):
 		return false
+	var before := c.duplicate(true)
 	GameData.upgrade_card_instance(c)
+	card_upgraded.emit(before, c.duplicate(true))
 	state_changed.emit()
 	return true
 
@@ -542,6 +547,9 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 	if not active:
 		return
+	write_snapshot(snapshot(resume_info), profile_idx)
+
+func snapshot(resume_info: Dictionary) -> Dictionary:
 	var marks := []
 	for stroke in map_marks:
 		var coords := []
@@ -585,6 +593,9 @@ func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
 		"visited_node_ids": visited_node_ids,
 		"resume": resume_info,
 	}
+	return payload.duplicate(true)
+
+func write_snapshot(payload: Dictionary, profile_idx := -1) -> void:
 	var f := FileAccess.open(_run_save_path(profile_idx), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(payload, "\t"))

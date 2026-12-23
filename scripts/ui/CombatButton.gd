@@ -49,7 +49,33 @@ func setup_turn() -> void:
 	add_theme_font_size_override("font_size", 19)
 	_finish(Color("a12f1b"), Color("ecaf57"))
 
+var _undo_bar: ColorRect
+var _countdown: Tween
+
+func set_cancel(ready: bool, countdown: bool) -> void:
+	if ready != (text == "CANCEL"):
+		text = "CANCEL" if ready else "END TURN"
+		tooltip_text = "Keep playing (E or Space)" if ready else "End your turn (E or Space)"
+		_finish(Color("13716a") if ready else Color("a12f1b"), Color("77efd2") if ready else Color("ecaf57"))
+	if ready and countdown:
+		if _countdown: return
+		if not _undo_bar:
+			_undo_bar = ColorRect.new()
+			_undo_bar.mouse_filter = MOUSE_FILTER_IGNORE
+			_undo_bar.color = Color("a5ffe4")
+			add_child(_undo_bar)
+		_undo_bar.position = Vector2(12, size.y - 13)
+		_undo_bar.size = Vector2(size.x - 24, 3)
+		_undo_bar.show()
+		_countdown = create_tween()
+		_countdown.tween_property(_undo_bar, "size:x", 0.0, 1.0)
+	elif _countdown:
+		_countdown.kill()
+		_countdown = null
+		_undo_bar.hide()
+
 func highlight_turn(on: bool) -> void:
+	if text == "CANCEL": return
 	_resting.bg_color = Color("b94710") if on else Color("a12f1b")
 	_resting.border_color = Color("ffe38a") if on else Color("ecaf57")
 	_resting.shadow_color = Color("ffb429ae") if on else Color(0,0,0,.65)

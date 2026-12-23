@@ -704,8 +704,22 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		rs.rng.seed = 93571 + act
 		screen.open_blessing()
 		var boss = gd.ENEMIES[gd.ENCOUNTERS[gd.ACTS[act].boss_encounter][0]]
-		if screen._hdr_label.text != boss.name.to_upper() or screen.guardian_for(act).sprite != boss.sprite:
-			errors.append("Wrong boss at act opening")
+		if act == 0:
+			if screen._hdr_label.text != "KAZI, THE ANCIENT TUSKER" or screen.guardian_for(act).sprite != gd.ART_HERO + "npc_ancient_tusker.png":
+				errors.append("Kazi must give the first blessing")
+			if boss.id != "boss_sun_mane":
+				errors.append("The Sun-Mane Warden must remain the Act I boss")
+		else:
+			var names := []
+			for index in 3:
+				var guide = screen.guardian_for(act, index)
+				if guide.name in names or guide.sprite == boss.sprite or not ResourceLoader.exists(guide.sprite):
+					errors.append("Invalid blessing giver in act %d" % act)
+				names.append(guide.name)
+			var title = screen._hdr_label.text
+			screen.open_blessing(screen.resume_info())
+			if title not in names or screen._hdr_label.text != title or screen.offers.size() != 3:
+				errors.append("Blessing giver or three choices lost on resume")
 		var ids = gifts.relic_ids("guardian")
 		for i in 100:
 			var choices = gifts.roll()
@@ -717,7 +731,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 				relics.append(g.relic)
 				seen[g.relic] = true
 			if choices.size() != 3:
-				errors.append("Expected three boss gifts")
+				errors.append("Expected three opening gifts")
 		var chosen = screen.offers[0]
 		screen._apply_blessing(chosen)
 		screen._apply_blessing(screen.offers[1])
@@ -1513,6 +1527,9 @@ func _check_smith(main, run, errors: Array[String]) -> void:
 	var last = camp._smith_grid.get_child(-1)
 	if not last.visible or not camp._next.disabled:
 		errors.append("Campfire last page inaccessible")
+	var upgrades := []
+	var record_upgrade := func(before: Dictionary, after: Dictionary): upgrades.append([before, after])
+	run.card_upgraded.connect(record_upgrade)
 	last.card_clicked.emit(last)
 	if camp._pending_upgrade_idx != 31 or not camp._confirm_modal.visible:
 		errors.append("Campfire preview targeted wrong copy")
@@ -1522,4 +1539,12 @@ func _check_smith(main, run, errors: Array[String]) -> void:
 	camp.close_card_picker()
 	if not camp._camp_menu.visible or camp._used:
 		errors.append("Browsing upgrades consumed the campfire")
+	camp._on_open_smith()
+	camp._smith_grid.get_child(0).card_clicked.emit(null)
+	camp._confirm_modal._confirm_btn.pressed.emit()
+	if run.upgrade_card_in_deck(0) or upgrades.size() != 1:
+		errors.append("Only a confirmed, first upgrade should trigger a reveal")
+	elif upgrades[0][0] != original[0] or upgrades[0][1] != run.deck[0] or is_same(upgrades[0][1], run.deck[0]):
+		errors.append("Upgrade reveal needs independent before and after cards")
+	run.card_upgraded.disconnect(record_upgrade)
 	run.deck = original

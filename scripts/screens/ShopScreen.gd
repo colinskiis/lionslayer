@@ -2,6 +2,7 @@ class_name ShopScreen
 extends Control
 
 signal finished
+signal upgraded_purchase(before: Dictionary, after: Dictionary)
 
 const PICKUP_SIZE := Vector2(52, 46)
 const PICKUP_GAP := 6
@@ -227,6 +228,8 @@ func _deliver(item: Dictionary, origin: Vector2) -> void:
 		AudioManager.play("gold")
 		_delivery.hide()
 		_show_pickup(info)
+		if item.category == "cards" and item.upgraded and is_visible_in_tree():
+			upgraded_purchase.emit(GameData.make_card_instance(item.id), GameData.make_card_instance(item.id, true))
 		_status_label.text = "Collected  •  " + info.name
 		_busy = false
 		_refresh_affordability()
@@ -420,7 +423,7 @@ func _vend() -> void:
 	_sold(e)
 	_keyword_tooltip.hide_tooltip()
 	match e.category:
-		"cards": RunState.add_card_to_deck(e.card)
+		"cards": RunState.add_card_to_deck(e.card, false)
 		"potions": RunState.add_potion(e.id)
 		"relics": RunState.add_relic(e.id)
 	_collected.append(e.item.duplicate())

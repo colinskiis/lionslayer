@@ -64,7 +64,7 @@ Choose **Difficulty** beside the roster before embarking. Explorer is the defaul
 | Slayer | Up to 4 | 5 / 10 / 30 / 42 / 48% | 5 / 10 / 30 / 36 / 40% | 0 / 5 / 17 / 23 / 28% |
 | Legend | Up to 4 | 10 / 20 / 50 / 70 / 80% | 10 / 20 / 45 / 57 / 60% | 5 / 10 / 24 / 30 / 36% |
 
-Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, the act boss stops offering permanent Energy increases.
+Scaling applies to both Emperor phases and to base damage per hit before combat effects. Cards can grant energy above four. When a hero reaches the cap, opening gifts stop offering permanent Energy increases.
 
 For a seeded solo comparison, run `python3 tools/run_playtest.py results.jsonl --runs-per-hero 100 --difficulty Slayer` after importing the project. Use a new output filename for each difficulty. Each batch runs the same 100 seeds for each hero with rotating build preferences.
 
@@ -90,9 +90,11 @@ If LAN Join times out, check the address on the host, keep both games open, and 
 
 Everyone votes on the next map stop. You can change your vote until the last player votes. Agreement moves the party immediately. A split triggers “Eeny, Meeny, Miny, Mo” and gives each distinct nominated stop an equal chance. Portraits mark votes, and everyone sees map cursors, clicks and drawings. Erasing or clearing affects the shared map.
 
-The host sets difficulty. During combat, teammate actions appear above the battlefield with the player's number and target. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. End your turn to let the enemy phase begin once everyone is ready. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
+The host sets difficulty. During combat, teammate actions appear above the battlefield with the player's number and target. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. Press **End Turn** again to cancel while waiting for teammates. In both solo and co-op, a one-second **Cancel** bar appears once everyone is ready. **E** and **Space** also toggle readiness. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
 
-Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Leaving a room disconnects the party. Resume from the last shared map after reconnecting. The first checkpoint follows the opening blessings. Solo combat events are excluded from shared mystery rooms.
+In a shared chest, everyone sees the same three relics (four for four players). Point with your hero’s hand, paw or tail and click to lock in your choice. When picks overlap, one contender wins each tied relic at random. The others get random unclaimed relics. You can also skip. Resuming an unfinished draw keeps the offers and lets everyone choose again.
+
+Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Choose **Title → Save & Quit** on any machine to save everyone's room and exit together. Combat resumes at the start of the same encounter. Reconnect with the same profiles and host, then have the host select **Resume together**. Shared maps also save automatically after everyone arrives. Solo combat events are excluded from shared mystery rooms.
 
 To test with disposable profiles after importing the project, run `python3 tools/verify_coop.py --players 4` with 2, 3 or 4 players. The test plays an opening fight, reconnects and accelerates subsequent encounters to check progression, victory and team defeat.
 
@@ -108,9 +110,9 @@ While Slash is awake, each shop offers one of six companion cards and one of thr
 
 While Slash has lessons left and is awake, each solo mystery has a one-in-four chance of a training encounter. Learn each lesson once per run. **Paws Above the Falls** grants 4 opening Block while Slash is awake. **A Sip of Moonlight** adds 1 HP to his recovery each turn. **A Roar of His Own** adds 12 to his current and maximum HP.
 
-## Boss gifts and treasure
+## Act gifts and treasure
 
-At the start of each act, the boss restores your HP and offers three signature relics. Choose one to keep. The six former end-of-act relics now appear among these gifts. Defeating a boss in Acts I–IV offers one ordinary relic alongside the card and gold rewards.
+Kazi the elephant always welcomes you to Act I. The Sun-Mane Warden remains the first boss. Acts II–V each have three visiting spirits. One appears at random for the whole party. Each blessing restores your HP and offers three signature relics. Choose one to keep. The six former end-of-act relics now appear among these gifts. Defeating a boss in Acts I–IV offers one ordinary relic alongside the card and gold rewards.
 
 Click a treasure chest to open it, collect its gold and choose one of three distinct unowned relics. If fewer remain, the chest offers what is left. Continuing preserves the chest, its choices and claimed loot.
 
@@ -134,7 +136,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 8 Max HP and heals 8 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks or a finishing blow. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. Trail Bond grants 5 Block on the first Dog/Cat switch each turn and 1 on later switches. The second switch marks all enemies with 1 Scent.
-- **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of signature relics from the act boss and full HP restoration.
+- **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of signature relics and full HP restoration.
 - **501 Cards**, 75 Relics, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
 - There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
 

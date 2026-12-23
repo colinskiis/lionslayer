@@ -40,6 +40,9 @@ var _red_label := Label.new()
 var _black_label := Label.new()
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
+var turn_ready := false
+var end_countdown := false
+var _end_revision := 0
 var combat_over: bool = false
 var input_blocked: bool = false
 var _combat_generation: int = 0
@@ -381,6 +384,9 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
+	_end_revision += 1
+	turn_ready = false
+	end_countdown = false
 	_combat_generation += 1
 	combat_over = true
 	is_player_turn = false
@@ -833,7 +839,8 @@ func _refresh_all_ui() -> void:
 	_draw_btn.set_count(draw_pile.size())
 	_discard_btn.set_count(discard_pile.size())
 	_exhaust_label.text = "Exhaust: %d" % exhaust_pile.size()
-	_end_turn_btn.disabled = not is_player_turn or combat_over
+	_end_turn_btn.disabled = not (is_player_turn or turn_ready) or combat_over
+	_end_turn_btn.set_cancel(turn_ready and not combat_over, end_countdown)
 
 	_cancel_aim_btn.visible = pending_potion_idx >= 0 or selected_card_widget != null or _sticky_card_mode
 
@@ -870,7 +877,7 @@ func _refresh_all_ui() -> void:
 		if is_same(card, _dragging_card):
 			_hide_drag_source(cw)
 
-	_end_turn_btn.highlight_turn(not _end_turn_btn.disabled and not any_playable)
+	_end_turn_btn.highlight_turn(is_player_turn and not combat_over and not any_playable)
 	_layout_hand_arc()
 	_newly_drawn_cards.clear()
 
@@ -1634,23 +1641,45 @@ func _resolve_soar() -> void:
 			player_view.add_status("soar", -1)
 
 func _on_end_turn_pressed() -> void:
-	if not is_player_turn or combat_over:
-		return
+	if combat_over or not (is_player_turn or turn_ready): return
 	if network and not network.hosting:
-		network.request_action("end", -1, -1)
+		network.request_action("cancel_end" if turn_ready else "end", -1, -1)
 		return
-	var session = leader.network if secondary else network
-	if session: session.played(self, "Turn ended", "end", null)
-	is_player_turn = false
-	selected_card_widget = null
-	pending_potion_idx = -1
-	if _targeting_arrow:
-		_targeting_arrow.stop_aiming()
-	if _keyword_tooltip:
+	var host := leader if secondary else self
+	turn_ready = not turn_ready
+	is_player_turn = not turn_ready
+	if not secondary:
+		_cancel_targeting()
 		_keyword_tooltip.hide_tooltip()
-	_set_enemies_targetable(false)
-	AudioManager.play("click")
+		AudioManager.play("click")
+	if host.network:
+		host.network.played(self, "Ready" if turn_ready else "Back in play", "end", null)
+	_refresh_all_ui()
+	host._check_ready()
 
+# Never undo damage, discard or random effects. Wait until the party commits.
+func _check_ready() -> void:
+	_end_revision += 1
+	var revision := _end_revision
+	var party := [self]
+	party.append_array(teammates)
+	var ready := party.all(func(member): return member.turn_ready)
+	for member in party:
+		member.end_countdown = ready
+	_end_turn_btn.set_cancel(turn_ready, ready)
+	if not ready: return
+	if network or DisplayServer.get_name() != "headless":
+		await get_tree().create_timer(1.0).timeout
+	if revision != _end_revision or combat_over: return
+	for member in party:
+		member.turn_ready = false
+		member.end_countdown = false
+	for member in party:
+		member._commit_end_turn()
+		if combat_over: return
+	_run_enemy_turns()
+
+func _commit_end_turn() -> void:
 	# End-of-turn hand effects (Burn, Ethereal) & animated discard/exhaust of remaining hand
 	for i in range(hand.size()):
 		var card: Dictionary = hand[i]
@@ -1682,9 +1711,6 @@ func _on_end_turn_pressed() -> void:
 	player_view.decay_debuffs(["weak", "frail"])
 	_refresh_all_ui()
 	_check_combat_end()
-	var host := leader if secondary else self
-	if not combat_over and not host.is_player_turn and not host.teammates.any(func(member): return member.is_player_turn):
-		host._run_enemy_turns()
 
 func _trigger_pack_attacks(times: int = 1) -> void:
 	var stacks := player_view.get_status("pack")
@@ -2157,7 +2183,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseMotion and not _dragging_card.is_empty():
 			_drag_moved = _drag_moved or _pointer_position.distance_to(_drag_start_pos) > 12.0
 	# Keyboard shortcuts during player turn (1-9 select card, E/Space End Turn, A Draw, S Discard)
-	if event is InputEventKey and event.pressed and not event.echo and is_player_turn and not combat_over:
+	if event is InputEventKey and event.pressed and not event.echo and (is_player_turn or turn_ready) and not combat_over:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var idx: int = int(event.keycode - KEY_1)
 			if idx < _hand_widgets.size() and is_instance_valid(_hand_widgets[idx]):

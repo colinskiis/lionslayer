@@ -14,13 +14,16 @@ var session := 0
 func _initialize() -> void:
 	call_deferred("_test")
 
-func _connect_pair(again: bool) -> void:
+func _connect_pair(again: bool, room := false) -> void:
 	main._title_screen._select_level(2 if host and not again else 0)
 	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
 		var required = comp.DUO_UNLOCK_HEROES if slot == 2 else comp.ARMADILLO_UNLOCK_HEROES
 		for id in required:
 			comp.act3_boss_beaten_heroes[id] = true
+	if not host and not again and count == 2:
+		# On loopback, let the host release its discovery listener first.
+		await create_timer(0.45).timeout
 	net.open(["tiger", "chimp", "duo", "armadillo"][slot])
 	session += 1
 	var room_dir := OS.get_environment("LS_ROOM")
@@ -70,7 +73,9 @@ func _connect_pair(again: bool) -> void:
 	assert(net.party_size == count)
 	if not again:
 		main._blessing_screen.finished.emit()
-	while net.status.text.contains("Waiting"):
+	while not net.restoring.is_empty(): await process_frame
+	if room: return
+	while not net.voting_open:
 		await process_frame
 	print("SHARED MAP ", net.checkpoint, " ", run.hero_id, " ", run.floor_num)
 	assert(net.at_map and main._map_screen.can_choose)
@@ -112,6 +117,15 @@ func _test() -> void:
 	while not net.fighting or not screen.is_player_turn:
 		await process_frame
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
+	var original_hand = screen.hand.duplicate(true)
+	var original_energy = screen.energy
+	screen._end_turn_btn.pressed.emit()
+	while not screen.turn_ready: await process_frame
+	assert(screen._end_turn_btn.text == "CANCEL" and not screen._end_turn_btn.disabled)
+	screen._end_turn_btn.pressed.emit()
+	while not screen.is_player_turn: await process_frame
+	assert(screen.hand == original_hand and screen.energy == original_energy and screen.turn_number == 1)
+	print("CANCEL TURN PASS")
 	var saw_teammate := false
 	var turn := 0
 	if host:
@@ -142,11 +156,12 @@ func _test() -> void:
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
 	var hp = run.hp
 	main._reward_screen.finished.emit(false)
-	while net.status.text.contains("Waiting"):
+	while not net.voting_open:
 		await process_frame
 	await create_timer(0.4 if host else 0.9).timeout
 	if host:
 		main._save_and_quit_to_title()
+		while net.active: await process_frame
 	else:
 		while net.active:
 			await process_frame
@@ -154,6 +169,19 @@ func _test() -> void:
 	assert(run.coop_slot == "" and not run.has_saved_run())
 	await _connect_pair(true)
 	assert(run.hp == hp and run.floor_num == 2)
+	await _check_chest(true)
+	await _check_chest(false)
+	var fight_id = run.get_available_next_node_ids()[0]
+	run.get_node_by_id(fight_id).type = "combat"
+	net.vote(fight_id)
+	while not net.fighting: await process_frame
+	var ids = screen.current_enemy_ids.duplicate()
+	await create_timer(0.4).timeout
+	if host: main._save_and_quit_to_title()
+	while net.active: await process_frame
+	await _connect_pair(true, true)
+	assert(net.fighting and screen.current_enemy_ids == ids)
+	print("FIGHT RESUME PASS")
 	await _verify_transitions()
 	await create_timer(0.4).timeout
 	main._return_to_title()
@@ -218,3 +246,41 @@ func _verify_transitions() -> void:
 	assert(phase_seen)
 	assert(run.floor_num == 66 and run.stats_bosses_slain == 5 and run.report.bosses.size() == 5)
 	assert(not run.has_saved_run())
+
+func _check_chest(tie: bool) -> void:
+	var nid = run.get_available_next_node_ids()[0]
+	run.get_node_by_id(nid).type = "treasure"
+	net.vote(nid)
+	var reward = main._reward_screen
+	while main._current_screen != reward: await process_frame
+	reward._open_chest()
+	var choices = reward.offer.choices.duplicate()
+	assert(choices.size() == maxi(3, count))
+	var before = run.relics.size()
+	var gold = run.gold
+	await create_timer(0.6).timeout
+	assert(net.chest_points.size() == count-1)
+	if tie:
+		if slot == 1:
+			main._ask_to_abandon_run()
+			main._leave.pressed.emit()
+		while net.active: await process_frame
+		await _connect_pair(true, true)
+		assert(reward.offer.choices == choices and reward._choice_section.visible and run.gold == gold)
+		print("CHEST RESUME PASS")
+	var pick = choices[0 if tie else net.my_slot]
+	reward._choice_row.get_child(choices.find(pick)).pressed.emit()
+	while reward.offer.has("choices"): await process_frame
+	assert(run.relics.size() == before + 1)
+	assert(reward.offer.chosen_relic in choices and (tie or reward.offer.chosen_relic == pick))
+	var claimed = reward.offer.chosen_relic
+	reward._continue_run()
+	while not net.voting_open: await process_frame
+	if host:
+		var taken = [claimed]
+		for member in screen.teammates:
+			var other = member.run_state.relics.back()
+			assert(other in choices and other not in taken)
+			taken.append(other)
+		assert(choices[0] in taken)
+	print("CHEST PASS ", claimed)

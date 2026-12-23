@@ -334,8 +334,8 @@ func _on_confirm_upgrade() -> void:
 		return
 	var idx := _pending_upgrade_idx
 	_pending_upgrade_idx = -1
-	RunState.upgrade_card_in_deck(idx)
-	AudioManager.play("smith")
+	if not RunState.upgrade_card_in_deck(idx):
+		return
 	_used = true
 	_smith_panel.hide()
 	_camp_menu.show()

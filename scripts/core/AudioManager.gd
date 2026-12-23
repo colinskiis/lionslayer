@@ -301,7 +301,7 @@ func _build_sounds() -> void:
 	_streams["heal"] = _make_chord_shimmer([523.25, 659.25, 783.99, 1046.5], 0.42)
 	_streams["gold"] = _make_coin_clink()
 	_streams["potion"] = _make_potion_glug()
-	_streams["smith"] = _make_shield_clang()
+	_streams["upgrade"] = _make_chord_shimmer([523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98], 1.16)
 
 	# Load real recorded CC0 Foley multi-sample pools from res://assets/sfx/ (e.g. slash_1.ogg..slash_3.ogg or slash.ogg)
 	for key in _streams.keys():

@@ -94,9 +94,10 @@ static func _highlight_changes(before: String, after: String) -> String:
 		lines[i] = line
 	return ". ".join(lines)
 
-func setup_upgrade(original: Dictionary) -> void:
-	var upgraded := original.duplicate(true)
-	GameData.upgrade_card_instance(upgraded)
+func setup_upgrade(original: Dictionary, upgraded: Dictionary = {}) -> void:
+	if upgraded.is_empty():
+		upgraded = original.duplicate(true)
+		GameData.upgrade_card_instance(upgraded)
 	hover_lift = false
 	setup(upgraded)
 	var before := GameData.get_card_description_bbcode(original)

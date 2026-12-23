@@ -424,7 +424,6 @@ func _resolve_choice(ch: Dictionary) -> void:
 				RunState.upgrade_card_in_deck(index)
 				names.append(GameData.get_card_display_name(RunState.deck[index]))
 			_body_label.text = "The coach whistles. Upgraded " + " and ".join(names) + "."
-			AudioManager.play("smith")
 		"hp_for_relic":
 			var rid := RunState.get_random_unowned_relic()
 			RunState.add_relic(rid)
@@ -700,7 +699,7 @@ func _commit_cards(indices: Array) -> void:
 			RunState.remove_card_from_deck(index)
 			_deck_result = "The mirror shatters, taking %s with it." % before if damage else ch.get("result", "The mystic burns %s into violet ash.") % before
 		"Duplicate":
-			RunState.add_card_to_deck(changes[0][0])
+			RunState.add_card_to_deck(changes[0][0], false)
 			changes[0][1] = RunState.deck.back()
 			_deck_result = ch.get("result", "The mirror gives you a second copy of %s.") % before
 		"Upgrade":
@@ -708,14 +707,13 @@ func _commit_cards(indices: Array) -> void:
 			for slot in indices.size():
 				var i: int = indices[slot]
 				RunState.upgrade_card_in_deck(i)
-				changes[slot][1] = RunState.deck[i].duplicate(true)
 				names.append(GameData.get_card_display_name(RunState.deck[i]))
 			_deck_result = "Upgraded " + " and ".join(names) + "."
 	if damage:
 		_deck_result += "  (−%d HP)" % damage
 	if ch.has("gold_cost"):
 		_deck_result += "  (−%d Gold)" % int(ch.gold_cost)
-	if DisplayServer.get_name() == "headless":
+	if verb == "Upgrade" or DisplayServer.get_name() == "headless":
 		_body_label.text = _deck_result
 		_leave_btn.show()
 	else:

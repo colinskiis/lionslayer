@@ -50,7 +50,7 @@ func _build_ui() -> void:
 	hbox.add_theme_constant_override("separation", 28)
 	add_child(hbox)
 
-	# Left column: The boss's challenge and relics
+	# Left column: The blessing giver and relics
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -115,7 +115,7 @@ func _build_ui() -> void:
 	)
 	cont_wrap.add_child(_continue_btn)
 
-	# Right column: Act boss
+	# Right column: Blessing giver
 	var right_center := CenterContainer.new()
 	right_center.custom_minimum_size = Vector2(444, 442)
 	hbox.add_child(right_center)
@@ -145,23 +145,42 @@ func _build_ui() -> void:
 func resume_info() -> Dictionary:
 	if _continue_btn.visible:
 		return {"screen":"map"}
-	return {"screen":"blessing", "offers":offers, "draft":draft_ids, "plus":draft_plus}
+	return {"screen":"blessing", "guide":guide_index, "offers":offers, "draft":draft_ids, "plus":draft_plus}
 
-static func guardian_for(act_idx: int) -> Dictionary:
+# Name, portrait, greeting. Each row belongs to one act.
+const GUIDES := [
+	[["Kazi, the Ancient Tusker", "npc_ancient_tusker", "Welcome, %s. The Sun-Mane Warden guards the far end of the plains. Choose a relic to carry on your journey."]],
+	[
+		["Safi, Lantern Keeper", "giver_fox", "Walk close, %s. My lantern shows the safe path, but it takes a steady paw to stay on it."],
+		["Baro, Voice of the Cliffs", "giver_ibex", "I heard your footsteps echo in the canyon, %s. Take a gift before the shadows hear them too."],
+		["Nuru, Star Reader", "giver_owl", "Three stars fell into my nest last night, %s. One of them shines for you."],
+	],
+	[
+		["Moyo, the Wellspring", "giver_hippo", "Drink deep, %s. The river remembers every traveler who has ever crossed it."],
+		["Luma, Keeper of Reeds", "giver_heron", "Stand still a moment, %s. See what the current has brought to your feet."],
+		["Tamu, Lotus Elder", "giver_tortoise", "I planted these flowers a hundred rains ago, %s. Today they open for you."],
+	],
+	[
+		["Kito, Keeper of Coals", "giver_pangolin", "Cup your hands, %s. Even a single coal can keep the cold away on the climb."],
+		["Asha, the Dawn Herald", "giver_sunbird", "I flew above the smoke to bring you a little daylight, %s. Carry it to the gate."],
+		["Roko, Mountain Smith", "giver_ram", "I forged these in the heart of the mountain, %s. Choose the one that feels right in your hand."],
+	],
+	[
+		["Eli, the Sky Wanderer", "giver_stag", "Every light in my antlers is a promise kept, %s. Take one to guide your final steps."],
+		["Zuri, Weaver of Fate", "giver_peacock", "I see three paths in my feathers, %s. Only you can choose how your story ends."],
+		["Nala, the Far Seer", "giver_giraffe", "From here I can see the throne, %s. Take one last gift before you enter."],
+	],
+]
+var guide_index := 0
+
+static func guardian_for(act_idx: int, index := 0) -> Dictionary:
 	var act: Dictionary = GameData.ACTS[act_idx]
-	var boss: Dictionary = GameData.ENEMIES[GameData.ENCOUNTERS[act.boss_encounter][0]]
-	var challenges := [
-		"“The plains reward courage, %s. Take one relic and prove yourself against me at sundown.”",
-		"“Every relic casts a shadow. Choose one, %s, and I’ll follow yours through the canyon.”",
-		"“My river has swallowed whole armies, %s. Take one treasure from its depths.”",
-		"“I guard the Ember Gate, %s. Carry one of my relics up the stair and face me there.”",
-		"“One last gift, %s. When we meet again, only one of us will leave the throne room.”",
-	]
+	var guide: Array = GUIDES[act_idx][index]
 	return {
-		"name": str(boss.name).to_upper(), "sub": act.name + "  •  Full HP  •  Choose one relic",
-		"bg": act.bg, "sprite": boss.sprite, "color": act.accent,
+		"name": guide[0].to_upper(), "sub": act.name + "  •  Full HP  •  Choose one relic",
+		"bg": act.bg, "sprite": GameData.ART_HERO + guide[1] + ".png", "color": act.accent,
 		"btn": "Enter " + act.name.split(": ")[1] + "  →",
-		"dialogue": challenges[act_idx] % GameData.HEROES[RunState.hero_id].name,
+		"dialogue": "“" + guide[2] % GameData.HEROES[RunState.hero_id].name + "”",
 	}
 
 func open_blessing(saved: Dictionary = {}) -> void:
@@ -177,7 +196,10 @@ func open_blessing(saved: Dictionary = {}) -> void:
 		RunState.hp = RunState.max_hp
 		RunState.state_changed.emit()
 
-	var g := guardian_for(RunState.act_index)
+	guide_index = int(saved.get("guide", -1))
+	if guide_index < 0 or guide_index >= GUIDES[RunState.act_index].size():
+		guide_index = 0 if RunState.act_index == 0 else RunState.rng.randi_range(0, 2)
+	var g := guardian_for(RunState.act_index, guide_index)
 	_bg_rect.texture = UITheme.load_tex(str(g["bg"]))
 	_hdr_label.text = str(g["name"])
 	_hdr_label.add_theme_color_override("font_color", g["color"])

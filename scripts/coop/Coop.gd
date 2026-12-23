@@ -2,10 +2,10 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-13"
-const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
+const BEACON := "LionSlayer-LAN-14"
+const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
-const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
+const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "end_countdown", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
 
 @onready var main = get_parent()
 @onready var local: CombatScreen = main._combat_screen
@@ -45,7 +45,14 @@ var next_beacon := 0
 var next_update := 0
 var ally: FighterView
 var awaiting_new_run := false
-var resume_map := false
+var next_guide := 0
+var fight_start := {}
+var restoring := {}
+var quitting := false
+var chest_choices := []
+var chest_picks := {}
+var chest_points := {}
+
 var column := VBoxContainer.new()
 var info := Label.new()
 var address := LineEdit.new()
@@ -380,6 +387,9 @@ func _join_failed() -> void:
 func _disconnected() -> void:
 	if not peer:
 		return
+	if quitting and not hosting:
+		main._return_to_title()
+		return
 	if main._end_modal.visible or (active and main._current_screen == main._reward_screen and main._reward_screen._was_boss and RunState.act_index == GameData.ACTS.size() - 1):
 		# The final rewards and victory report are local once the Emperor falls.
 		_drop_connection()
@@ -393,7 +403,7 @@ func _disconnected() -> void:
 		main._return_to_title()
 	else:
 		close()
-	open(hero, "Connection ended. Reconnect to resume the last shared map.")
+	open(hero, "Connection ended. Reconnect to resume the last shared save.")
 
 func _drop_connection() -> void:
 	_stop_bridge()
@@ -407,12 +417,18 @@ func _drop_connection() -> void:
 		udp = null
 
 func close() -> void:
+	quitting = false
+	restoring = {}
+	fight_start = {}
+	chest_choices = []
+	chest_picks.clear()
+	chest_points.clear()
+	main._reward_screen.party = null
 	active = false
 	fighting = false
 	at_map = false
 	pending = false
 	awaiting_new_run = false
-	resume_map = false
 	_drop_connection()
 	_clear_ally()
 	for member in local.teammates:
@@ -487,6 +503,28 @@ func _receive(kind: String, data: Array) -> void:
 			if confirming and kind == "accept":
 				guest.accepted = true
 				_check_accepts()
+		elif quitting:
+			if kind == "quit_saved" and data == [checkpoint]:
+				guest.saved = true
+				if guests.values().all(func(g): return g.saved):
+					main._return_to_title()
+		elif kind == "quit_request":
+			save_and_quit()
+		elif kind == "loaded" and not restoring.is_empty() and not guest.ready:
+			if not _import_guest(data, guest.screen):
+				_disconnected()
+				return
+			guest.ready = true
+			if guests.values().all(func(g): return g.ready):
+				party_ids = [RunState.hero_id]
+				for g in guests.values():
+					g.ready = false
+					g.screen.run_state.act_index = RunState.act_index
+					party_ids.append(g.screen.run_state.hero_id)
+				_send("restore", [party_ids])
+				_resume_room()
+		elif kind == "pick" and data.size() == 2 and data[0] == checkpoint and data[1] is String:
+			_record_pick(guest.slot, data[1])
 		elif kind == "saved" and at_map and data == [checkpoint]:
 			guest.saved = true
 			if guests.values().all(func(g): return g.saved):
@@ -530,7 +568,18 @@ func _receive(kind: String, data: Array) -> void:
 			resume.set_meta("key", data[0])
 			begin(data[0] != "")
 		return
+	if quitting: return
 	match kind:
+		"save_quit":
+			if _save_for_exit(data[0]):
+				_send("quit_saved", [checkpoint])
+		"restore":
+			if not restoring.is_empty():
+				party_ids = data[0]
+				_resume_room()
+		"picks":
+			if data[0] == checkpoint and not chest_choices.is_empty():
+				_update_picks(data[1], data[2])
 		"voting":
 			if at_map and data == [checkpoint]: _open_ballot()
 		"votes":
@@ -555,6 +604,7 @@ func _receive(kind: String, data: Array) -> void:
 		"room":
 			if at_map and data[0] in RunState.get_available_next_node_ids():
 				_depart()
+				chest_choices = data[3]
 				var node := RunState.visit_node(data[0])
 				if node.type == "event":
 					main._event_screen.shared_event = data[2]
@@ -597,6 +647,7 @@ func begin(continuing: bool) -> void:
 			remote.hide()
 			add_child(remote)
 	active = true
+	main._reward_screen.party = self
 	main._map_screen.party = self
 	main._map_screen.ink.party = self
 	main._map_screen.ink.set_party(party_ids)
@@ -605,7 +656,6 @@ func begin(continuing: bool) -> void:
 	status.text = "Co-op  ·  Choose a blessing"
 	local.network = self
 	if continuing:
-		resume_map = true
 		var slot := RunState.coop_slot
 		if key != checkpoint:
 			RunState.coop_slot = slot + "backup_"
@@ -615,10 +665,9 @@ func begin(continuing: bool) -> void:
 			_disconnected()
 			return
 		checkpoint = key
-		main._top_hud.show()
-		main._top_hud.refresh()
-		AudioManager.set_act_music(RunState.act_index)
-		main._open_map()
+		restoring = saved
+		if not hosting:
+			_send("loaded", _player_data())
 	else:
 		var slot := RunState.coop_slot
 		RunState.coop_slot = slot + "backup_"
@@ -645,10 +694,13 @@ func arrive() -> void:
 	if hosting:
 		_try_map()
 	else:
-		var cards := []
-		for card in RunState.deck:
-			cards.append([card.id, card.get("upgraded", false)])
-		_send("ready", [RunState.hero_id, cards, RunState.relics, _fields(RunState, RUN_FIELDS)])
+		_send("ready", _player_data())
+
+func _player_data() -> Array:
+	var cards := []
+	for card in RunState.deck:
+		cards.append([card.id, card.get("upgraded", false)])
+	return [RunState.hero_id, cards, RunState.relics, _fields(RunState, RUN_FIELDS)]
 
 func _import_guest(data: Array, remote: CombatScreen) -> bool:
 	if data.size() != 4 or not GameData.HEROES.has(data[0]) or not data[1] is Array or not data[2] is Array or not data[3] is Dictionary:
@@ -679,7 +731,7 @@ func _try_map() -> void:
 		return
 	for member in local.teammates:
 		member.run_state.act_index = RunState.act_index
-	var key := checkpoint if resume_map else Crypto.new().generate_random_bytes(12).hex_encode()
+	var key := Crypto.new().generate_random_bytes(12).hex_encode()
 	if _save_map(key):
 		party_ids = [RunState.hero_id]
 		for member in local.teammates:
@@ -687,8 +739,8 @@ func _try_map() -> void:
 		main._map_screen.ink.set_party(party_ids)
 		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids])
 
-func _save_map(key: String) -> bool:
-	if not resume_map and RunState.has_saved_run():
+func _save_map(key: String, payload := {}) -> bool:
+	if RunState.has_saved_run() and RunState.get_saved_run_info().get("checkpoint") == checkpoint:
 		var path := RunState._run_save_path()
 		var slot := RunState.coop_slot
 		RunState.coop_slot = slot + "backup_"
@@ -697,9 +749,11 @@ func _save_map(key: String) -> bool:
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(backup)) != OK:
 			_save_error()
 			return false
-	resume_map = false
 	checkpoint = key
-	RunState.save_run({"screen":"map", "checkpoint":key, "party_size":party_size})
+	if payload.is_empty():
+		payload = RunState.snapshot({"screen":"map"})
+	payload.resume.merge({"checkpoint":key, "party_size":party_size}, true)
+	RunState.write_snapshot(payload)
 	if RunState.get_saved_run_info().get("checkpoint") != key:
 		_save_error()
 		return false
@@ -711,6 +765,9 @@ func _save_error() -> void:
 	info.text = "Could not save co-op progress. Check free space on this Mac."
 
 func _depart() -> void:
+	chest_choices = []
+	chest_picks.clear()
+	chest_points.clear()
 	_reset_ballots()
 	main._map_screen.can_choose = false
 	for g in guests.values():
@@ -729,7 +786,9 @@ func choose(node: Dictionary) -> void:
 	if node.type == "event":
 		event_id = main._event_screen.pick_coop_event()
 		main._event_screen.shared_event = event_id
-	_send("room", [node.id, ids, event_id])
+	if node.type == "treasure" or event_id == "treasure":
+		chest_choices = _shared_relics()
+	_send("room", [node.id, ids, event_id, chest_choices])
 	if not ids.is_empty():
 		_fight(ids, node.type)
 
@@ -757,6 +816,9 @@ func _show_ally(id: String, values: Dictionary) -> void:
 	_sync_fighter(ally, values)
 
 func _fight(ids: Array, kind: String) -> void:
+	# Both players know the same random map key, even if they finish rewards apart.
+	if kind == "boss": next_guide = checkpoint.hash() % 3
+	fight_start = RunState.snapshot({"screen":"party_fight", "enemies":ids, "kind":kind})
 	main._top_hud._potion_popup.set_item_disabled(1, true)
 	sequence = 0
 	for guest in guests.values():
@@ -780,7 +842,7 @@ func finish_fight(won: bool) -> void:
 	main._screen_before_map_peek = null
 
 func request_action(kind: String, index: int, target: int) -> void:
-	if pending or not fighting or not local.is_player_turn:
+	if pending or not fighting or (local.turn_ready if kind == "cancel_end" else local.is_player_turn) == false:
 		return
 	sequence += 1
 	pending = true
@@ -792,7 +854,13 @@ func _apply_action(data: Array, guest: Dictionary) -> void:
 		return
 	guest.ack += 1
 	next_update = 0
-	if remote.combat_over or not remote.is_player_turn or data[1] != remote.turn_number:
+	if remote.combat_over or data[1] != remote.turn_number:
+		return
+	if data[2] == "cancel_end":
+		if remote.turn_ready:
+			remote._on_end_turn_pressed()
+		return
+	if not remote.is_player_turn:
 		return
 	var idx := int(data[3])
 	var aim := int(data[4])
@@ -867,7 +935,7 @@ func _publish() -> void:
 	for member in party:
 		roster.append({"id":member.run_state.hero_id, "slot":roster.size() + 1,
 			"fighter":_fields(member.player_view, FIGHTER), "ended":not member.is_player_turn,
-			"action":str(member.energy) + " Energy" if member.is_player_turn else "Turn ended"})
+			"action":str(member.energy) + " Energy" if member.is_player_turn else ("Ready" if member.turn_ready else "Turn ended")})
 	_show_party(roster, 0)
 	for id in guests:
 		var g: Dictionary = guests[id]
@@ -905,14 +973,14 @@ func _sync(data: Array) -> void:
 	for i in local.enemies.size():
 		_sync_fighter(local.enemies[i], data[4][i])
 	_show_party(data[5], data[6])
-	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand:
+	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready or local.end_countdown != data[2].end_countdown:
 		_restore(local, HAND, data[2])
 		if new_turn:
 			local._animate_card_draw(local.hand.duplicate())
 			local._show_turn_banner("YOUR TURN")
 		elif local.combat_over:
 			local._show_turn_banner("DEFEATED" if local.player_view.dead or not local._living_enemies().is_empty() else "VICTORY!")
-		elif not local.is_player_turn:
+		elif not local.is_player_turn and not local.turn_ready:
 			local._show_turn_banner("TURN ENDED")
 	else:
 		local.discard_pile = data[2].discard_pile
@@ -939,7 +1007,7 @@ func _open_ballot() -> void:
 	status.text = "Vote for the next stop  ·  0/%d" % party_size
 
 func vote(id: String) -> void:
-	if not voting_open or resolving or ballots.get(my_slot) == id: return
+	if quitting or not voting_open or resolving or ballots.get(my_slot) == id: return
 	if not id in RunState.get_available_next_node_ids(): return
 	if hosting:
 		_record_vote(0, id)
@@ -983,7 +1051,7 @@ func _display_votes(votes: Dictionary, winner: String) -> void:
 			status.text = "Split vote  ·  Drawing a path"
 			AudioManager.play("click" if i < 3 else "gold")
 			await get_tree().create_timer([0.24,0.29,0.36,0.54][i]).timeout
-			if generation != map_generation: return
+			if generation != map_generation or quitting: return
 	if hosting:
 		main._on_map_node_selected(RunState.visit_node(winner))
 
@@ -1062,3 +1130,119 @@ func _show_action(data: Array) -> void:
 	fade.tween_callback(func():
 		action_notes.erase(note)
 		note.queue_free())
+
+# Each computer keeps its own inventory. The host only closes the connection
+# after all machines have read the new checkpoint back from disk.
+func save_and_quit() -> void:
+	if quitting or not active or not peer or not RunState.active: return
+	if not hosting:
+		_send("quit_request", [])
+		return
+	for guest in guests.values():
+		guest.saved = false
+	if _save_for_exit(Crypto.new().generate_random_bytes(12).hex_encode()):
+		_send("save_quit", [checkpoint])
+
+func _save_for_exit(key: String) -> bool:
+	var payload := fight_start if fighting else RunState.snapshot(main._capture_resume_info())
+	payload.resume.next_guide = next_guide
+	if not _save_map(key, payload): return false
+	quitting = true
+	status.text = "Saving party…"
+	main._settings_modal.hide()
+	main._abandon_modal.hide()
+	main._top_hud._potion_popup.hide()
+	return true
+
+func _resume_room() -> void:
+	var saved := restoring
+	next_guide = int(saved.get("next_guide", 0))
+	restoring = {}
+	main._map_screen.ink.set_party(party_ids)
+	status.text = "Co-op  ·  Finish the room to regroup"
+	if saved.screen == "party_fight":
+		main._top_hud.show()
+		main._top_hud.refresh()
+		AudioManager.set_act_music(RunState.act_index)
+		_fight(saved.enemies, saved.kind)
+	else:
+		if saved.screen == "reward" and saved.get("offer", {}).get("kind") == "treasure":
+			chest_choices = saved.offer.get("choices", [])
+		main._restore_room(saved)
+
+func _shared_relics() -> Array:
+	var pool := []
+	var specials := []
+	for rid in GameData.RELICS:
+		if not RunState.can_offer_relic(rid, "treasure"): continue
+		if not local.teammates.all(func(m): return m.run_state.can_offer_relic(rid, "treasure")): continue
+		if rid in GameData.SLASH_RELICS:
+			specials.append(rid)
+		elif GameData.RELICS[rid].rarity in ["common","uncommon","rare"]:
+			pool.append(rid)
+	var choices := []
+	if not specials.is_empty() and RunState.rng.randi_range(1, 3) == 1:
+		choices.append(specials.pop_at(RunState.rng.randi_range(0, specials.size()-1)))
+	while choices.size() < maxi(3, party_size) and not pool.is_empty():
+		choices.append(pool.pop_at(RunState.rng.randi_range(0, pool.size()-1)))
+	return choices
+
+func pick_relic(rid: String) -> void:
+	if hosting:
+		_record_pick(0, rid)
+	else:
+		_send("pick", [checkpoint, rid])
+
+func _record_pick(slot: int, rid: String) -> void:
+	if quitting or chest_choices.is_empty() or chest_picks.has(slot): return
+	if rid != "" and rid not in chest_choices: return
+	chest_picks[slot] = rid
+	var awards := {}
+	if chest_picks.size() == party_size:
+		# Reserve every uncontested pick before assigning consolation prizes.
+		var remaining := chest_choices.duplicate()
+		var redraw := []
+		for choice in chest_choices:
+			var contenders := chest_picks.keys().filter(func(i): return chest_picks[i] == choice)
+			if contenders.is_empty(): continue
+			var winner = contenders.pop_at(RunState.rng.randi_range(0, contenders.size()-1))
+			awards[winner] = choice
+			remaining.erase(choice)
+			redraw.append_array(contenders)
+		while not redraw.is_empty() and not remaining.is_empty():
+			var player = redraw.pop_at(RunState.rng.randi_range(0, redraw.size()-1))
+			awards[player] = remaining.pop_at(RunState.rng.randi_range(0, remaining.size()-1))
+	_send("picks", [checkpoint, chest_picks, awards])
+	_update_picks(chest_picks, awards)
+
+func _update_picks(picks: Dictionary, awards: Dictionary) -> void:
+	chest_picks = picks
+	if picks.size() < party_size:
+		status.text = "Relics chosen  ·  %d/%d" % [picks.size(), party_size]
+		return
+	chest_choices = []
+	status.text = "Co-op  ·  Finish the room to regroup"
+	main._reward_screen.receive_relic(awards.get(my_slot, ""), picks[my_slot])
+
+func point_chest(point: Vector2) -> void:
+	if not peer or chest_choices.is_empty(): return
+	if hosting:
+		_relay_hand(0, point)
+	else:
+		_hand.rpc_id(1, checkpoint, my_slot, point)
+
+@rpc("any_peer","call_remote","unreliable_ordered", 2)
+func _hand(key: String, slot: int, point: Vector2) -> void:
+	if not active or key != checkpoint or chest_choices.is_empty(): return
+	if not point.is_finite() or point.length() > 10: return
+	var sender := multiplayer.get_remote_sender_id()
+	if hosting:
+		if guests.has(sender): _relay_hand(guests[sender].slot, point)
+	elif sender == 1 and slot >= 0 and slot < party_size and slot != my_slot:
+		chest_points[slot] = point
+
+func _relay_hand(slot: int, point: Vector2) -> void:
+	if slot != 0: chest_points[slot] = point
+	for id in guests:
+		if guests[id].slot != slot:
+			_hand.rpc_id(id, checkpoint, slot, point)
