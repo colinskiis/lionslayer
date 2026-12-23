@@ -1,12 +1,10 @@
 extends RefCounted
 
-static func relic_ids(rarity: String) -> Array:
+static func relic_ids(rarity: String, giver := "") -> Array:
 	var ids := []
 	for rid in GameData.RELICS:
 		var relic: Dictionary = GameData.RELICS[rid]
-		if relic.rarity != rarity or not RunState.can_offer_relic(rid):
-			continue
-		if rarity == "guardian" and relic.guardian != RunState.act_index:
+		if relic.rarity != rarity or not RunState.can_offer_relic(rid, "blessing", giver):
 			continue
 		if RunState.energy_capped() and rid in RunState.ENERGY_RELICS:
 			continue
@@ -18,8 +16,8 @@ static func relic_ids(rarity: String) -> Array:
 static func _take(pool: Array) -> Variant:
 	return pool.pop_at(RunState.rng.randi_range(0, pool.size() - 1))
 
-static func roll() -> Array:
-	var pool := relic_ids("guardian")
+static func roll(giver: String) -> Array:
+	var pool := relic_ids("guardian", giver)
 	var offers := []
 	for i in mini(3, pool.size()):
 		offers.append({"relic":_take(pool)})

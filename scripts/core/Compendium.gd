@@ -39,6 +39,7 @@ const DEFAULT_ICONS := ["hero:tiger", "hero:chimp", "hero:eagle", "relics:savage
 var history: Array = []
 var slayer_victory := false
 var active_profile_idx: int = 0
+var has_selected_profile := false
 var profiles: Array = []
 
 var seen_cards: Dictionary = {}
@@ -77,6 +78,8 @@ func _migrate_legacy_if_needed() -> void:
 				dst.close()
 
 func _load_profiles_meta() -> void:
+	active_profile_idx = 0
+	has_selected_profile = false
 	profiles.clear()
 	for i in range(PROFILE_COUNT):
 		profiles.append(_default_profile(i))
@@ -87,12 +90,15 @@ func _load_profiles_meta() -> void:
 		return
 	var parsed = JSON.parse_string(f.get_as_text())
 	f.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
+	if not parsed is Dictionary or not parsed.get("profiles") is Array:
 		return
-	active_profile_idx = clampi(int(parsed.get("active_profile", 0)), 0, PROFILE_COUNT - 1)
-	var saved_list: Array = parsed.get("profiles", [])
+	var selected = parsed.get("active_profile")
+	var saved_list: Array = parsed.profiles
 	for i in range(mini(saved_list.size(), PROFILE_COUNT)):
 		if typeof(saved_list[i]) == TYPE_DICTIONARY:
+			if (selected is int or selected is float) and selected == i:
+				active_profile_idx = i
+				has_selected_profile = true
 			var d: Dictionary = saved_list[i]
 			var pname := str(d.get("name", "Hunter %d" % (i + 1))).strip_edges()
 			if pname == "":
@@ -101,10 +107,10 @@ func _load_profiles_meta() -> void:
 			profiles[i] = {"id": i, "name": pname, "icon": picon}
 
 func save_profiles_meta() -> void:
-	var payload := {
-		"active_profile": active_profile_idx,
-		"profiles": profiles,
-	}
+	var payload := {"profiles": profiles}
+	# Editing a name or icon before first play doesn't select a profile.
+	if has_selected_profile:
+		payload.active_profile = active_profile_idx
 	var f := FileAccess.open(PROFILES_META_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(payload, "\t"))
@@ -121,6 +127,7 @@ func get_active_profile() -> Dictionary:
 
 func select_profile(idx: int) -> void:
 	active_profile_idx = clampi(idx, 0, PROFILE_COUNT - 1)
+	has_selected_profile = true
 	save_profiles_meta()
 	load_data()
 	profile_changed.emit(active_profile_idx)

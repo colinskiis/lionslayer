@@ -398,8 +398,9 @@ func _populate_relics() -> void:
 		hbox.add_child(v)
 
 		var nm := Label.new()
-		var source := "ACT %d GIFT" % (int(r.guardian) + 1) if r.rarity == "guardian" else str(r.rarity).to_upper()
+		var source := "ACT %d · %s" % [int(r.guardian) + 1, r.giver] if r.rarity == "guardian" else str(r.rarity).to_upper()
 		nm.text = "%s  [%s]" % [r.name if seen else "???", source]
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nm.add_theme_font_size_override("font_size", 15)
 		nm.add_theme_color_override("font_color", col.lightened(0.18) if seen else Color(0.55, 0.50, 0.48))
 		v.add_child(nm)

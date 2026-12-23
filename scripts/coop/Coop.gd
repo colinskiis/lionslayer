@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-15"
+const BEACON := "LionSlayer-LAN-16"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -21,7 +21,6 @@ var ballots := {}
 var resolving := false
 var voting_open := false
 var map_generation := 0
-var action_notes := []
 var deadline := 0
 var handshake := false
 var host_address := ""
@@ -875,9 +874,6 @@ func choose(node: Dictionary) -> void:
 		_fight(ids, node.type)
 
 func _clear_ally() -> void:
-	for note in action_notes:
-		if is_instance_valid(note): note.queue_free()
-	action_notes.clear()
 	if is_instance_valid(ally):
 		ally.queue_free()
 		ally = null
@@ -1171,47 +1167,28 @@ func _relay_point(slot: int, pos: Vector2, click: bool) -> void:
 		else:
 			_cursor.rpc_id(id, RunState.act_index, slot, pos)
 
-func played(actor: CombatScreen, title: String, kind: String, target: FighterView) -> void:
+func played(actor: CombatScreen, kind: String, target: FighterView) -> void:
 	if not hosting or not fighting: return
 	var slot := 0 if actor == local else local.teammates.find(actor) + 1
-	var data := [slot, title, kind, local.enemies.find(target)]
+	var data := [slot, kind, local.enemies.find(target)]
 	_send("played", data)
 	_show_action(data)
 
 func _show_action(data: Array) -> void:
 	var slot: int = data[0]
 	if slot == my_slot: return
-	var aim: int = data[3]
-	var label := "P%d  %s  ·  %s" % [slot+1, GameData.HEROES[party_ids[slot]].species, data[1]]
+	var aim: int = data[2]
 	if aim >= 0 and aim < local.enemies.size():
-		label += "  →  " + local.enemies[aim].display_name
 		local.enemies[aim].play_hit_flash()
 	if is_instance_valid(ally):
-		if data[2] == "attack": ally.play_attack_lunge(1)
-		elif data[2] != "end": ally.play_roar_anim()
+		if data[1] == "attack": ally.play_attack_lunge(1)
+		else: ally.play_roar_anim()
 	elif ally_rows:
 		var index := slot if slot < my_slot else slot - 1
 		var row := ally_rows.get_child(index) as Control
 		var tween := row.create_tween()
 		tween.tween_property(row, "scale", Vector2.ONE*1.09, 0.1)
 		tween.tween_property(row, "scale", Vector2.ONE, 0.25)
-	var note := UITheme.inscription(label, 17, main._map_screen.ink.TINTS[slot])
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	local.add_child(note)
-	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	note.z_index = 20
-	note.size = Vector2(maxf(560, note.get_minimum_size().x), 26)
-	note.position = Vector2((local.size.x-note.size.x)/2, 98)
-	for old in action_notes:
-		old.position.y += 25
-	if action_notes.size() >= 3: action_notes.pop_front().queue_free()
-	action_notes.append(note)
-	var fade := note.create_tween()
-	fade.tween_interval(1.6)
-	fade.tween_property(note, "modulate:a", 0.0, 0.4)
-	fade.tween_callback(func():
-		action_notes.erase(note)
-		note.queue_free())
 
 # Each computer keeps its own inventory. The host only closes the connection
 # after all machines have read the new checkpoint back from disk.
@@ -1259,25 +1236,28 @@ func _resume_room() -> void:
 func _shared_relics() -> Array:
 	var pool := []
 	var specials := []
-	var spare := []
+	# If the party collectively owns the entire regular pool, prefer
+	# relics owned by the fewest players. Never borrow a spirit's gift.
+	var spares := [[], [], [], []]
 	var party := [RunState]
 	for teammate in local.teammates:
 		party.append(teammate.run_state)
 	for rid in GameData.RELICS:
-		if not party.all(func(run): return run.can_offer_relic(rid, "treasure")): continue
-		if rid in GameData.SLASH_RELICS:
-			specials.append(rid)
-		elif GameData.RELICS[rid].rarity in ["common","uncommon","rare"]:
-			pool.append(rid)
-		elif GameData.RELICS[rid].rarity == "guardian" and GameData.RELICS[rid].guardian <= RunState.act_index:
-			# Late in a run the party may own every ordinary relic between them.
-			if rid in RunState.ENERGY_RELICS and party.any(func(run): return run.energy_capped()): continue
-			if rid == "golden_seed" and party.any(func(run): return run.has_relic("shackled_mane")): continue
-			spare.append(rid)
+		var relic: Dictionary = GameData.RELICS[rid]
+		if relic.rarity not in ["common", "uncommon", "rare"]: continue
+		if party.all(func(run): return run.can_offer_relic(rid, "treasure")):
+			if rid in GameData.SLASH_RELICS:
+				specials.append(rid)
+			else:
+				pool.append(rid)
+		elif not relic.has("hero") and rid not in GameData.SLASH_RELICS:
+			var owners := party.filter(func(run): return run.has_relic(rid)).size()
+			if owners > 0:
+				spares[owners-1].append(rid)
 	var choices := []
 	if not specials.is_empty() and RunState.rng.randi_range(1, 3) == 1:
 		choices.append(specials.pop_at(RunState.rng.randi_range(0, specials.size()-1)))
-	for source in [pool, specials, spare]:
+	for source in [pool, specials] + spares:
 		while choices.size() < party_size and not source.is_empty():
 			choices.append(source.pop_at(RunState.rng.randi_range(0, source.size()-1)))
 	return choices

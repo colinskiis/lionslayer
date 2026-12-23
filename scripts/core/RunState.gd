@@ -65,6 +65,7 @@ var cub_den_seen := false
 var encounter_history := {}
 var slash_training: Array[String] = []
 var event_history: Array[String] = []
+var mystery_chests: Array[bool] = []
 
 var deck: Array = []       # Array of card Dictionaries
 var relics: Array = []     # Array of relic_id Strings
@@ -120,6 +121,7 @@ func start_new_run(selected_hero: String, level: int = 0) -> void:
 	cub_den_seen = false
 	encounter_history.clear()
 	event_history.clear()
+	mystery_chests.clear()
 	relic_counters.clear()
 	stats_enemies_slain = 0
 	stats_bosses_slain = 0
@@ -292,10 +294,20 @@ func slash_relic_offer(source: String) -> String:
 	var pool := GameData.SLASH_RELICS.filter(func(id): return can_offer_relic(id, source))
 	return "" if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)]
 
-func can_offer_relic(id: String, source: String = "") -> bool:
+# One hidden chest per five mystery visits. Only the host draws in co-op.
+func next_mystery_is_chest() -> bool:
+	if mystery_chests.is_empty():
+		mystery_chests.assign([false, false, false, false, false])
+		mystery_chests[rng.randi_range(0, 4)] = true
+	return mystery_chests.pop_back()
+
+func can_offer_relic(id: String, source: String = "", giver: String = "") -> bool:
+	var relic: Dictionary = GameData.RELICS[id]
+	if relic.rarity == "guardian":
+		return source == "blessing" and relic.guardian == act_index and relic.giver == giver and not has_relic(id)
 	if id in GameData.SLASH_RELICS:
 		return source in ["shop", "treasure"] and slash_active() and not has_relic(id)
-	return not has_relic(id) and GameData.RELICS[id].get("hero", hero_id) == hero_id
+	return not has_relic(id) and relic.get("hero", hero_id) == hero_id
 
 func get_random_unowned_relic(rarity_pool: Array = ["common", "uncommon", "rare"]) -> String:
 	var candidates: Array = []
@@ -574,6 +586,7 @@ func snapshot(resume_info: Dictionary) -> Dictionary:
 		"encounter_history": encounter_history,
 		"slash_training": slash_training,
 		"event_history": event_history,
+		"mystery_chests": mystery_chests.duplicate(),
 		"act_index": act_index,
 		"floor_num": floor_num,
 		"card_remove_cost": card_remove_cost,
@@ -634,6 +647,7 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	cub_max_hp = int(parsed.get("cub_max_hp", 0))
 	cub_den_seen = bool(parsed.get("cub_den_seen", cub_max_hp > 0))
 	event_history.clear()
+	mystery_chests.assign(parsed.get("mystery_chests", []))
 	encounter_history = parsed.get("encounter_history", {})
 	for id in parsed.get("event_history", []):
 		event_history.append(str(id))

@@ -177,6 +177,7 @@ static func guardian_for(act_idx: int, index := 0) -> Dictionary:
 	var act: Dictionary = GameData.ACTS[act_idx]
 	var guide: Array = GUIDES[act_idx][index]
 	return {
+		"giver": guide[0].get_slice(",", 0),
 		"name": guide[0].to_upper(), "sub": act.name + "  •  Full HP  •  Choose one relic",
 		"bg": act.bg, "sprite": GameData.ART_HERO + guide[1] + ".png", "color": act.accent,
 		"btn": "Enter " + act.name.split(": ")[1] + "  →",
@@ -220,8 +221,9 @@ func open_blessing(saved: Dictionary = {}) -> void:
 		_choices_box.hide()
 		_show_rare_card_picker()
 		return
-	if offers.is_empty():
-		offers = Gifts.roll()
+	# Before personal pools, saved choices could belong to another visitor.
+	if offers.is_empty() or offers.any(func(opt): return opt.has("relic") and not RunState.can_offer_relic(opt.relic, "blessing", g.giver)):
+		offers = Gifts.roll(g.giver)
 	for opt in offers:
 		if opt.has("relic"):
 			Compendium.mark_relic(opt.relic)

@@ -2,7 +2,7 @@ class_name EventScreen
 extends Control
 
 signal finished
-signal events_exhausted
+signal treasure_found
 signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: int)
 signal run_lost
 
@@ -167,17 +167,19 @@ const COOP_EVENTS := [
 	"ash_steps", "buried_toll", "echo_choir", "dust_tracks", "night_watch", "thorn_school",
 ]
 
-# The host sends this outcome to every guest once all shared events are spent.
-const TREASURE_FALLBACK := "treasure"
+const TREASURE := "treasure"
 
 func _draw_event(ids: Array) -> String:
 	var available := ids.filter(func(id): return id not in RunState.event_history)
 	if available.is_empty():
-		return TREASURE_FALLBACK
+		# Start a new ordinary rotation without resetting the den or lessons.
+		for id in ids:
+			RunState.event_history.erase(id)
+		available = ids
 	return available[RunState.rng.randi_range(0, available.size() - 1)]
 
 func pick_coop_event() -> String:
-	return _draw_event(COOP_EVENTS)
+	return TREASURE if RunState.next_mystery_is_chest() else _draw_event(COOP_EVENTS)
 
 func _pick_event(resume_id: String = "") -> Dictionary:
 	var by_id := {}
@@ -185,12 +187,14 @@ func _pick_event(resume_id: String = "") -> Dictionary:
 		by_id[ev.id] = ev
 	var requested := shared_event
 	shared_event = ""
-	# Continuing the current room is the only way to reopen a visited event.
+	# A resume keeps the original encounter without spending a new mystery slot.
 	if resume_id in by_id and (resume_id not in GameData.SLASH_LESSONS or RunState.slash_active()):
 		return by_id[resume_id]
-	if requested != "":
-		if requested not in COOP_EVENTS or requested in RunState.event_history:
-			return {}
+	if requested in COOP_EVENTS:
+		if requested in RunState.event_history:
+			# Guests follow the host when it starts a fresh rotation.
+			for id in COOP_EVENTS:
+				RunState.event_history.erase(id)
 		return by_id[requested]
 	var den: Dictionary = by_id["orphaned_lion_cub"]
 	by_id.erase(den.id)
@@ -205,12 +209,12 @@ func _pick_event(resume_id: String = "") -> Dictionary:
 			lessons.append(lesson)
 	if not lessons.is_empty() and RunState.rng.randi_range(1, 4) == 1:
 		return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
-	var ordinary := _draw_event(by_id.keys())
-	if ordinary != TREASURE_FALLBACK:
-		return by_id[ordinary]
-	if not lessons.is_empty():
-		return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
-	return den if can_visit_den else {}
+	var ordinary := by_id.keys()
+	if ordinary.all(func(id): return id in RunState.event_history):
+		if not lessons.is_empty():
+			return lessons[RunState.rng.randi_range(0, lessons.size() - 1)]
+		if can_visit_den: return den
+	return by_id[_draw_event(ordinary)]
 
 func open_random_event(saved: Dictionary = {}) -> void:
 	_picker.hide()
@@ -218,11 +222,12 @@ func open_random_event(saved: Dictionary = {}) -> void:
 	_pending = {}
 	_deck_result = saved.get("deck_result", "")
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
-	var ev := _pick_event(saved.get("id", ""))
-	if ev.is_empty():
+	if shared_event == TREASURE or (shared_event.is_empty() and saved.is_empty() and RunState.next_mystery_is_chest()):
+		shared_event = ""
 		_last_event_id = ""
-		events_exhausted.emit()
+		treasure_found.emit()
 		return
+	var ev := _pick_event(saved.get("id", ""))
 	_last_event_id = str(ev["id"])
 	if _last_event_id == "orphaned_lion_cub":
 		RunState.cub_den_seen = true
@@ -361,7 +366,8 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"gold_and_curse":
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
-			return "Choose a card to copy, keeping its upgrades." + (" Gain 8 Max HP and heal 8." if RunState.has_relic("living_deck") else "")
+			var gain: int = GameData.RELICS.living_deck.card_hp
+			return "Choose a card to copy, keeping its upgrades." + (" Gain %d Max HP and heal %d." % [gain, gain] if RunState.has_relic("living_deck") else "")
 		"hurt_remove_card":
 			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6))
 		"gamble_gold":

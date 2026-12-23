@@ -137,20 +137,42 @@ const WILD_RELICS := [
 	"living_deck", "trail_bond", "moonlit_reed", "shackled_mane",
 ]
 
+const SPIRIT_RELICS := [
+	"foxfire_wick", "trail_star", "crag_hammer", "granite_hoof", "falling_star",
+	"spring_gourd", "torrent_stone", "reed_flute", "lotus_pearl", "jade_shell",
+	"coal_scale", "live_coal", "dawn_feather", "sun_nectar", "molten_anvil",
+	"comet_pendant", "silk_spindle", "royal_plume", "horizon_lens", "honeycomb",
+	"porcupine_quills", "sparrow_whistle", "copper_buckle", "spotted_fang", "rainbow_scarab",
+]
+
+# The painted gutters are slightly offset from an even grid.
+const SPIRIT_X := [0, 246, 496, 742, 993, 1254]
+const SPIRIT_Y := [0, 254, 501, 745, 995, 1254]
+
+static func _atlas_icon(id: String, atlas: Texture2D, region: Rect2) -> Texture2D:
+	var key := "relics/" + id
+	if not _icon_cache.has(key):
+		var frame := AtlasTexture.new()
+		frame.atlas = atlas
+		frame.region = region
+		frame.filter_clip = true
+		_icon_cache[key] = frame
+	return _icon_cache[key]
+
 static func icon(category: String, id: String) -> Texture2D:
 	if category == "relics" and id in GameData.SLASH_RELICS:
 		return load_tex("res://assets/art/icons/relics/%s.tres" % id)
 	if category == "relics" and id in WILD_RELICS:
-		var key := "wild_relics/" + id
-		if not _icon_cache.has(key):
-			var index := WILD_RELICS.find(id)
-			var frame := AtlasTexture.new()
-			frame.atlas = preload("res://assets/art/icons/relics/wild_relics.png")
-			var cell := frame.atlas.get_size() / 4.0
-			frame.region = Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-2)
-			frame.filter_clip = true
-			_icon_cache[key] = frame
-		return _icon_cache[key]
+		var atlas := preload("res://assets/art/icons/relics/wild_relics.png")
+		var cell := atlas.get_size() / 4.0
+		var index := WILD_RELICS.find(id)
+		return _atlas_icon(id, atlas, Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell).grow(-2))
+	if category == "relics" and id in SPIRIT_RELICS:
+		var index := SPIRIT_RELICS.find(id)
+		var x := index % 5
+		var y := floori(index / 5.0)
+		var region := Rect2(SPIRIT_X[x], SPIRIT_Y[y], SPIRIT_X[x+1]-SPIRIT_X[x], SPIRIT_Y[y+1]-SPIRIT_Y[y])
+		return _atlas_icon(id, preload("res://assets/art/icons/relics/spirit_relics.png"), region)
 	var file := id if id.ends_with(".svg") else id + ".png"
 	return load_tex("res://assets/art/icons/%s/%s" % [category, file])
 

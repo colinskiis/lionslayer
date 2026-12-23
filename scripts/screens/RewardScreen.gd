@@ -385,12 +385,32 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	if offer.has("boss"):
 		offer.choices = offer.boss
 		offer.erase("boss")
+	# Replace legacy unclaimed boss rewards and co-op overflow gifts.
+	# Every peer uses the same order, independent of local RNG and inventory.
+	if offer.has("choices"):
+		for i in offer.choices.size():
+			if GameData.RELICS[offer.choices[i]].rarity == "guardian":
+				for id in GameData.RELICS:
+					var relic: Dictionary = GameData.RELICS[id]
+					if relic.rarity in ["common","uncommon","rare"] and id not in offer.choices and not relic.has("hero") and id not in GameData.SLASH_RELICS and (party or not RunState.has_relic(id)):
+						offer.choices[i] = id
+						break
+		offer.choices = offer.choices.filter(func(id): return GameData.RELICS[id].rarity != "guardian")
+		if offer.choices.is_empty():
+			offer.erase("choices")
+		if party:
+			party.chest_choices = offer.get("choices", [])
 	if not offer.get("sealed", false):
 		_reveal_choices()
 	_show_picker(offer.get("picker", ""))
 
+const DUPLICATE_HP := 5
+
 func _show_chosen_relic(rid: String) -> void:
-	var claimed := _action(_rewards_vbox, "✓  " + GameData.RELICS[rid].name, func(): pass)
+	var label: String = GameData.RELICS[rid].name
+	if offer.has("duplicate_hp"):
+		label += "  ·  +%d Max HP" % offer.duplicate_hp
+	var claimed := _action(_rewards_vbox, "✓  " + label, func(): pass)
 	UITheme.set_btn_icon(claimed, "relics", rid, 44)
 	claimed.disabled = true
 
@@ -457,7 +477,10 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 	btn.disabled = not multiple and offer.get("relics_claimed", false)
 	btn.set_meta("relic_id", rid)
 	btn.accessibility_name = ("Choose " if multiple else "Claim ") + str(data.name)
-	btn.accessibility_description = data.desc
+	var description: String = data.desc
+	if multiple and party and RunState.has_relic(rid):
+		description = "Already yours. Gain %d Max HP and heal %d instead." % [DUPLICATE_HP, DUPLICATE_HP]
+	btn.accessibility_description = description
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.custom_minimum_size = Vector2(250, 230) if multiple else Vector2(522, 114)
@@ -540,7 +563,7 @@ func _relic_choice(rid: String, multiple: bool) -> Button:
 	caption.add_child(title)
 	var detail := Label.new()
 	detail.horizontal_alignment = title.horizontal_alignment
-	detail.text = data.desc
+	detail.text = description
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_theme_font_size_override("font_size", 15)
 	detail.add_theme_color_override("font_color", UITheme.COL_TEXT)
@@ -619,8 +642,12 @@ func receive_relic(rid: String, wanted: String) -> void:
 		var btn := _choice_row.get_child(offer.choices.find(rid))
 		_collect(btn.get_meta("art"), rid)
 		offer.chosen_relic = rid
+		if RunState.has_relic(rid):
+			offer.duplicate_hp = DUPLICATE_HP
+			RunState.gain_max_hp(DUPLICATE_HP)
+		else:
+			RunState.add_relic(rid)
 		_show_chosen_relic(rid)
-		RunState.add_relic(rid)
 		AudioManager.play("buff")
 	if rid != wanted:
 		_heading(_rewards_vbox, "Your partner won the thumb war. You drew another relic." if rid != "" else "No unclaimed relics remain.", 16)

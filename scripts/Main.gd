@@ -37,8 +37,7 @@ func _ready() -> void:
 	coop.name = "Coop" # RPC paths must match even when profiles build different UI trees.
 	add_child(coop)
 	_title_screen.coop_requested.connect(coop.open)
-	_show_screen(_profile_screen)
-	_profile_screen.refresh_profiles()
+	_show_screen(_title_screen if Compendium.has_selected_profile else _profile_screen)
 	_top_hud.visible = false
 	AudioManager.set_title_music()
 
@@ -99,7 +98,7 @@ func _build_screens() -> void:
 
 	_event_screen = EventScreen.new()
 	_event_screen.finished.connect(_open_map)
-	_event_screen.events_exhausted.connect(_open_treasure)
+	_event_screen.treasure_found.connect(_open_treasure)
 	_event_screen.run_lost.connect(_on_combat_lost)
 	_event_screen.start_event_combat.connect(func(enemy_ids: Array, reward_kind: String, cub_reward_hp: int):
 		_show_screen(_combat_screen)

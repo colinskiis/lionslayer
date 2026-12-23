@@ -260,10 +260,11 @@ func _new_stock() -> Array:
 	var pool := _relic_pool()
 	var featured := RunState.slash_relic_offer("shop")
 	if featured != "":
-		pool = pool.filter(func(id): return id == featured or id not in GameData.SLASH_RELICS)
+		pool = pool.filter(func(id): return id not in GameData.SLASH_RELICS)
+		pool.push_front(featured)
 	for i in mini(2, pool.size()):
-		var id: String = featured if i == 0 and featured != "" else pool[RunState.rng.randi_range(0, pool.size()-1)]
-		pool.erase(id)
+		var index := 0 if i == 0 and featured != "" else RunState.rng.randi_range(0, pool.size()-1)
+		var id: String = pool.pop_at(index)
 		var rarity: String = GameData.RELICS[id].rarity
 		stock.append({"category":"relics", "id":id, "price":145 if rarity == "common" else (210 if rarity == "uncommon" else 270)})
 	for i in 2:

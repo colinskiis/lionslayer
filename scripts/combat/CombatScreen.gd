@@ -522,10 +522,74 @@ func _apply_debuff(enemy: FighterView, status: String, amount: int) -> void:
 func _heal_player(amount: int) -> void:
 	var before := player_view.hp
 	player_view.heal_hp(amount)
-	if player_view.hp > before and run_state.has_relic("living_deck") and not _starter_triggers.has("heal"):
-		_starter_triggers.heal = true
+	if player_view.hp <= before or _starter_triggers.has("heal"):
+		return
+	_starter_triggers.heal = true
+	if run_state.has_relic("living_deck"):
 		_buff_player("strength", 1)
 		run_state.trigger_relic("living_deck")
+	if run_state.has_relic("lotus_pearl"):
+		player_view.gain_block(5)
+		run_state.trigger_relic("lotus_pearl")
+
+# Return extra draws so the whole opening hand arrives in one animation.
+func _turn_gifts() -> int:
+	var extra := 0
+	if turn_number == 1:
+		if run_state.has_relic("sun_nectar"):
+			energy += 1
+			_buff_player("dexterity", 1)
+			run_state.trigger_relic("sun_nectar")
+		if run_state.has_relic("porcupine_quills"):
+			player_view.gain_block(4)
+			_buff_player("thorns", 2)
+			run_state.trigger_relic("porcupine_quills")
+	if turn_number <= 2:
+		if run_state.has_relic("trail_star"):
+			extra += 1
+			run_state.trigger_relic("trail_star")
+		if encounter_kind == "boss" and run_state.has_relic("horizon_lens"):
+			energy += 2
+			run_state.trigger_relic("horizon_lens")
+	if turn_number == 2:
+		if run_state.has_relic("crag_hammer"):
+			for enemy in _living_enemies():
+				_apply_debuff(enemy, "vulnerable", 2)
+			run_state.trigger_relic("crag_hammer")
+		if run_state.has_relic("jade_shell"):
+			_buff_player("metallicize", 2)
+			_buff_player("thorns", 1)
+			run_state.trigger_relic("jade_shell")
+		if run_state.has_relic("honeycomb"):
+			_heal_player(2)
+			run_state.hp = player_view.hp
+			run_state.state_changed.emit()
+			run_state.trigger_relic("honeycomb")
+	if turn_number == 3:
+		if run_state.has_relic("spring_gourd"):
+			_heal_player(4)
+			run_state.hp = player_view.hp
+			run_state.state_changed.emit()
+			run_state.trigger_relic("spring_gourd")
+		if run_state.has_relic("torrent_stone"):
+			player_view.gain_block(10)
+			energy += 1
+			run_state.trigger_relic("torrent_stone")
+		if run_state.has_relic("live_coal"):
+			for enemy in _living_enemies():
+				_apply_debuff(enemy, "bleed", 5)
+			run_state.trigger_relic("live_coal")
+	if turn_number % 2 == 0 and run_state.has_relic("dawn_feather"):
+		_buff_player("strength", 1)
+		run_state.trigger_relic("dawn_feather")
+	if turn_number in [2, 4] and run_state.has_relic("royal_plume"):
+		_buff_player("strength", 2)
+		run_state.trigger_relic("royal_plume")
+	if turn_number % 3 == 0 and run_state.has_relic("comet_pendant"):
+		energy += 1
+		extra += 2
+		run_state.trigger_relic("comet_pendant")
+	return extra
 
 func _start_player_turn() -> void:
 	if combat_over:
@@ -612,7 +676,7 @@ func _start_player_turn() -> void:
 		player_view.spawn_floating_text("War Drum +2 STR!", UITheme.COL_GOLD)
 		run_state.trigger_relic("war_drum")
 
-	var draw_count := 5
+	var draw_count := 5 + _turn_gifts()
 	if turn_number == 1 and run_state.has_relic("trail_satchel"):
 		draw_count += 2
 	if turn_number % 4 == 0 and run_state.has_relic("sands_of_time"):
@@ -1273,7 +1337,7 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 		player_view._rig.finish_contacts()
 	var pid: String = run_state.potions[potion_idx]
 	var session = leader.network if secondary else network
-	if session: session.played(self, GameData.POTIONS[pid].name, "potion", target)
+	if session: session.played(self, "potion", target)
 	_entries.append(GameData.POTIONS[pid].name)
 	run_state.remove_potion_at(potion_idx)
 	AudioManager.play("potion")
@@ -1349,6 +1413,60 @@ func _can_play_card(card: Dictionary) -> bool:
 		and int(card.get("cost", 0)) <= energy and int(card.get("health_cost", 0)) < player_view.hp
 	)
 
+# Count actual plays once, even if Oracle's Mirror repeats the effects.
+func _card_gifts(kind: String) -> void:
+	if cards_played_this_turn == 3 and run_state.has_relic("molten_anvil"):
+		player_view.gain_block(6)
+		run_state.trigger_relic("molten_anvil")
+	if cards_played_this_turn == 5 and run_state.has_relic("rainbow_scarab"):
+		energy += 1
+		_draw_cards(1)
+		run_state.trigger_relic("rainbow_scarab")
+	match kind:
+		"attack":
+			if attacks_played_this_turn == 1 and run_state.has_relic("spotted_fang"):
+				for enemy in _living_enemies():
+					_apply_debuff(enemy, "poison", 2)
+				run_state.trigger_relic("spotted_fang")
+			if attacks_played_this_turn == 2 and run_state.has_relic("sparrow_whistle"):
+				_draw_cards(1)
+				run_state.trigger_relic("sparrow_whistle")
+		"skill":
+			_starter_triggers.skills = int(_starter_triggers.get("skills", 0)) + 1
+			if _starter_triggers.skills == 1 and run_state.has_relic("granite_hoof"):
+				player_view.gain_block(5)
+				run_state.trigger_relic("granite_hoof")
+			if _starter_triggers.skills == 2 and run_state.has_relic("falling_star"):
+				_draw_cards(1)
+				run_state.trigger_relic("falling_star")
+			if not _guardian_state.has("played_skill"):
+				_guardian_state.played_skill = true
+				if run_state.has_relic("reed_flute"):
+					_buff_player("dexterity", 2)
+					run_state.trigger_relic("reed_flute")
+				if run_state.has_relic("copper_buckle"):
+					player_view.gain_block(6)
+					_draw_cards(1)
+					run_state.trigger_relic("copper_buckle")
+		"power":
+			if not _starter_triggers.has("power"):
+				_starter_triggers.power = true
+				if run_state.has_relic("coal_scale"):
+					player_view.gain_block(8)
+					run_state.trigger_relic("coal_scale")
+				if run_state.has_relic("amethyst_quill"):
+					_draw_cards(1)
+					run_state.trigger_relic("amethyst_quill")
+			if not _guardian_state.has("played_power"):
+				_guardian_state.played_power = true
+				if run_state.has_relic("foxfire_wick"):
+					energy += 1
+					run_state.trigger_relic("foxfire_wick")
+				if run_state.has_relic("silk_spindle"):
+					energy += 2
+					_draw_cards(2)
+					run_state.trigger_relic("silk_spindle")
+
 func _play_card(card: Dictionary, target: FighterView) -> void:
 	var cost: int = int(card.get("cost", 0))
 	var hand_index := hand.find_custom(func(entry): return is_same(entry, card))
@@ -1368,7 +1486,7 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 	run_state.stats_cards_played += 1
 	var title := GameData.get_card_display_name(card)
 	var session = leader.network if secondary else network
-	if session: session.played(self, title, card.type, target)
+	if session: session.played(self, card.type, target)
 	var tally: Dictionary = run_state.report.plays
 	tally[title] = tally.get(title, 0) + 1
 	_entries.append(title + (" → " + target.display_name if target else ""))
@@ -1391,9 +1509,7 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		if not player_view.dead and not _living_enemies().is_empty():
 			run_state.trigger_relic("oracles_mirror")
 			_resolve_card_effects(card, target, true)
-	if card.type == "power" and run_state.has_relic("amethyst_quill") and not _starter_triggers.has("quill"):
-		_starter_triggers.quill = true
-		_draw_cards(1)
+	_card_gifts(card.type)
 
 	# Capture screen origin before removing card so discard/exhaust/power flights start right where it was played
 	var play_origin := get_viewport_rect().size * Vector2(0.5, 0.56)
@@ -1753,8 +1869,6 @@ func _on_end_turn_pressed() -> void:
 		_cancel_targeting()
 		_keyword_tooltip.hide_tooltip()
 		AudioManager.play("click")
-	if host.network:
-		host.network.played(self, "Ready" if turn_ready else "Back in play", "end", null)
 	# The host accepts cancellations until the last player commits. Clear
 	# readiness for everyone synchronously before any end-of-turn effects.
 	if not host.turn_ready or not host.teammates.all(func(member): return member.turn_ready):

@@ -45,8 +45,30 @@ func _run_checks() -> void:
 	if main_scene == null:
 		errors.append("Failed to load res://scenes/Main.tscn")
 	else:
+		var profiles = root.get_node("Compendium")
+		var first := main_scene.instantiate()
+		root.add_child(first)
+		if first._current_screen != first._profile_screen:
+			errors.append("First launch skipped profile selection")
+		profiles.update_profile(3, "Returning Hunter", "hero:eagle")
+		profiles._load_profiles_meta()
+		if profiles.has_selected_profile:
+			errors.append("Editing a profile selected it before Play")
+		first._profile_screen.profile_selected.emit(3)
+		first.free()
+		profiles._load_profiles_meta()
+		profiles.load_data()
 		var main := main_scene.instantiate()
 		root.add_child(main)
+		if main._current_screen != main._title_screen or profiles.active_profile_idx != 3 or not "Returning Hunter" in main._title_screen._profile_btn.text:
+			errors.append("Startup did not restore the last player on the hero screen")
+		main._title_screen._profile_btn.pressed.emit()
+		if main._current_screen != main._profile_screen:
+			errors.append("Profile switch button did not reopen the picker")
+		main._profile_screen.profile_selected.emit(0)
+		profiles._load_profiles_meta()
+		if not profiles.has_selected_profile or profiles.active_profile_idx != 0:
+			errors.append("Switching back to the first profile was not remembered")
 		await process_frame
 		await process_frame
 		print("DIAG viewport=", root.get_visible_rect(), " main.size=", main.size, " title.size=", main._title_screen.size, " hud.size=", main._top_hud.size, " map.size=", main._map_screen.size)
@@ -341,22 +363,24 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
+	if not rs.deck_hp_preview(injury, 1).contains("10/20 → 14/24") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 4 Max HP and heal 4"):
+		errors.append("Living Deck previews should show 4 HP and Max HP")
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 28 or rs.hp != 18:
-		errors.append("Permanent Injury should grant 8 HP and Max HP")
+	if rs.max_hp != 24 or rs.hp != 14:
+		errors.append("Permanent Injury should grant 4 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 28 or rs.hp != 18:
+	if rs.max_hp != 24 or rs.hp != 14:
 		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 36 or rs.hp != 26:
-		errors.append("Duplicate did not grant 8 HP and Max HP")
+	if rs.max_hp != 28 or rs.hp != 18:
+		errors.append("Duplicate did not grant 4 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 36 or rs.hp != 26:
+	if rs.max_hp != 28 or rs.hp != 18:
 		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 36 or rs.hp != 26 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 28 or rs.hp != 18 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -369,13 +393,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 23 or cs.player_view.block != 11:
+	if rs.hp != 15 or cs.player_view.block != 11:
 		errors.append("An HP-cost card did not spend HP through Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 1:
 		errors.append("Living Deck should trigger only once across two heals")
-	if rs.hp != 29 or rs.max_hp != 36 or rs.deck.size() != 12:
+	if rs.hp != 21 or rs.max_hp != 28 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -721,29 +745,39 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 			screen.open_blessing(screen.resume_info())
 			if title not in names or screen._hdr_label.text != title or screen.offers.size() != 3:
 				errors.append("Blessing giver or three choices lost on resume")
-		var ids = gifts.relic_ids("guardian")
-		for i in 100:
-			var choices = gifts.roll()
-			var relics := []
-			for g in choices:
-				if not g.has("relic") or g.relic not in ids or g.relic in relics or rs.has_relic(g.relic):
-					errors.append("Invalid act gift")
-					return
-				relics.append(g.relic)
-				seen[g.relic] = true
-			if choices.size() != 3:
-				errors.append("Expected three opening gifts")
+		for index in screen.GUIDES[act].size():
+			var giver = screen.guardian_for(act, index).giver
+			var ids = gifts.relic_ids("guardian", giver)
+			if ids.size() != (7 if act == 0 else 4):
+				errors.append("Wrong relic pool size for " + giver)
+			for id in ids:
+				if seen.has(id) or rs.can_offer_relic(id) or rs.can_offer_relic(id, "treasure") or rs.can_offer_relic(id, "shop"):
+					errors.append("Exclusive relic offered elsewhere: " + id)
+				seen[id] = true
+			screen.open_blessing({"guide":index})
+			var rolled = screen.offers.duplicate(true)
+			screen.open_blessing(screen.resume_info())
+			if rolled != screen.offers or rolled.size() != 3 or not rolled.all(func(g): return g.relic in ids):
+				errors.append("Wrong saved choices for " + giver)
+			rs.base_energy = 4
+			for i in 20:
+				var choices = gifts.roll(giver).map(func(g): return g.relic)
+				if choices.size() != 3 or not choices.all(func(id): return id in ids and choices.count(id) == 1 and id not in rs.ENERGY_RELICS):
+					errors.append("Invalid capped energy choices for " + giver)
+					break
+			rs.base_energy = 3
+			await process_frame
 		var chosen = screen.offers[0]
 		screen._apply_blessing(chosen)
 		screen._apply_blessing(screen.offers[1])
 		if not rs.has_relic(chosen.relic) or rs.has_relic(screen.offers[1].relic):
 			errors.append("Expected one opening gift")
-		for i in 30:
-			if gifts.roll().any(func(g): return rs.has_relic(g.relic)):
-				errors.append("Owned gift offered again")
+		if chosen.relic in gifts.relic_ids("guardian", gd.RELICS[chosen.relic].giver):
+			errors.append("Owned gift offered again")
 		await process_frame
-	if seen.size() != 36:
-		errors.append("Not all signature and converted relics were available")
+	if seen.size() != 55 or gd.RELICS.values().any(func(r): return r.rarity == "guardian" and not seen.has(r.id)):
+		errors.append("Missing blessing relic")
+	print("Checked 13 exclusive blessing pools")
 	main._on_hero_chosen("tiger")
 	var offered = screen.offers.map(func(g): return g.id)
 	main._save_and_quit_to_title()
@@ -815,6 +849,48 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	if cs._calc_hit_damage(strike, cs.enemies[0]) != base + floori(base * 0.15):
 		errors.append("Fifth hit and boss damage")
 	rs.delete_saved_run()
+
+	_check_spirit_relics(main, rs, gd, errors)
+
+func _check_spirit_relics(main, rs, gd, errors: Array[String]) -> void:
+	main._on_hero_chosen("tiger")
+	var cs = main._combat_screen
+	main._show_screen(cs)
+	var shop = main._shop_screen._relic_pool()
+	rs.relics.clear()
+	for id in UITheme.SPIRIT_RELICS:
+		if not UITheme.icon("relics", id) or (id in shop) != (gd.RELICS[id].rarity != "guardian"):
+			errors.append("Relic art or shop pool: " + id)
+		rs.add_relic(id)
+	rs.take_damage(10)
+	cs.start_combat(["boss_lion_emperor"], "boss")
+	var player = cs.player_view
+	var enemy = cs.enemies[0]
+	if player.block != 4 or player.get_status("thorns") != 2 or player.get_status("dexterity") != 1 or cs.energy != 6 or cs.hand.size() != 6:
+		errors.append("Spirit opening bonuses")
+	for turn in range(2, 7):
+		cs.hand.clear()
+		cs.draw_pile = rs.deck.duplicate(true)
+		cs._start_player_turn()
+		if turn == 2 and (enemy.get_status("vulnerable") != 2 or player.get_status("metallicize") != 2 or player.get_status("thorns") != 3 or player.block != 5 or rs.hp != 72 or cs.hand.size() != 6 or cs.energy != 5):
+			errors.append("Spirit turn 2 bonuses")
+		if turn == 3 and (enemy.get_status("bleed") != 5 or player.block != 15 or rs.hp != 76 or cs.hand.size() != 7 or cs.energy != 5):
+			errors.append("Spirit turn 3 bonuses")
+	if player.get_status("strength") != 7 or cs.energy != 4 or cs.hand.size() != 7:
+		errors.append("Repeating spirit bonuses")
+	cs.start_combat(["lioness_scout"], "combat")
+	if cs.energy != 4:
+		errors.append("Horizon Lens fired outside a boss battle")
+	cs.hand.clear()
+	cs.draw_pile = rs.deck.duplicate(true)
+	cs.energy = 10
+	for id in ["tiger_defend", "tiger_defend", "apex_fury", "tiger_strike", "tiger_strike"]:
+		var card = gd.make_card_instance(id)
+		cs.hand.append(card)
+		cs._play_card(card, cs.enemies[0] if card.type == "attack" else null)
+	if player.block != 43 or player.get_status("dexterity") != 3 or cs.hand.size() != 6 or cs.energy != 9 or cs.enemies[0].get_status("poison") != 2:
+		errors.append("Card-triggered relics: %s" % [[player.block, cs.hand.size(), cs.energy]])
+	cs.stop_combat()
 
 func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	main._on_hero_chosen("eagle")
@@ -990,41 +1066,46 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 		rs.cub_den_seen = true
 		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1 - gd.SLASH_LESSONS.size()
 		var seen := {}
-		for i in count:
+		var chests := 0
+		var lessons := {}
+		for i in 50:
+			main._show_screen(screen)
 			if shared:
 				screen.shared_event = screen.pick_coop_event()
 			screen.open_random_event()
 			await process_frame
 			var id: String = screen._last_event_id
-			if id.is_empty() or id in seen or id == "orphaned_lion_cub" or screen._event_art.texture == null:
-				errors.append("Unexpected mystery: " + id)
-			seen[id] = true
-			if i == 4:
-				rs.save_run(screen.resume_info())
-				rs.event_history.clear()
-				screen.open_random_event(rs.load_saved_run())
-				if rs.event_history.size() != 5 or screen._last_event_id != id:
-					errors.append("Event history lost on resume")
-		if not shared:
-			rs.recruit_cub(30)
-			for i in gd.SLASH_LESSONS.size():
-				screen.open_random_event()
-				await process_frame
-				var lesson: String = screen._last_event_id
-				if lesson not in gd.SLASH_LESSONS or lesson in seen:
-					errors.append("Missing or repeated Slash lesson: " + lesson)
-				seen[lesson] = true
-				# Leave without training. Seeing the lesson must still count.
-			rs.save_run({"screen":"map"})
-			rs.load_saved_run()
-		for i in 3:
-			main._show_screen(screen)
-			if shared:
-				screen.shared_event = screen.pick_coop_event()
-			screen.open_random_event()
-			if main._current_screen != main._reward_screen or main._reward_screen.offer.kind != "treasure" or rs.event_history.size() != seen.size():
-				errors.append("An exhausted mystery pool should give treasure and keep its history")
-	print("Solo and shared mysteries never repeat, including skipped lessons")
+			if id.is_empty():
+				chests += 1
+				if main._current_screen != main._reward_screen or main._reward_screen.offer.kind != "treasure":
+					errors.append("Mystery chest did not open")
+			elif id in gd.SLASH_LESSONS:
+				if shared or id in lessons:
+					errors.append("Unexpected lesson " + id)
+				lessons[id] = true
+			else:
+				if seen.size() == count:
+					seen.clear()
+				if id in seen or id == "orphaned_lion_cub" or screen._event_art.texture == null:
+					errors.append("Unexpected mystery: " + id)
+				seen[id] = true
+				if seen.size() == 5:
+					var slots = rs.mystery_chests.duplicate()
+					rs.save_run(screen.resume_info())
+					rs.event_history.clear()
+					rs.mystery_chests.clear()
+					screen.open_random_event(rs.load_saved_run())
+					if rs.event_history.size() < 5 or screen._last_event_id != id or rs.mystery_chests != slots:
+						errors.append("Event rotation lost on resume")
+				if not shared and seen.size() == count:
+					rs.recruit_cub(30)
+			if i % 5 == 4:
+				if chests != 1:
+					errors.append("Expected exactly one chest per five mysteries")
+				chests = 0
+		if not shared and lessons.size() != gd.SLASH_LESSONS.size():
+			errors.append("Missing Slash lessons at end of rotation")
+	print("Solo and shared mysteries cycle with one chest per five visits")
 	main._return_to_title()
 	main._on_hero_chosen("tiger")
 	main._show_screen(screen)
@@ -1080,7 +1161,7 @@ func _check_slash_progression(main, rs, errors: Array[String]) -> void:
 		var cards = stock.filter(func(item): return item.id in gd.SLASH_CARDS)
 		var relics = stock.filter(func(item): return item.id in gd.SLASH_RELICS)
 		if cards.size() != int(active) or relics.size() != int(active):
-			errors.append("Unexpected shop while " + phase)
+			errors.append("Unexpected shop while %s: %s" % [phase, stock])
 		for id in gd.SLASH_RELICS:
 			if rs.can_offer_relic(id) or rs.can_offer_relic(id, "treasure") != active or (id in shop._relic_pool()) != active:
 				errors.append("Wrong source for " + id)
@@ -1235,7 +1316,7 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Wind Feather should get half the normal Soar bonus")
 		cs.stop_combat()
 		rs.add_relic("cursed_fang")
-		var offered = load("res://scripts/core/GuardianGifts.gd").roll().map(func(g): return g.relic)
+		var offered = load("res://scripts/core/GuardianGifts.gd").roll("Zuri").map(func(g): return g.relic)
 		if offered.size() != 3 or (level and offered.any(func(id): return id in rs.ENERGY_RELICS)):
 			errors.append("Invalid opening energy relics")
 		rs.add_relic("obsidian_crown")
@@ -1338,7 +1419,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	widget.card_clicked.emit(widget)
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.max_hp != before + 8 or reward.offer.has("cards") or rs.gold != original_gold:
+	if rs.max_hp != before + 4 or reward.offer.has("cards") or rs.gold != original_gold:
 		errors.append("Claimed card was lost or offered twice")
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")

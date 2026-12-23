@@ -150,14 +150,18 @@ func _test() -> void:
 	while not screen.is_player_turn: await process_frame
 	assert(screen.hand == original_hand and screen.energy == original_energy and screen.turn_number == 1)
 	print("CANCEL TURN PASS")
-	var saw_teammate := false
+	var saw_party_status := false
 	var turn := 0
 	if host:
 		while screen.teammates.any(func(m): return m.run_state.stats_cards_played == 0) and net.fighting:
 			await process_frame
 	while net.fighting:
 		await process_frame
-		if not net.action_notes.is_empty(): saw_teammate = true
+		if net.status.visible and (is_instance_valid(net.ally) or is_instance_valid(net.ally_rows)):
+			saw_party_status = true
+		for node in screen.get_children():
+			if node is Label:
+				assert(not node.text.begins_with("P1  ") and not node.text.begins_with("P2  "))
 		if not screen.is_player_turn or screen.combat_over or net.pending or turn == screen.turn_number:
 			continue
 		if screen.turn_number == 1 and run.potions.size() > 0:
@@ -184,8 +188,8 @@ func _test() -> void:
 					member._on_end_turn_pressed()
 					assert(not member.is_player_turn)
 				print("IMMEDIATE COMMIT PASS")
-	assert(saw_teammate)
-	print("TEAM ACTION PASS")
+	assert(saw_party_status)
+	print("PARTY STATUS PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
 	var hp = run.hp
@@ -211,7 +215,7 @@ func _test() -> void:
 			if relics[id].rarity in ["common", "uncommon", "rare"]:
 				run.relics.append(id)
 		var spare = net._shared_relics()
-		assert(spare.size() == count and spare.all(func(id): return id not in run.relics))
+		assert(spare.size() == count and spare.all(func(id): return relics[id].rarity != "guardian" and spare.count(id) == 1))
 		run.relics = owned
 		print("DEPLETED CHEST PASS")
 	await _check_chest(true)
@@ -295,7 +299,9 @@ func _verify_transitions() -> void:
 
 func _check_chest(tie: bool, save_mid := false) -> void:
 	var nid = run.get_available_next_node_ids()[0]
-	run.get_node_by_id(nid).type = "treasure"
+	run.get_node_by_id(nid).type = "event" if save_mid else "treasure"
+	if save_mid and host:
+		run.mystery_chests.assign([true])
 	net.vote(nid)
 	var reward = main._reward_screen
 	while main._current_screen != reward: await process_frame
