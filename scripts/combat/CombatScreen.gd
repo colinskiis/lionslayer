@@ -46,6 +46,8 @@ var _end_revision := 0
 var combat_over: bool = false
 var input_blocked: bool = false
 var _combat_generation: int = 0
+var _after_combo := Callable()
+var _end_after_combo := false
 
 var draw_pile: Array = []
 var hand: Array = []
@@ -388,6 +390,10 @@ func stop_combat() -> void:
 	turn_ready = false
 	end_countdown = false
 	_combat_generation += 1
+	_after_combo = Callable()
+	_end_after_combo = false
+	if player_view and player_view._rig:
+		player_view._rig.cancel_contacts()
 	combat_over = true
 	is_player_turn = false
 	_cancel_targeting()
@@ -637,6 +643,12 @@ func _start_player_turn() -> void:
 	if turn_number == 1 and encounter_kind == "boss":
 		_show_turn_banner(enemies[0].display_name.to_upper(), 1.35)
 		enemies[0].play_roar_anim()
+		if _animate_solo():
+			var boss := enemies[0]._rig
+			var arrival := boss.create_tween().set_parallel()
+			arrival.tween_property(boss, "position:x", boss.position.x, 0.38).from(boss.position.x + 90.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			arrival.tween_property(boss, "modulate:a", 1.0, 0.25).from(0.0)
+			player_view._rig.play_defend()
 		_bg_rect.modulate = Color(0.25, 0.18, 0.17)
 		_lighting = create_tween()
 		_lighting.tween_property(_bg_rect, "modulate", Color.WHITE, 1.1)
@@ -839,7 +851,7 @@ func _refresh_all_ui() -> void:
 	_draw_btn.set_count(draw_pile.size())
 	_discard_btn.set_count(discard_pile.size())
 	_exhaust_label.text = "Exhaust: %d" % exhaust_pile.size()
-	_end_turn_btn.disabled = not (is_player_turn or turn_ready) or combat_over
+	_end_turn_btn.disabled = not (is_player_turn or turn_ready) or combat_over or _end_after_combo
 	_end_turn_btn.set_cancel(turn_ready and not combat_over, end_countdown)
 
 	_cancel_aim_btn.visible = pending_potion_idx >= 0 or selected_card_widget != null or _sticky_card_mode
@@ -1028,7 +1040,7 @@ func _hide_drag_source(widget: CardWidget) -> void:
 	widget.hide()
 
 func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
-	if not is_player_turn or combat_over or not widget.playable:
+	if _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
 		return
 	_keyword_tooltip.hide_tooltip()
 	_cancel_targeting()
@@ -1131,7 +1143,7 @@ func _on_enemy_clicked(enemy: FighterView) -> void:
 		_play_card(card, enemy)
 
 func try_use_potion(potion_idx: int, from_global_pos: Vector2 = Vector2.ZERO) -> void:
-	if not is_player_turn or combat_over:
+	if _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over:
 		return
 	if potion_idx < 0 or potion_idx >= run_state.potions.size():
 		return
@@ -1155,9 +1167,23 @@ func _cancel_targeting() -> void:
 		_targeting_arrow.stop_aiming()
 	_set_enemies_targetable(false)
 
+# Accept the next play while the hero is mid-combo. Starting it immediately
+# would flush the remaining contacts (including all their sounds) in one frame.
+func _combo_active() -> bool:
+	return _animate_solo() and player_view._rig.playing_combo()
+
 func _process(delta: float) -> void:
 	if not visible or input_blocked:
 		return
+	if (_after_combo.is_valid() or _end_after_combo) and is_player_turn and not combat_over and not _combo_active():
+		if _after_combo.is_valid():
+			var next := _after_combo
+			_after_combo = Callable()
+			next.call()
+		elif _end_after_combo:
+			_end_after_combo = false
+			_on_end_turn_pressed()
+
 	var mpos := _pointer_position
 	var vp := get_viewport_rect().size
 
@@ -1244,6 +1270,11 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if network and not network.hosting:
 		network.request_action("potion", potion_idx, enemies.find(target))
 		return
+	if _combo_active():
+		_after_combo = _execute_potion.bind(potion_idx, target)
+		return
+	if _animate_solo():
+		player_view._rig.finish_contacts()
 	var pid: String = run_state.potions[potion_idx]
 	var session = leader.network if secondary else network
 	if session: session.played(self, GameData.POTIONS[pid].name, "potion", target)
@@ -1330,6 +1361,11 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 	if network and not network.hosting:
 		network.request_action("card", hand_index, enemies.find(target))
 		return
+	if _combo_active():
+		_after_combo = _play_card.bind(card, target)
+		if hand_index < _hand_widgets.size():
+			_hand_widgets[hand_index].modulate = Color(1.2, 0.92, 0.55, 0.62)
+		return
 	energy -= cost
 	if cost > 0:
 		_animate_energy_change(-cost)
@@ -1404,7 +1440,51 @@ func _spend_slither(shed: bool) -> void:
 		_draw_cards(1)
 		run_state.trigger_relic("opal_husk")
 
+func _animate_solo() -> bool:
+	return not network and not secondary and DisplayServer.get_name() != "headless" \
+		and player_view != null and player_view._rig != null and player_view._rig.motion != null
+
+func _hero_strike(card: Dictionary, target: FighterView) -> FighterRig:
+	var rig := player_view._rig
+	var victim := target
+	if victim == null:
+		for enemy in enemies:
+			if not enemy.dead:
+				victim = enemy
+				break
+	var distance := 64.0
+	if victim:
+		var gap := victim.get_impact_center().x - rig.global_position.x - rig.size.x
+		distance = clampf(gap - 28.0, 32.0, 430.0)
+	rig.play_strike(card, distance)
+	return rig
+
+func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, killed: bool) -> void:
+	if not is_instance_valid(enemy):
+		return
+	var swing := player_view._rig.motion
+	var strong := swing.heavy or damage >= 12
+	var upward := swing.upswing(beat)
+	# The return cut starts by the jaw, above the low end of the downward rake.
+	var center := enemy._rig.get_global_rect().get_center() + Vector2(-21, -16 if upward else 19)
+	CombatVFX.hero_hit(self, center, upward, strong, damage == 0, swing.bite, swing.effect, swing.accent)
+	if swing.poisons and not killed:
+		CombatVFX.spawn_on(self, center, "poison", Color(0.32, 0.95, 0.36))
+	if swing.bleeds and not killed:
+		CombatVFX.spawn_on(self, center, "bleed", Color("e62b36"))
+	if sound and damage > 0:
+		if strong and swing.hits == 1:
+			AudioManager.play("heavy_hit")
+		else:
+			AudioManager.play("tiger_up" if upward else "tiger_down", 0.025)
+		if strong:
+			_shake_arena(6.0)
+	if killed:
+		_finish_effect(enemy)
+
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
+	if _animate_solo() and not repeated:
+		player_view._rig.finish_contacts()
 	if card.get("slash", false) and run_state.slash_active() and is_instance_valid(_cub_view):
 		if card.has("slash_heal"):
 			_cub_view.heal_hp(card.slash_heal)
@@ -1437,14 +1517,24 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				e.receive_damage(4)
 				CombatVFX.spawn_on(self, e.get_impact_center(), "dagger", Color(0.36, 0.84, 1.0))
 
+	var strike: FighterRig
 	var is_attack: bool = (card.get("type") == "attack")
+	if _animate_solo() and not repeated and not is_attack:
+		player_view._rig.motion.set_card(card)
+		if card.get("id") == "primal_roar" or not card.has("block"):
+			player_view.play_roar_anim()
+		else:
+			player_view._rig.play_defend()
 	if is_attack:
 		# Rapid attacks check how many attacks preceded this one, just like the preview.
 		var attack_number := attacks_played_this_turn + 1
 		if attack_number == 1 and run_state.has_relic("echo_shell"):
 			player_view.gain_block(3)
 			run_state.trigger_relic("echo_shell")
-		player_view.play_attack_lunge(1.0)
+		if _animate_solo() and not card.get("slash", false):
+			strike = _hero_strike(card, target)
+		else:
+			player_view.play_attack_lunge(1.0)
 		if run_state.has_relic("bone_talisman"):
 			run_state.set_relic_counter("bone_talisman", attack_number % 3)
 			if attack_number % 3 == 0:
@@ -1497,14 +1587,19 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				var hit := mini(t.hp, maxi(0, dmg - t.block))
 				run_state.report.best = maxi(int(run_state.report.best), hit)
 				_entries.append("Hit %s for %d" % [t.display_name, hit])
-				var dealt: int = int(t.receive_damage(dmg))
+				var dealt: int = int(t.receive_damage(dmg, false, strike, _h))
 				run_state.stats_damage_dealt += dealt
-				var fx_kind := "dagger" if run_state.hero_id in ["chimp", "eagle"] else "claw"
-				var fx_col := Color(0.74, 0.58, 1.0) if run_state.hero_id == "wolf" else (Color(0.22, 0.78, 0.94) if run_state.hero_id == "shark" else (Color(0.36, 0.84, 1.0) if run_state.hero_id == "eagle" else (Color(0.32, 0.96, 0.58) if run_state.hero_id == "chimp" else Color(1.0, 0.52, 0.16))))
-				CombatVFX.spawn_on(self, t.get_impact_center(), fx_kind, fx_col)
-				if dmg >= 12:
-					_shake_arena(7.0)
-				AudioManager.play("slash" if dmg < 14 else "heavy_hit")
+				if strike:
+					strike.at_contact(_h, _hero_impact.bind(t, _h, dealt, t == targets[0], t.dead))
+					if t.dead and targets.size() == 1:
+						strike.stop_after_hit(_h)
+				else:
+					var fx_kind := "dagger" if run_state.hero_id in ["chimp", "eagle"] else "claw"
+					var fx_col := Color(0.74, 0.58, 1.0) if run_state.hero_id == "wolf" else (Color(0.22, 0.78, 0.94) if run_state.hero_id == "shark" else (Color(0.36, 0.84, 1.0) if run_state.hero_id == "eagle" else (Color(0.32, 0.96, 0.58) if run_state.hero_id == "chimp" else Color(1.0, 0.52, 0.16))))
+					CombatVFX.spawn_on(self, t.get_impact_center(), fx_kind, fx_col)
+					if dmg >= 12:
+						_shake_arena(7.0)
+					AudioManager.play("slash" if dmg < 14 else "heavy_hit")
 				# Enemy Thorns retaliation
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
@@ -1572,15 +1667,18 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			for dk in card["debuffs"].keys():
 				_apply_debuff(t, dk, int(card["debuffs"][dk]))
 			if card["debuffs"].has("poison"):
-				CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
+				if not strike:
+					CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
 			elif card["debuffs"].has("bleed"):
-				CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
+				if not strike:
+					CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
 				if run_state.has_relic("serrated_tooth"):
 					player_view.gain_block(1)
 					run_state.trigger_relic("serrated_tooth")
-			else:
+			elif not strike:
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
-		AudioManager.play("poison" if card["debuffs"].has("poison") else "debuff")
+		if not strike:
+			AudioManager.play("poison" if card["debuffs"].has("poison") else "debuff")
 
 	if mark_trail:
 		for enemy in _living_enemies():
@@ -1589,7 +1687,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Buffs to self
 	if card.has("buffs"):
-		player_view.play_roar_anim()
+		if not _animate_solo():
+			player_view.play_roar_anim()
 		CombatVFX.spawn_on(self, player_view.get_impact_center(), "roar", UITheme.COL_GOLD)
 		for bk in card["buffs"].keys():
 			_buff_player(bk, int(card["buffs"][bk]))
@@ -1641,7 +1740,13 @@ func _resolve_soar() -> void:
 			player_view.add_status("soar", -1)
 
 func _on_end_turn_pressed() -> void:
-	if combat_over or not (is_player_turn or turn_ready): return
+	if combat_over or not (is_player_turn or turn_ready):
+		return
+	if _combo_active() or _after_combo.is_valid():
+		_end_after_combo = true
+		_cancel_targeting()
+		_end_turn_btn.disabled = true
+		return
 	if network and not network.hosting:
 		network.request_action("cancel_end" if turn_ready else "end", -1, -1)
 		return
@@ -1868,11 +1973,17 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if combat_over or (network != null and e.dead):
 				break
 			e.play_attack_lunge(-1.0)
+			if _animate_solo():
+				# The standard enemy motion reaches its apex 58% through its lunge.
+				await get_tree().create_timer(0.42 * 0.58).timeout
+				if generation != _combat_generation or combat_over or e.dead:
+					return
 			# Check Chimpanzee Climb dodge chance when hero is targeted!
 			if run_state.cub_hp == 0 and player_view.get_status("climb") > 0 and player_view.climb_dodge_pct > 0 and run_state.rng.randf() * 100.0 < float(player_view.climb_dodge_pct):
 				_entries.append("Dodged " + e.display_name)
 				player_view.spawn_floating_text("DODGED! (Climb)", Color(0.36, 0.98, 0.66))
-				player_view.play_roar_anim()
+				if player_view._rig and player_view._rig.motion:
+					player_view._rig.play_dodge()
 				AudioManager.play("card_play")
 				if _counter_climb_dodge(e):
 					counter_killed_attacker = true
@@ -1887,16 +1998,24 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if run_state.cub_hp == 0 and player_view.get_status("submerge") > 0:
 				dmg = FighterView.submerged_damage(dmg)
 				player_view.spawn_floating_text("Submerged! -25%", Color(0.26, 0.84, 0.98))
+			var guarded := _animate_solo() and run_state.cub_hp == 0 and player_view.block >= dmg
 			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
-			CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
-			if dmg >= 10:
-				_shake_arena(6.5)
-			AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
+			if guarded:
+				CombatVFX.hero_hit(self, player_view.get_impact_center(), false, false, true, false)
+			else:
+				CombatVFX.spawn_on(self, defender.get_impact_center(), "claw", Color(0.98, 0.28, 0.22))
+				if dmg >= 10:
+					_shake_arena(6.5)
+				if _animate_solo() and hits > 1 and dmg < 12:
+					AudioManager.play("tiger_down" if _h % 2 == 0 else "tiger_up")
+				else:
+					AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
 			if defender == player_view and player_view.get_status("thorns") > 0 and not e.dead:
 				e.receive_damage(player_view.get_status("thorns"))
 			_check_combat_end()
 			if hits > 1:
-				await get_tree().create_timer(0.18).timeout
+				var recovery := 0.29 if _animate_solo() and _h + 1 < hits else 0.18
+				await get_tree().create_timer(recovery).timeout
 				if generation != _combat_generation:
 					return
 	if counter_killed_attacker:
@@ -1938,6 +2057,11 @@ func _check_combat_end() -> void:
 			member.combat_over = true
 			member._finish_victory()
 		_finish_victory()
+		if _animate_solo() and player_view._rig._anim_state == "attack":
+			await get_tree().create_timer(player_view._rig._anim_duration - player_view._rig._anim_time).timeout
+			if generation != _combat_generation:
+				return
+			player_view.play_roar_anim()
 		AudioManager.set_act_music(run_state.act_index)
 		_show_turn_banner("VICTORY!")
 		await get_tree().create_timer(0.9).timeout
@@ -2186,7 +2310,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and (is_player_turn or turn_ready) and not combat_over:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var idx: int = int(event.keycode - KEY_1)
-			if idx < _hand_widgets.size() and is_instance_valid(_hand_widgets[idx]):
+			if not _after_combo.is_valid() and not _end_after_combo and idx < _hand_widgets.size() and is_instance_valid(_hand_widgets[idx]):
 				var w := _hand_widgets[idx]
 				if w.playable:
 					_select_card_by_hotkey(w)
@@ -2323,10 +2447,15 @@ func _bloodmoon(enemy: FighterView) -> void:
 
 func _finisher(enemy: FighterView) -> void:
 	_entries.append(enemy.display_name + " defeated")
-	CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", UITheme.COL_GOLD)
-	AudioManager.play("heavy_hit")
+	if not enemy._pending_hits:
+		_finish_effect(enemy)
 	if GameData.ENEMIES[enemy.fighter_id].get("is_boss", false):
 		run_state.report.bosses.append(enemy.display_name)
 		for member in teammates:
 			member.run_state.report.bosses.append(enemy.display_name)
+
+func _finish_effect(enemy: FighterView) -> void:
+	CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", UITheme.COL_GOLD)
+	AudioManager.play("heavy_hit")
+	if GameData.ENEMIES[enemy.fighter_id].get("is_boss", false):
 		_shake_arena(9.0)

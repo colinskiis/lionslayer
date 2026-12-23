@@ -2,6 +2,14 @@
 
 A five-act roguelike deckbuilder for solo play or 2–4 players on the same local network.
 
+## Tiger animation prototype
+
+Double-click **Try Tiger.command** on Mac for a standalone practice fight. It uses a separate save directory and requires Godot. The opening hand is fixed and you have eight energy each turn in practice. Play **Crimson Frenzy** in slow motion to see each impact. Try **Savage Pounce** to leap and draw **Rending Claw**. Combine **Iron Guard** and **Primal Roar**, then end the turn to parry the lioness. Use **Fight boss** for a longer encounter or **Restart** to reset the hand.
+
+For a regular run, launch **Play.command** and choose Bengal Ravager. The new poses also appear in hero selection. Solo combat uses the new timing. Co-op keeps its existing network timing. The practice controls and extra energy are exclusive to the practice launcher.
+
+Run `"./Try Tiger.command" --verify` to exercise the motion and impact checks in a rendered Godot window at a fixed 60 fps.
+
 ## Play on Mac
 
 [Download Lion Slayer for Mac](https://github.com/colinskiis/lionslayer/releases/latest/download/Lion-Slayer-macOS.zip) · [All releases](https://github.com/colinskiis/lionslayer/releases)
