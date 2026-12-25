@@ -327,7 +327,7 @@ func _draft_value(card: Dictionary) -> float:
 func _draft_threshold() -> float:
 	# Permanent pickups give Living Deck both max HP and healing. Keep the
 	# usual deck-size penalty so even the Anteater can skip weak offers.
-	var growth := 1.5 * int(data.RELICS.living_deck.card_hp) if run.has_relic("living_deck") else 0.0
+	var growth := 1.5 * int(run.living_deck_gain())
 	return 5.0 - growth + 0.55 * maxi(0, run.deck.size() - 13)
 
 func _pick_card(container: Control, source: String, threshold: float) -> bool:

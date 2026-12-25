@@ -12,7 +12,6 @@ static func eligible(id: String, card: Dictionary) -> bool:
 		"master": return card.get("upgraded",false) and not card.get("masterwork",false) and playable
 		"scout","prepare": return playable and not card.get("opening",false)
 		"stone": return playable
-		"orbit": return playable and int(card.cost) > 0
 		"echo","tide","graft": return card.type == "skill" and playable
 		"poise": return card.type == "skill" and int(card.cost) > 0
 		"temper": return card.type == "attack" and int(card.cost) > 0 and card.has("damage")
@@ -49,7 +48,8 @@ static func modify(id: String, card: Dictionary) -> void:
 		"scout","prepare": card.opening = true
 		"stone","tide": Cards.etch(card,"block",5 if id == "stone" else 4)
 		"prophecy": Cards.etch(card,"draw",1)
-		"poise","orbit": Cards.etch(card,"cost",-1)
+		"poise","orbit":
+			if card.cost > 0: Cards.etch(card,"cost",-1)
 		"feed": Cards.etch(card,"damage",6)
 		"temper":
 			Cards.etch(card,"cost",-1)

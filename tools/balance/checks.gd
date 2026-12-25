@@ -92,6 +92,9 @@ static func run_all(bot):
 
 	bot._scenario("anteater",["boss_lion_emperor"],[],[])
 	var threshold = bot._draft_threshold()
+	for act in bot.data.ACTS.size():
+		r.act_index = act
+		assert(r.living_deck_gain() == 3 and bot._draft_threshold() == threshold)
 	r.relics.erase("living_deck")
 	assert(bot._draft_threshold() > threshold)
 	tests.append("Living Deck pickup value")
@@ -184,9 +187,14 @@ static func run_all(bot):
 	assert(s.checkpoint() == together and f.enemies[0] == f.teammates[2].enemies[0])
 	tests.append("four-seat joint turn, shared enemies and private hands")
 
-	bot.config.allies = ["armadillo","eagle","python"]
+	bot.config.allies = ["armadillo","anteater","python"]
 	bot._scenario("tiger",["boss_lion_emperor"],[],[])
 	var shell = f.teammates[0]
+	var colony = f.teammates[1].run_state
+	colony.act_index = 2
+	var initial_hp = colony.max_hp
+	colony.add_card_to_deck(bot.data.make_card_instance("grub_hunt"))
+	assert(colony.max_hp == initial_hp + 3 and r.living_deck_gain() == 0)
 	var snake = f.teammates[2]
 	shell.hand = bot._cards(["armadillo_burning_arc"])
 	snake.hand = bot._cards(["python_constrict"])
@@ -196,10 +204,13 @@ static func run_all(bot):
 	snake._play_card(snake.hand[0],f.enemies[0])
 	assert(shell.player_view.get_status("plating") == 4)
 	assert(snake.player_view.get_status("strength") == 1)
+	assert(snake.player_view.get_status("dexterity") == 1)
 	for member in s.party():
 		if member != shell: assert(member.player_view.get_status("plating") == 0)
-		if member != snake: assert(member.player_view.get_status("strength") == 0)
+		if member != snake:
+			assert(member.player_view.get_status("strength") == 0)
+			assert(member.player_view.get_status("dexterity") == 0)
 	s.resume(setup)
 	assert(s.checkpoint() == setup)
-	tests.append("co-op Impact and River Knot belong to the acting hero")
+	tests.append("co-op Impact, Living Deck and River Knot belong to the acting hero")
 	return tests

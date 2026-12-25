@@ -26,7 +26,8 @@ func _ready() -> void:
 	_confirm.custom_minimum_size = Vector2(254, 42)
 	UITheme.style_button(_confirm)
 	_confirm.pressed.connect(func():
-		if visible and selected.size() == required:
+		# Blessings can allow a range of counts or require a specific last card.
+		if visible and not _confirm.disabled:
 			_tooltip.hide_tooltip()
 			hide()
 			confirmed.emit(selected.duplicate())

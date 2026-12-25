@@ -59,7 +59,7 @@ const EDITS := {
 	"flight":["First Flight","Upgrade a card. Gain Sunbird Nectar (+1 Dexterity and 1 opening Energy).",1,"sun_nectar"],
 	"master":["Masterwork","Improve an upgraded card again. Enhance its damage, Block, cost or draw.",1],
 	"hone":["Twin Hammers","Upgrade 2 cards of your choice.",2],
-	"orbit":["Twin Moons","Duplicate any non-companion card. Both copies cost 1 less.",1],
+	"orbit":["Twin Moons","Duplicate any non-companion card. Both copies cost 1 less, down to 0.",1],
 	"eclipse":["Darkest Hour","Remove a card. Gain Eclipse Seal (+3 Strength and +2 Dexterity against bosses).",1,"eclipse_seal"],
 	"destiny":["Change Your Destiny","Transform 3 chosen cards into different random upgraded cards.",3],
 	"unwind":["Unravel","Remove up to 3 Curses or starter cards. Choose at least 1.",3],
@@ -198,10 +198,9 @@ static func describe(g: Dictionary) -> void:
 		elif g.has("upgrade"): g.icon_id = "smith"
 		elif g.has("life"): g.icon_id = "heart"
 		elif g.has("gold"): g.icon_id = "gold"
-	if RunState.has_relic("living_deck"):
-		var gain: int = (int(g.has("draft")) + int(g.has("curse"))) * GameData.RELICS.living_deck.card_hp
-		if gain > 0:
-			text.append("+%d HP and Max HP from Living Deck" % gain)
+	var gain := (int(g.has("draft")) + int(g.has("curse"))) * RunState.living_deck_gain()
+	if gain > 0:
+		text.append("+%d HP and Max HP from Living Deck" % gain)
 	g.id = str(g.name).to_snake_case().replace("’", "").replace("'", "")
 	g.label = g.name + "  ·  " + "  ·  ".join(text)
 	g.tip = g.label

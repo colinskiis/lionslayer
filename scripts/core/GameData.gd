@@ -1949,9 +1949,9 @@ func _init_encounters() -> void:
 	}
 
 func _init_relics() -> void:
-	const LIVING_DECK_HP := 4
+	const LIVING_DECK_HP := 3
 	var list := [
-		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither each turn. Whenever you spend 6 Slither at once, gain 1 Strength for this combat.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither each turn. Spend 6 Slither at once to gain 1 Strength and 1 Dexterity for this combat.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Python only. Draw 1 card each time you spend Slither to Shed.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "ember_talon", "name": "Raking Claw", "rarity": "uncommon", "desc": "Tiger only. Your first Attack each turn applies 2 Bleed to its targets.", "hero": "tiger", "color": Color("65e4b4")},
 		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Chimp only. Gain 5 Block on your first Climb card each turn.", "hero": "chimp", "color": Color("65e4b4")},

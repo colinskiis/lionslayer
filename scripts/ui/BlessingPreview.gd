@@ -59,7 +59,8 @@ func open(cards: Array) -> void:
 		_subtitle.text = "Take the seed. It grows into its next form every five plays, even across fights."
 	elif main.has("summon"):
 		_subtitle.text = "Only %s joins your deck. It creates the other cards during combat." % main.name
-	accept.text = "Take " + main.name + ("  ·  +4 Max HP" if RunState.has_relic("living_deck") else "") + "  →"
+	var gain := RunState.living_deck_gain()
+	accept.text = "Take " + main.name + ("  ·  +%d Max HP" % gain if gain > 0 else "") + "  →"
 	_tooltip.hide_tooltip()
 	for child in _cards.get_children():
 		_cards.remove_child(child)

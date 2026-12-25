@@ -373,24 +373,24 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
-	if not rs.deck_hp_preview(injury, 1).contains("10/20 → 14/24") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 4 Max HP and heal 4"):
-		errors.append("Living Deck previews should show 4 HP and Max HP")
+	if not rs.deck_hp_preview(injury, 1).contains("10/20 → 13/23") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
+		errors.append("Living Deck previews should show 3 HP and Max HP")
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 24 or rs.hp != 14:
-		errors.append("Permanent Injury should grant 4 HP and Max HP")
+	if rs.max_hp != 23 or rs.hp != 13:
+		errors.append("Permanent Injury should grant 3 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 24 or rs.hp != 14:
+	if rs.max_hp != 23 or rs.hp != 13:
 		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 28 or rs.hp != 18:
-		errors.append("Duplicate did not grant 4 HP and Max HP")
+	if rs.max_hp != 26 or rs.hp != 16:
+		errors.append("Duplicate did not grant 3 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 28 or rs.hp != 18:
+	if rs.max_hp != 26 or rs.hp != 16:
 		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 28 or rs.hp != 18 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 26 or rs.hp != 16 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -403,13 +403,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 15 or cs.player_view.block != 11:
+	if rs.hp != 13 or cs.player_view.block != 11:
 		errors.append("An HP-cost card did not spend HP through Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 1:
 		errors.append("Living Deck should trigger only once across two heals")
-	if rs.hp != 21 or rs.max_hp != 28 or rs.deck.size() != 12:
+	if rs.hp != 19 or rs.max_hp != 26 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -1511,7 +1511,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	widget.card_clicked.emit(widget)
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.max_hp != before + 4 or reward.offer.has("cards") or rs.gold != original_gold:
+	if rs.max_hp != before + 3 or reward.offer.has("cards") or rs.gold != original_gold:
 		errors.append("Claimed card was lost or offered twice")
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")

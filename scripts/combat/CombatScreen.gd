@@ -1594,6 +1594,7 @@ func _spend_slither(shed: bool) -> void:
 	# Reward a full spend after every target has taken the previewed damage.
 	if stacks == FighterView.MAX_SLITHER and run_state.has_relic("river_knot"):
 		_buff_player("strength", 1)
+		_buff_player("dexterity", 1)
 		run_state.trigger_relic("river_knot")
 	if not shed:
 		player_view.gain_block(stacks)

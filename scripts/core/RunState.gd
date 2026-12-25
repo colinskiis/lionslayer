@@ -258,13 +258,17 @@ func spend_gold(amount: int) -> bool:
 	state_changed.emit()
 	return true
 
+func living_deck_gain() -> int:
+	return GameData.RELICS.living_deck.card_hp if has_relic("living_deck") else 0
+
 func add_card_to_deck(card: Dictionary, reveal_upgrade := true) -> void:
 	Compendium.mark_card(str(card.get("id", "")))
 	deck.append(card.duplicate(true))
 	if reveal_upgrade and card.get("upgraded", false):
 		card_upgraded.emit(GameData.make_card_instance(card.id), card.duplicate(true))
-	if has_relic("living_deck"):
-		gain_max_hp(GameData.RELICS.living_deck.card_hp)
+	var gain := living_deck_gain()
+	if gain > 0:
+		gain_max_hp(gain)
 		trigger_relic("living_deck")
 	else:
 		state_changed.emit()
@@ -752,7 +756,7 @@ func delete_saved_run(profile_idx: int = -1) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func deck_hp_preview(_card: Dictionary, direction: int) -> String:
-	if not has_relic("living_deck") or direction <= 0:
+	var gain := living_deck_gain()
+	if gain == 0 or direction <= 0:
 		return ""
-	var gain: int = GameData.RELICS.living_deck.card_hp
 	return "Living Deck   %d/%d → %d/%d HP" % [hp, max_hp, hp + gain, max_hp + gain]

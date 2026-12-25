@@ -366,8 +366,8 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"gold_and_curse":
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
-			var gain: int = GameData.RELICS.living_deck.card_hp
-			return "Choose a card to copy, keeping its upgrades." + (" Gain %d Max HP and heal %d." % [gain, gain] if RunState.has_relic("living_deck") else "")
+			var gain := RunState.living_deck_gain()
+			return "Choose a card to copy, keeping its upgrades." + (" Gain %d Max HP and heal %d." % [gain, gain] if gain > 0 else "")
 		"hurt_remove_card":
 			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6))
 		"gamble_gold":

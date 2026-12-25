@@ -97,6 +97,8 @@ func _run() -> void:
 		check(screen.offers.size()==3 and screen.offers.all(func(o): return safi.has(o)), "Wrong saved offer survived: " + foreign.id)
 	screen.open_blessing({"guide":0,"offers":safi.slice(5,8)})
 	check(screen.offers==safi.slice(5,8),"Valid deck and card choices changed")
+	_check_variable_edits()
+	_check_living_deck()
 	print("Checked 104 blessings, 13 givers, 9 heroes, deck saves and choice UI")
 	main._show_screen(cs)
 	for giver in gifts.Cards.PAIRS:
@@ -135,6 +137,65 @@ func _run() -> void:
 		if player is AudioStreamPlayer: player.stop()
 	await create_timer(0.4).timeout
 	quit(1 if failures else 0)
+
+func _check_living_deck() -> void:
+	check(rs.living_deck_gain() == 0, "Living Deck growth without the relic")
+	rs.start_new_run("anteater")
+	rs.act_index = 1
+	rs.add_card_to_deck(gd.make_card_instance("injury"))
+	check(rs.max_hp == 23 and rs.hp == 23, "Act II Living Deck growth")
+	rs.act_index = 2
+	screen.open_blessing({"guide":2})
+	rs.take_damage(5)
+	check(rs.deck_hp_preview({}, 1).contains("18/23 → 21/26"), "Act III Living Deck preview")
+	check(main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"),
+		"Act III Living Deck duplicate preview")
+	screen._apply_blessing(gifts.catalog("Tamu").filter(func(o): return o.id == "ancient_seed").front())
+	check(screen.preview.accept.text.contains("+3 Max HP"), "Act III legendary preview")
+	screen.preview.accept.pressed.emit()
+	check(rs.max_hp == 26 and rs.hp == 21, "Act III permanent legendary growth")
+	rs.save_run({"screen":"map"})
+	rs.load_saved_run()
+	check(rs.max_hp == 26 and rs.hp == 21 and rs.living_deck_gain() == 3, "Living Deck growth across saves")
+	rs.act_index = 4
+	rs.add_card_to_deck(rs.deck.back())
+	check(rs.max_hp == 29 and rs.hp == 24, "Act V duplicate growth")
+
+func _check_variable_edits() -> void:
+	var picker = screen.picker
+	var unravel = gifts.catalog("Zuri").filter(func(o): return o.id == "unwind").front()
+	for count in [1, 2, 3]:
+		rs.start_new_run("tiger")
+		rs.act_index = 4
+		rs.deck.resize(count)
+		rs.deck[0] = gd.make_card_instance("injury")
+		rs.add_card_to_deck(gd.make_card_instance("battle_trance"))
+		screen.open_blessing({"guide":1})
+		screen._apply_blessing(unravel)
+		check(picker._confirm.disabled, "Empty Unravel selection")
+		for i in count: picker._toggle(i)
+		check(not picker._confirm.disabled, "Unravel count %d" % count)
+		picker._confirm.pressed.emit()
+		check(screen._continue_btn.visible and rs.deck.size() == 1 and rs.deck[0].id == "battle_trance",
+			"Unravel did not remove %d selected cards" % count)
+
+	var moons = gifts.catalog("Eli").filter(func(o): return o.id == "orbit").front()
+	for id in ["battle_trance", "tiger_strike", "injury"]:
+		rs.start_new_run("tiger")
+		rs.act_index = 4
+		var card = gd.make_card_instance(id)
+		var expected = card.cost - 1 if card.cost > 0 else card.cost
+		var slot = rs.deck.size()
+		rs.add_card_to_deck(card)
+		screen.open_blessing({"guide":0})
+		screen._apply_blessing(moons)
+		check(picker.eligible(card) and not picker.eligible(gd.make_card_instance("slash_nap")), "Twin Moons eligibility")
+		picker._toggle(slot)
+		picker._confirm.pressed.emit()
+		check(screen._continue_btn.visible and rs.deck.size() == slot + 2, "Twin Moons duplicate " + id)
+		for copy in rs.deck.slice(slot):
+			check(copy.id == id and copy.cost == expected and gifts.Cards.restore(gifts.Cards.pack(copy)) == copy,
+				"Twin Moons changed cost or save data for " + id)
 
 func _choose_edit(opt: Dictionary) -> void:
 	var picker = screen.picker
