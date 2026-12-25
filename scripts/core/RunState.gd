@@ -261,11 +261,9 @@ func spend_gold(amount: int) -> bool:
 func living_deck_gain() -> int:
 	return GameData.RELICS.living_deck.card_hp if has_relic("living_deck") else 0
 
-func add_card_to_deck(card: Dictionary, reveal_upgrade := true) -> void:
+func add_card_to_deck(card: Dictionary) -> void:
 	Compendium.mark_card(str(card.get("id", "")))
 	deck.append(card.duplicate(true))
-	if reveal_upgrade and card.get("upgraded", false):
-		card_upgraded.emit(GameData.make_card_instance(card.id), card.duplicate(true))
 	var gain := living_deck_gain()
 	if gain > 0:
 		gain_max_hp(gain)
@@ -579,10 +577,8 @@ func get_saved_run_info(profile_idx: int = -1) -> Dictionary:
 		"max_hp": int(parsed.get("max_hp", 80)),
 	}
 
-func save_run(resume_info: Dictionary, profile_idx: int = -1) -> void:
-	if not active:
-		return
-	write_snapshot(snapshot(resume_info), profile_idx)
+func save_run(resume_info: Dictionary, profile_idx: int = -1) -> bool:
+	return active and write_snapshot(snapshot(resume_info), profile_idx)
 
 func snapshot(resume_info: Dictionary) -> Dictionary:
 	var marks := []
@@ -632,11 +628,20 @@ func snapshot(resume_info: Dictionary) -> Dictionary:
 	}
 	return payload.duplicate(true)
 
-func write_snapshot(payload: Dictionary, profile_idx := -1) -> void:
-	var f := FileAccess.open(_run_save_path(profile_idx), FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(payload, "\t"))
-		f.close()
+func write_snapshot(payload: Dictionary, profile_idx := -1) -> bool:
+	# Preserve the previous checkpoint if the new save cannot be written.
+	var path := _run_save_path(profile_idx)
+	var pending := path + ".tmp"
+	var f := FileAccess.open(pending, FileAccess.WRITE)
+	if not f: return false
+	var written := f.store_string(JSON.stringify(payload, "\t"))
+	f.flush()
+	var ok := written and f.get_error() == OK
+	f.close()
+	if ok and DirAccess.rename_absolute(pending, path) == OK:
+		return true
+	DirAccess.remove_absolute(pending)
+	return false
 
 func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	var path := _run_save_path(profile_idx)

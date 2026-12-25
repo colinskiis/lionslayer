@@ -1,7 +1,10 @@
 extends Control
 
 var coop
+var _menu := preload("res://scripts/ui/GameMenu.gd").new()
+var _quit_title := Label.new()
 var _quit_detail := Label.new()
+var _quitting_game := false
 var _leave := Button.new()
 var _abandon := Button.new()
 
@@ -52,21 +55,13 @@ func _build_global_theme() -> Theme:
 func _build_screens() -> void:
 	_profile_screen = ProfileSelectScreen.new()
 	_profile_screen.profile_selected.connect(_on_profile_selected)
-	_profile_screen.settings_pressed.connect(func(): _settings_modal.open_settings())
 	add_child(_profile_screen)
 
 	_title_screen = TitleScreen.new()
-	_title_screen.history_pressed.connect(_open_history)
 	_title_screen.hero_chosen.connect(_confirm_start)
 	_title_screen.continue_run_pressed.connect(_on_continue_run)
-	_title_screen.compendium_pressed.connect(_open_compendium)
-	_title_screen.settings_pressed.connect(func(): _settings_modal.open_settings())
 	_title_screen.switch_profile_pressed.connect(_open_profile_select)
 	add_child(_title_screen)
-
-	_compendium_screen = CompendiumScreen.new()
-	_compendium_screen.back_pressed.connect(_return_to_title)
-	add_child(_compendium_screen)
 
 	_blessing_screen = BlessingScreen.new()
 	_blessing_screen.finished.connect(_open_map)
@@ -110,9 +105,18 @@ func _build_screens() -> void:
 	_top_hud.deck_clicked.connect(func(): _deck_modal.show_cards("Master Deck", RunState.deck))
 	_top_hud.potion_clicked.connect(_on_hud_potion_clicked)
 	_top_hud.map_toggled.connect(_on_hud_map_toggled)
-	_top_hud.settings_clicked.connect(func(): _settings_modal.open_settings())
-	_top_hud.menu_clicked.connect(_ask_to_abandon_run)
 	add_child(_top_hud)
+
+	add_child(_menu)
+	_menu.selected.connect(_menu_selected)
+	for button in [_title_screen._menu_btn, _profile_screen._menu_btn, _top_hud._menu_btn]:
+		button.pressed.connect(_open_menu.bind(button))
+
+	_compendium_screen = CompendiumScreen.new()
+	_compendium_screen.hide()
+	_compendium_screen.z_index = 145
+	_compendium_screen.back_pressed.connect(_compendium_screen.hide)
+	add_child(_compendium_screen)
 
 	_deck_modal = DeckViewerModal.new()
 	add_child(_deck_modal)
@@ -122,10 +126,11 @@ func _build_screens() -> void:
 
 	add_child(_upgrade_reveal)
 	RunState.card_upgraded.connect(_queue_upgrade)
-	_shop_screen.upgraded_purchase.connect(_queue_upgrade)
 	_build_end_modal()
 	_build_abandon_modal()
-	for modal in [_blessing_screen.picker, _blessing_screen.preview, _deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal, _upgrade_reveal]:
+	for modal in [_menu, _compendium_screen, _blessing_screen.picker, _blessing_screen.preview,
+			_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal,
+			_shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal, _upgrade_reveal]:
 		modal.visibility_changed.connect(_update_modal_input)
 
 func _build_abandon_modal() -> void:
@@ -150,15 +155,15 @@ func _build_abandon_modal() -> void:
 	content.add_theme_constant_override("separation", 18)
 	panel.add_child(content)
 
-	var title := Label.new()
-	title.text = "Return to Title?"
+	var title := _quit_title
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	content.add_child(title)
 
 	var detail := _quit_detail
-	detail.text = "Save & Quit to resume this run later, or Abandon Run to end it."
+	detail.custom_minimum_size.x = 520
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(detail)
 
@@ -178,12 +183,11 @@ func _build_abandon_modal() -> void:
 	buttons.add_child(_keep_playing_btn)
 
 	var save_quit_btn := _leave
-	save_quit_btn.text = "Save & Quit"
 	save_quit_btn.custom_minimum_size = Vector2(156, 44)
 	UITheme.style_button(save_quit_btn, UITheme.COL_EMERALD, Color(0.12, 0.28, 0.16))
 	save_quit_btn.pressed.connect(func():
 		AudioManager.play("click")
-		_save_and_quit_to_title()
+		_save_and_quit_to_title(_quitting_game)
 	)
 	buttons.add_child(save_quit_btn)
 
@@ -198,11 +202,39 @@ func _build_abandon_modal() -> void:
 	)
 	buttons.add_child(abandon_btn)
 
-func _ask_to_abandon_run() -> void:
-	_abandon.visible = not coop.active
-	_leave.text = "Save & Quit"
-	_quit_detail.text = "Save for everyone and return to the title.\nReconnect with the same host and choose Resume together." if coop.active else "Save & Quit to resume this run later, or Abandon Run to end it."
-	if coop.active and coop.fighting:
+func _open_menu(button: Button) -> void:
+	var hero := ""
+	if _current_screen == _title_screen:
+		hero = _title_screen._selected_hero
+	elif RunState.active:
+		hero = RunState.hero_id
+	_menu.open(button, hero, RunState.active)
+
+func _menu_selected(action: String) -> void:
+	match action:
+		"history": _open_history()
+		"compendium": _open_compendium()
+		"settings": _settings_modal.open_settings()
+		"title": _confirm_exit()
+		"quit": _confirm_exit(true)
+
+func _confirm_exit(quit_game := false) -> void:
+	_quitting_game = quit_game
+	_quit_title.text = "Quit Lion Slayer?" if quit_game else "Return to Title?"
+	_keep_playing_btn.text = "Keep Playing" if RunState.active else "Cancel"
+	_abandon.visible = not quit_game and not coop.active and RunState.active
+	_leave.text = "Save & Quit" if quit_game else "Save & Return"
+	if not RunState.active:
+		_leave.text = "Quit Game"
+		_quit_detail.text = "Your saved runs will be kept."
+	elif coop.active:
+		_quit_detail.text = "Save for everyone and close the game on this device." if quit_game else "Save for everyone and return to the title."
+		_quit_detail.text += "\nReconnect with the same host to resume together."
+	elif quit_game:
+		_quit_detail.text = "Save your run and close the game."
+	else:
+		_quit_detail.text = "Save your run to resume later. Abandon Run ends it permanently."
+	if RunState.active and _capture_room() == _combat_screen:
 		_quit_detail.text += "\nThis fight will restart from the beginning."
 	_abandon_modal.show()
 	_keep_playing_btn.grab_focus()
@@ -225,9 +257,13 @@ func _event_card_modal() -> bool:
 	return _current_screen == _event_screen and (_event_screen._picker.visible or _event_screen._reveal.visible)
 
 func _update_modal_input() -> void:
-	var blocked := _blessing_screen.picker.visible or _blessing_screen.preview.visible or _upgrade_reveal.visible or _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
+	var blocked := (_menu.visible or _compendium_screen.visible or _blessing_screen.picker.visible
+			or _blessing_screen.preview.visible or _upgrade_reveal.visible or _event_card_modal()
+			or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible
+			or _deck_modal.visible or _room_confirmation() != null)
 	var focus_behavior := Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
 	_combat_screen.input_blocked = blocked
+	_map_screen.ink.set_process_input(not blocked)
 	if _current_screen != null:
 		_current_screen.focus_behavior_recursive = focus_behavior
 	_top_hud.focus_behavior_recursive = focus_behavior
@@ -292,12 +328,14 @@ func _build_end_modal() -> void:
 	btn_c.add_child(again_btn)
 
 func _show_screen(target: Control) -> void:
+	_menu.close()
+	_compendium_screen.hide()
 	_upgrade_batch.clear()
 	if _upgrade_reveal.visible:
 		_upgrade_reveal.reset()
 	if _current_screen != null:
 		_current_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	for s in [_profile_screen, _title_screen, _compendium_screen, _blessing_screen, _map_screen, _combat_screen, _reward_screen, _rest_screen, _shop_screen, _event_screen]:
+	for s in [_profile_screen, _title_screen, _blessing_screen, _map_screen, _combat_screen, _reward_screen, _rest_screen, _shop_screen, _event_screen]:
 		s.visible = (s == target)
 	_current_screen = target
 	_update_modal_input()
@@ -313,8 +351,7 @@ func _on_profile_selected(profile_idx: int) -> void:
 	_show_screen(_title_screen)
 
 func _open_compendium() -> void:
-	_top_hud.visible = false
-	_show_screen(_compendium_screen)
+	_compendium_screen.show()
 	_compendium_screen.open_compendium()
 
 func _confirm_start(hero_id: String) -> void:
@@ -345,8 +382,11 @@ func _on_hero_chosen(hero_id: String, level: int = -1) -> void:
 	_show_screen(_blessing_screen)
 	_blessing_screen.open_blessing()
 
+func _capture_room() -> Control:
+	return _screen_before_map_peek if _current_screen == _map_screen and _screen_before_map_peek != null else _current_screen
+
 func _capture_resume_info() -> Dictionary:
-	var active_scr: Control = _screen_before_map_peek if (_current_screen == _map_screen and _screen_before_map_peek != null) else _current_screen
+	var active_scr := _capture_room()
 	if active_scr == _blessing_screen:
 		return _blessing_screen.resume_info()
 	elif active_scr == _combat_screen:
@@ -361,13 +401,25 @@ func _capture_resume_info() -> Dictionary:
 		return {"screen": "reward", "was_boss": _reward_screen._was_boss, "offer": _reward_screen.offer}
 	return {"screen": "map"}
 
-func _save_and_quit_to_title() -> void:
+func _save_and_quit_to_title(quit_game := false) -> void:
 	if coop.active:
-		coop.save_and_quit()
+		coop.save_and_quit(quit_game)
 		return
-	if RunState.active:
-		RunState.save_run(_capture_resume_info())
-	_return_to_title()
+	if RunState.active and not RunState.save_run(_capture_resume_info()):
+		_quit_detail.text = "Could not save your run. Check free space and try again."
+		return
+	if quit_game:
+		_quit_game()
+	else:
+		_return_to_title()
+
+func _quit_game() -> void:
+	AudioManager.save_settings()
+	get_tree().paused = true
+	AudioManager.stop_all()
+	# Allow the audio thread to release its streams before Godot exits.
+	await get_tree().create_timer(0.15, true, false, true).timeout
+	get_tree().quit()
 
 func _on_continue_run() -> void:
 	var resume := RunState.load_saved_run()
@@ -425,7 +477,7 @@ func _on_hud_map_toggled() -> void:
 		return
 	if _current_screen == _map_screen and _screen_before_map_peek != null:
 		_close_map_peek()
-	elif _current_screen != _map_screen and _current_screen != _title_screen and _current_screen != _compendium_screen:
+	elif _current_screen != _map_screen and _current_screen != _title_screen:
 		_screen_before_map_peek = _current_screen
 		_show_screen(_map_screen)
 		_map_screen.refresh_map(true)
@@ -517,6 +569,8 @@ func _on_hud_potion_clicked(idx: int, origin_global: Vector2) -> void:
 		AudioManager.play("heal")
 
 func _show_end_screen(victory: bool) -> void:
+	_menu.close()
+	_compendium_screen.hide()
 	RunState.delete_saved_run()
 	_abandon_modal.hide()
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
@@ -590,7 +644,11 @@ func _show_end_screen(victory: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if _settings_modal.visible:
+	if _menu.visible:
+		return
+	elif _compendium_screen.visible:
+		if event.keycode == KEY_ESCAPE: _compendium_screen.hide()
+	elif _settings_modal.visible:
 		if event.keycode == KEY_ESCAPE:
 			_settings_modal.hide()
 			AudioManager.save_settings()

@@ -705,7 +705,7 @@ func _commit_cards(indices: Array) -> void:
 			RunState.remove_card_from_deck(index)
 			_deck_result = "The mirror shatters, taking %s with it." % before if damage else ch.get("result", "The mystic burns %s into violet ash.") % before
 		"Duplicate":
-			RunState.add_card_to_deck(changes[0][0], false)
+			RunState.add_card_to_deck(changes[0][0])
 			changes[0][1] = RunState.deck.back()
 			_deck_result = ch.get("result", "The mirror gives you a second copy of %s.") % before
 		"Upgrade":

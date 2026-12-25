@@ -20,7 +20,7 @@ Unzip the download, move **Lion Slayer** to Applications and open it. The build 
 
 ## Update on Mac
 
-Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. Both players should use the same version for co-op.
+Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Menu → Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. Both players should use the same version for co-op.
 
 Checks contact GitHub only when requested. Only newer stable releases with signed Mac archives are eligible. If the app is outside Applications, the download cannot be verified, or your account lacks permission to install there, the current app stays in place.
 
@@ -60,9 +60,15 @@ The knife signals less than 8 damage, the sword 8–15, and the scythe 16 or mor
 
 Each hero’s energy frame dims when you have no energy left.
 
+## Game menu
+
+Open **Menu** in the upper right to change settings, view Run History, browse the Compendium or read Comics. While choosing a profile you can open Settings or quit.
+
+**Quit Game** closes the app. During a run, confirm **Save & Quit** to save first. To stay in the game and switch heroes or profiles, choose **Return to Title → Save & Return**. If you leave during combat, the encounter restarts when you resume.
+
 ## Hero comics
 
-Select a hero before embarking and press **My Comic** beside their stats. Each of the nine comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the same hero without starting a run.
+Open **Menu → Comics** and pick an unlocked hero. Each of the nine comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the comic list without changing your hero.
 
 ## Difficulty
 
@@ -106,7 +112,7 @@ The host sets difficulty. The party display shows who has ended their turn. Ever
 
 Shared chests offer one relic per player. When the party runs low on unowned relics, an already-owned choice grants 5 Max HP and heals 5 instead. Point with your hero’s hand, paw or tail and click to lock in your choice. Matching picks start an automatic thumb war. Three or four contenders start with a tug-of-war. Each contender has equal odds. Uncontested picks are safe and the other contenders draw from the unclaimed relics. You can also skip. Saving before everyone picks lets you choose again on resume. Saving during the animation keeps the result.
 
-Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Choose **Title → Save & Quit** on any machine to save everyone's room and exit together. Combat resumes at the start of the same encounter. Reconnect with the same profiles and host, then have the host select **Resume together**. Shared maps also save automatically after everyone arrives. Solo combat events are excluded from shared mystery rooms.
+Co-op checkpoints are separate from solo saves. Each profile holds one host and one guest checkpoint. Choose **Menu → Return to Title → Save & Return** on any machine to save everyone’s room and return the party to the title screen. **Menu → Quit Game → Save & Quit** also closes the app on the device that requested it. Combat resumes at the start of the same encounter. Reconnect with the same profiles and host, then have the host select **Resume together**. Shared maps also save automatically after everyone arrives. Solo combat events are excluded from shared mystery rooms.
 
 To test with disposable profiles after importing the project, run `python3 tools/verify_coop.py --players 4` with 2, 3 or 4 players. The test plays an opening fight, reconnects and accelerates subsequent encounters to check progression, victory and team defeat.
 
@@ -139,6 +145,8 @@ Each act opens at full HP. Kazi always welcomes you to Act I. Each later act ran
 - **Deck changes** let you choose individual cards. For a sacrifice, select the card to destroy first and the one to improve second. The change takes effect when you confirm or choose a replacement.
 - **Trials** track progress on the relic bar. **Boons and bargains** range from a single revival to a weakness for the Emperor. Different weaknesses stack for the party. Safi’s Hidden Path marks alternate next-row rooms in green. The party can take one such shortcut per act. The map shows whether the next mystery visit will uncover a chest.
 - The Sun-Mane Warden remains the first boss. Defeating a boss in Acts I–IV offers one ordinary relic alongside the card and gold rewards.
+
+On the battle rewards screen, hover over a relic to see its effect. Click once to take it, or leave it unclaimed when you continue. Card rewards open a separate screen where you can choose a card or skip.
 
 Click a treasure chest to open it, collect its gold and choose one of three distinct unowned relics. If fewer remain, the chest offers what is left. Continuing preserves the chest, its choices and claimed loot.
 
@@ -205,4 +213,4 @@ The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Li
 
 Tiger's Combo activates if you already played an Attack against that enemy this turn. A teammate's Attack and extra hits from the same card don't count. Savage Fang heals 6 HP after each victory.
 
-Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Frenzy checks whether the target has half its HP or less when you play the card. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.
+Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Frenzy attacks check each target for half HP or less when you play the card. Blood Current, Taste of Iron and Coral Cut need no target. They gain their Frenzy bonus once if any living enemy has half its HP or less. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.

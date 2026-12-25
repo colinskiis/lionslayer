@@ -488,6 +488,10 @@ func announced_hit(vulnerable: bool, submerged: bool) -> int:
 	var hit := calc_intent_damage(vulnerable, strength)
 	return submerged_damage(hit) if submerged else hit
 
+static func _intent_damage_text(damage: int, hits: int, target := "") -> String:
+	var amount := str(damage) if hits == 1 else "%d × %d" % [damage, hits]
+	return "Deal %s damage%s." % [amount, " to " + target if target != "" else ""]
+
 func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool = false) -> void:
 	if is_player or _intent_row == null:
 		return
@@ -518,24 +522,26 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 		amount.add_theme_color_override("font_color", Color("fff1d5"))
 		_intent_row.add_child(amount)
 		if cub_hits > 0:
-			tip.append("Slash takes %d × %d damage. Your Block protects Slash. Excess damage reaches you." % [cub_damage, cub_hits])
+			tip.append(_intent_damage_text(cub_damage, cub_hits, "Slash"))
 		if hero_hits > 0:
-			tip.append("You take %d × %d damage before Block." % [d, hero_hits])
+			tip.append(_intent_damage_text(d, hero_hits, "you" if cub_hits else ""))
+		if cub_hits > 0:
+			tip.append("Your Block protects Slash. Excess damage hits you.")
 
 	if current_intent.get("block", 0) > 0:
 		_intent_row.add_child(UITheme.make_icon("intents", "defend", 25))
-		tip.append("Gains %d Block." % current_intent.block)
+		tip.append("Gain %d Block." % current_intent.block)
 	for group in ["buffs", "debuffs"]:
 		var effects: Dictionary = current_intent.get(group, {})
 		for key in effects:
 			var info: Dictionary = STATUS_INFO.get(key, {})
 			_intent_row.add_child(UITheme.make_icon("statuses", info.get("icon_id", key), 25))
-			var line := "Gains %d %s." if group == "buffs" else "Applies %d %s to you."
+			var line := "Gain %d %s." if group == "buffs" else "Apply %d %s."
 			tip.append(line % [effects[key], str(key).capitalize()])
 	if current_intent.has("status_card"):
 		var card_id := str(current_intent.status_card)
 		_intent_row.add_child(UITheme.make_icon("intents", card_id + ".svg", 25))
-		tip.append("Adds %s to your discard pile." % GameData.CARDS[card_id].name)
+		tip.append("Add %s to your discard pile." % GameData.CARDS[card_id].name)
 	if get_reserve_hp() > 0:
 		tip.append("%s rises with %d HP when this health bar is depleted." % [_second_phase["name"], get_reserve_hp()])
 	_intent_panel.tooltip_text = "\n".join(tip)

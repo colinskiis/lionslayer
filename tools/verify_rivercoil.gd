@@ -23,7 +23,7 @@ func _check() -> void:
 	var comp = root.get_node("Compendium")
 	var title = main._title_screen
 	title._select_hero("python")
-	check(title._embark_btn.disabled and title._comic_btn.disabled and "Slayer" in title._desc_lbl.text, "Missing Python lock")
+	check(title._embark_btn.disabled and "Slayer" in title._desc_lbl.text, "Missing Python lock")
 	run.start_new_run("eagle", 1)
 	run.act_index = 4
 	main._show_end_screen(false)
@@ -37,7 +37,7 @@ func _check() -> void:
 	main._on_reward_finished(true)
 	title.refresh_unlocks()
 	title._select_hero("python")
-	check(not title._embark_btn.disabled and not title._comic_btn.disabled, "Slayer victory did not unlock Python")
+	check(not title._embark_btn.disabled, "Slayer victory did not unlock Python")
 	var file = FileAccess.open(comp._profile_save_path(comp.active_profile_idx), FileAccess.WRITE)
 	file.store_string(JSON.stringify({"history": comp.history}))
 	file.close()

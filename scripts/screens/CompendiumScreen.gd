@@ -47,7 +47,7 @@ func _build_ui() -> void:
 	vbox.add_child(hdr)
 
 	var back_btn := Button.new()
-	back_btn.text = "← Back to Title"
+	back_btn.text = "← Back"
 	back_btn.custom_minimum_size = Vector2(150, 42)
 	back_btn.add_theme_font_size_override("font_size", 15)
 	UITheme.style_button(back_btn, UITheme.COL_GOLD)

@@ -5,7 +5,7 @@ extends PanelContainer
 
 const KEYWORD_DEFS := {
 	"Combo": {"color": Color("ffb451"), "desc": "Activates if you already attacked this enemy with another card this turn. Each player sets up their own Combo."},
-	"Frenzy": {"color": Color("ff8268"), "desc": "Activates if the target has half its HP or less before the attack or skill resolves."},
+	"Frenzy": {"color": Color("ff8268"), "desc": "Applies to each target at half HP or less before the attack."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more damage from Attacks."},
 	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less damage with Attacks."},
 	"Frail": {"color": Color(0.62, 0.74, 0.88), "desc": "Target gains 25% less Block from cards."},
@@ -53,6 +53,11 @@ func _ready() -> void:
 	_vbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vbox)
+
+static func description_for(keyword: String, card: Dictionary) -> String:
+	if keyword == "Frenzy" and card.get("target") == "self":
+		return "Gain the bonus once if any living enemy has half HP or less."
+	return KEYWORD_DEFS[keyword].desc
 
 func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false, turn_hint := "") -> void:
 	var desc := GameData.get_card_description(card)
@@ -126,7 +131,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 		entry.add_child(title)
 
 		var body := Label.new()
-		body.text = info["desc"]
+		body.text = description_for(kw, card)
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.custom_minimum_size = Vector2(width - 24, 0)
 		body.add_theme_font_size_override("font_size", AudioManager.reading_size)

@@ -60,12 +60,19 @@ func _check() -> void:
 		enemy.current_intent = {"damage":test[0], "hits":test[1]}
 		enemy.update_intent_display(false)
 		assert(row.get_child(0).texture.resource_path.ends_with("/" + test[2] + ".svg"))
+	enemy.current_intent = {"label":"Earthshaker Roar", "damage":27, "status_card":"dazed"}
+	enemy.update_intent_display(false)
+	assert(enemy._intent_panel.tooltip_text == "Earthshaker Roar\nDeal 27 damage.\nAdd Dazed to your discard pile.")
+	assert(enemy._intent_panel.accessibility_name == enemy._intent_panel.tooltip_text)
 	enemy.current_intent = {"damage":6, "hits":2, "debuffs":{"weak":1}}
+	enemy.update_intent_display(false)
+	assert("Deal 6 × 2 damage.\nApply 1 Weak." in enemy._intent_panel.tooltip_text)
 	enemy.update_intent_display(true, 6)
 	assert(row.get_child(0).texture.resource_path.ends_with("/sword.svg"))
 	assert(row.get_child(1).text == "15")
 	assert(row.get_child(2).texture.resource_path.ends_with("/broken_blade.svg"))
-	assert("Slash" in enemy._intent_panel.tooltip_text and "Weak" in enemy._intent_panel.tooltip_text)
+	assert("Deal 6 damage to Slash.\nDeal 9 damage to you." in enemy._intent_panel.tooltip_text)
+	assert("Weak" in enemy._intent_panel.tooltip_text)
 	var regions := []
 	for hero in data.HEROES:
 		run.hero_id = hero

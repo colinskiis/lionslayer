@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-21"
+const BEACON := "LionSlayer-LAN-22"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -52,6 +52,7 @@ var next_guide := 0
 var fight_start := {}
 var restoring := {}
 var quitting := false
+var _quit_app_after_save := false
 var chest_choices := []
 var chest_picks := {}
 var chest_points := {}
@@ -456,7 +457,7 @@ func _disconnected() -> void:
 	if not peer:
 		return
 	if quitting and not hosting:
-		main._return_to_title()
+		_finish_save_and_quit()
 		return
 	if main._end_modal.visible or (active and main._current_screen == main._reward_screen and main._reward_screen._was_boss and RunState.act_index == GameData.ACTS.size() - 1):
 		# The final rewards and victory report are local once the Emperor falls.
@@ -485,6 +486,7 @@ func _drop_connection() -> void:
 		udp = null
 
 func close() -> void:
+	_quit_app_after_save = false
 	quitting = false
 	restoring = {}
 	fight_start = {}
@@ -583,7 +585,7 @@ func _receive(kind: String, data: Array) -> void:
 			if kind == "quit_saved" and data == [checkpoint]:
 				guest.saved = true
 				if guests.values().all(func(g): return g.saved):
-					main._return_to_title()
+					_finish_save_and_quit()
 		elif kind == "quit_request":
 			save_and_quit()
 		elif kind == "loaded" and not restoring.is_empty() and not guest.ready:
@@ -705,7 +707,6 @@ func _receive(kind: String, data: Array) -> void:
 		"victory":
 			if fighting:
 				local.victory_active = true
-				local.player_view.play_roar_anim()
 				local._show_turn_banner("VICTORY!")
 				AudioManager.set_act_music(RunState.act_index)
 		"state":
@@ -857,8 +858,7 @@ func _save_map(key: String, payload := {}) -> bool:
 	if payload.is_empty():
 		payload = RunState.snapshot({"screen":"map"})
 	payload.resume.merge({"checkpoint":key, "party_size":party_size}, true)
-	RunState.write_snapshot(payload)
-	if RunState.get_saved_run_info().get("checkpoint") != key:
+	if not RunState.write_snapshot(payload) or RunState.get_saved_run_info().get("checkpoint") != key:
 		_save_error()
 		return false
 	status.text = "Waiting for party…"
@@ -1261,8 +1261,9 @@ func _show_action(data: Array) -> void:
 
 # Each computer keeps its own inventory. The host only closes the connection
 # after all machines have read the new checkpoint back from disk.
-func save_and_quit() -> void:
+func save_and_quit(quit_game := false) -> void:
 	if quitting or not active or not peer or not RunState.active: return
+	_quit_app_after_save = quit_game
 	if not hosting:
 		_send("quit_request", [])
 		return
@@ -1270,6 +1271,13 @@ func save_and_quit() -> void:
 		guest.saved = false
 	if _save_for_exit(Crypto.new().generate_random_bytes(12).hex_encode()):
 		_send("save_quit", [checkpoint])
+
+func _finish_save_and_quit() -> void:
+	if _quit_app_after_save:
+		close()
+		main._quit_game()
+	else:
+		main._return_to_title()
 
 func _save_for_exit(key: String) -> bool:
 	main._reward_screen.finish_contest()

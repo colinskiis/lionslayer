@@ -219,8 +219,7 @@ func _apply(a: Dictionary) -> void:
 				else:r._choice_row.get_child(r.offer.choices.find(a.id)).pressed.emit()
 			else:
 				if r.offer.has("relic") and not r.offer.get("relics_claimed",false):
-					r._show_picker("relic")
-					r._relic_row.get_child(0).pressed.emit()
+					r._entries.relic.pressed.emit()
 				r._show_picker("cards")
 				if a.id == "skip":r._skip_card_btn.pressed.emit()
 				else:

@@ -120,6 +120,11 @@ func set_fullscreen(enabled: bool) -> void:
 	if DisplayServer.get_name() != "headless":
 		get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
 
+func stop_all() -> void:
+	stop_score()
+	for player in _players:
+		player.stop()
+
 func stop_score() -> void:
 	if _duck:
 		_duck.kill()

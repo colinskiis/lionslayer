@@ -787,14 +787,19 @@ func _march_ants(card: Dictionary) -> void:
 	if _guardian_state.red_ants != red or _guardian_state.black_ants != black or card.has("raise_cap"):
 		_entries.append("Colony · Red %d/%d · Black %d/%d" % [_guardian_state.red_ants, cap, _guardian_state.black_ants, cap])
 
+func _in_frenzy_range(enemy: FighterView) -> bool:
+	return not enemy.dead and enemy.hp * 2 <= enemy.max_hp
+
 # Slots, rather than nodes or species, survive a network snapshot and distinguish twins.
 # The two histories are private to this hand. Combo clears each turn, Tooth each fight.
 func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
+	if card.has("frenzy") and card.target == "self":
+		return card.frenzy if enemies.any(_in_frenzy_range) else {}
 	if target == null or target.dead:
 		return {}
 	if card.has("combo") and enemies.find(target) in _starter_triggers.get("combo_targets", []):
 		return card.combo
-	if card.has("frenzy") and target.hp * 2 <= target.max_hp:
+	if card.has("frenzy") and _in_frenzy_range(target):
 		return card.frenzy
 	return {}
 
@@ -989,7 +994,9 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
 		return true
-	if card.has("combo") or card.has("frenzy"):
+	if card.has("frenzy"):
+		return living.any(_in_frenzy_range)
+	if card.has("combo"):
 		return living.any(func(enemy): return not _predator_bonus(card, enemy).is_empty())
 	if card.has("bonus_if"):
 		return living.any(func(enemy): return _bonus_ready(card, enemy))
@@ -1155,7 +1162,8 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 	_drag_ghost.pivot_offset = Vector2(77, 111)
 	var living := _living_enemies()
 	var single_t: FighterView = living[0] if living.size() == 1 else null
-	_drag_ghost.setup(_dragging_card, _calc_card_damage(_dragging_card, single_t), _calc_card_block(_dragging_card), true)
+	_drag_ghost.setup(_dragging_card, _calc_card_damage(_dragging_card, single_t),
+			_calc_card_block(_dragging_card), true, widget.conditional_active)
 	_drag_ghost.set_selected(true)
 	_drag_ghost.scale = Vector2(1.08, 1.08)
 	_drag_ghost.position = widget.get_global_rect().position - _drag_layer.global_position
@@ -2273,7 +2281,6 @@ func _victory_sequence(generation: int) -> void:
 	if generation != _combat_generation: return
 	AudioManager.set_act_music(run_state.act_index)
 	if not _skip_victory:
-		player_view.play_roar_anim()
 		_show_turn_banner("VICTORY!")
 		if network: network.announce_victory()
 

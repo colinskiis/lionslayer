@@ -205,6 +205,17 @@ static func icon(category: String, id: String) -> Texture2D:
 	var file := id if id.ends_with(".svg") else id + ".png"
 	return load_tex("res://assets/art/icons/%s/%s" % [category, file])
 
+static func menu_button() -> Button:
+	var button := Button.new()
+	button.text = "Menu"
+	button.custom_minimum_size = Vector2(92, 36)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_constant_override("h_separation", 9)
+	set_btn_icon(button, "ui", "menu.svg", 19)
+	style_button(button)
+	return button
+
 static func make_icon(category: String, id: String, px: int = 20) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = icon(category, id)

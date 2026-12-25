@@ -36,7 +36,7 @@ func _ready() -> void:
 		btn.add_theme_font_size_override("font_size", 17)
 		UITheme.style_button(btn, UITheme.COL_GOLD)
 	_close.text = "Close  ×"
-	_close.tooltip_text = "Return to character selection (Esc)"
+	_close.tooltip_text = "Return to comics (Esc)"
 	_close.pressed.connect(close)
 	_back.text = "←  Previous"
 	_back.pressed.connect(_turn.bind(-1))

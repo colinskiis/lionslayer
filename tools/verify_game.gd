@@ -136,11 +136,18 @@ func _run_checks() -> void:
 		main._shop_screen.open_shop()
 		main._event_screen.open_random_event()
 		main._reward_screen.setup_rewards("boss")
-		main._open_compendium()
+		var room = main._current_screen
+		main._top_hud._menu_btn.pressed.emit()
+		main._menu._buttons.compendium.pressed.emit()
+		if not main._compendium_screen.visible or not main._combat_screen.input_blocked:
+			errors.append("Compendium failed to cover the active room")
 		for tab in ["cards", "enemies", "relics", "potions"]:
 			main._compendium_screen._current_tab = tab
 			main._compendium_screen._refresh()
 		await process_frame
+		main._compendium_screen.back_pressed.emit()
+		if main._current_screen != room or not rs.active:
+			errors.append("Compendium changed the active run")
 
 		# Test 5-Profile selection, customization & Shark unlock flow without clobbering real save
 		var comp = root.get_node("Compendium")
@@ -543,7 +550,7 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	print("   Checking Dustbreaker, Momentum, Plating and Crystal bursts...")
 	var title = main._title_screen
 	title._select_hero("armadillo")
-	if not title._embark_btn.disabled or title._embark_btn.text != "LOCKED (6/7)" or not title._comic_btn.disabled:
+	if not title._embark_btn.disabled or title._embark_btn.text != "LOCKED (6/7)":
 		errors.append("Dustbreaker should require the Dog & Cat clear")
 	rs.act_index = 2
 	var battle = main._combat_screen
@@ -557,7 +564,7 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	comp.load_data()
 	main._return_to_title()
 	title._select_hero("armadillo")
-	if title._embark_btn.disabled or title._comic_btn.disabled or comp.record_act3_boss_clear("duo") != "":
+	if title._embark_btn.disabled or comp.record_act3_boss_clear("duo") != "":
 		errors.append("Dustbreaker unlock did not persist or was awarded twice")
 	main._on_hero_chosen("armadillo")
 	if rs.hero_id != "armadillo" or rs.hp != 78 or rs.deck.size() != 10 or not rs.has_relic("sunscale"):
@@ -1483,12 +1490,17 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	await process_frame
 	var original_gold = rs.gold
 	var first_id = reward.offer.cards[0].id
-	reward._entries.relic.pressed.emit()
-	if not reward._relic_section.visible or reward._card_section.visible or reward._loot.visible:
-		errors.append("Relic should have its own picker")
-	reward._relic_row.get_child(0).pressed.emit()
-	if not rs.has_relic(reward.offer.relic):
-		errors.append("Relic was not granted")
+	var data = root.get_node("GameData")
+	var relic = data.RELICS[reward.offer.relic]
+	var entry = reward._entries.relic
+	if not entry.tooltip_text.contains(relic.desc) or rs.has_relic(relic.id):
+		errors.append("Relic description should be available before claiming")
+	entry.pressed.emit()
+	entry.pressed.emit()
+	if not reward._loot.visible or reward._card_section.visible or not entry.disabled or not reward.offer.get("relics_claimed", false):
+		errors.append("Relic should be claimed directly on the loot screen")
+	if rs.relics.count(relic.id) != 1 or reward.offer.cards[0].id != first_id:
+		errors.append("Relic should be granted once and preserve the card offer")
 	reward._entries.cards.pressed.emit()
 	var relic_count = rs.relics.size()
 	main._save_and_quit_to_title()
@@ -1511,7 +1523,6 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")
 	await process_frame
-	var data = root.get_node("GameData")
 	for act in 5:
 		rs.act_index = act
 		reward.setup_rewards("boss")
@@ -1547,13 +1558,38 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	rs.delete_saved_run()
 	reward.setup_rewards("boss")
 	reward._entries.relic.pressed.emit()
-	reward._relic_row.get_child(0).pressed.emit()
 	if not rs.has_relic(reward.offer.relic) or not reward.offer.has("cards") or not reward._loot.visible:
 		errors.append("Act relic did not preserve card choice")
 	reward._entries.cards.pressed.emit()
 	reward._skip_card_btn.pressed.emit()
 	if not reward._continue_btn.visible or reward.offer.has("cards"):
 		errors.append("Skipping card should allow continuation")
+
+	var offered = data.make_card_instance("shark_blood_current", true)
+	var upgrades := []
+	var record := func(before_card, after_card): upgrades.append([before_card, after_card])
+	rs.card_upgraded.connect(record)
+	reward.setup_rewards("combat", false, "", {"kind":"combat", "cub":false, "unlock":"", "gold":0, "cards":[offered], "picker":"cards"})
+	var upgraded_widget = reward._cards_row.get_child(0)
+	upgraded_widget.card_hovered.emit(upgraded_widget, true)
+	if "any living enemy" not in reward._details.text or reward._preview != null:
+		errors.append("Blood Current+ should explain untargeted Frenzy without another upgrade preview")
+	upgraded_widget.card_clicked.emit(upgraded_widget)
+	rs.card_upgraded.disconnect(record)
+	if rs.deck.back() != offered or not upgrades.is_empty() or not reward._loot.visible:
+		errors.append("An already upgraded reward should enter the deck without an upgrade reveal")
+
+	reward.setup_rewards("elite")
+	var pending = reward.offer.duplicate(true)
+	pending.picker = "relic"
+	reward.setup_rewards("elite", false, "", pending)
+	if not reward._loot.visible or reward.offer.picker != "" or reward._entries.relic.disabled:
+		errors.append("Old relic picker saves should reopen on loot")
+	reward._entries.cards.pressed.emit()
+	reward._skip_card_btn.pressed.emit()
+	reward._continue_btn.pressed.emit()
+	if main._current_screen != main._map_screen or rs.has_relic(pending.relic):
+		errors.append("Continuing should leave the unclaimed relic behind")
 
 func _check_card_layout(main, rs, errors: Array[String]) -> void:
 	var gd = root.get_node("GameData")

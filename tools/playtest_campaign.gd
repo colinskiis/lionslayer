@@ -362,8 +362,6 @@ func _claim_rewards() -> void:
 		if not include_potions and child not in screen._entries.values(): continue
 		if not child.is_queued_for_deletion() and not child.disabled and child.visible:
 			child.pressed.emit()
-			if screen._relic_section.visible:
-				screen._relic_row.get_child(0).pressed.emit()
 	if screen._card_section.visible:
 		if not _pick_card(screen._cards_row, "boss" if screen._was_boss else "combat", _draft_threshold()):
 			screen._skip_card_btn.pressed.emit()

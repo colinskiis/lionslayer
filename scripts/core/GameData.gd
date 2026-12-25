@@ -1350,7 +1350,7 @@ func _block_text(card: Dictionary, amount: String, preview_blk: int) -> String:
 		return "Gain %s Block + %d per Constrict card in your deck." % [amount, card.block_per_constrict]
 	return "Gain %s Block." % amount
 
-func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
+func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1, conditional_active := false) -> String:
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
 		parts.append("[color=#b8a8a0]Unplayable.[/color]")
@@ -1457,7 +1457,10 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("[color=#9bb2ff]Ethereal.[/color]")
 	if card.get("exhaust", false):
 		parts.append("[color=#d4b48c]Exhaust.[/color]")
-	if card.has("combo") or card.has("frenzy") or card.has("fatal_hp"):
+	if conditional_active and preview_blk >= 0 and card.get("frenzy", {}).has("block"):
+		# The displayed Block total already includes the bonus.
+		parts.append("Frenzy included.")
+	elif card.has("combo") or card.has("frenzy") or card.has("fatal_hp"):
 		parts.append(_predator_text(card))
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))

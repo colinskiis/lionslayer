@@ -2,7 +2,8 @@ class_name ProfileSelectScreen
 extends Control
 
 signal profile_selected(profile_idx: int)
-signal settings_pressed
+
+var _menu_btn: Button
 
 var _rows_vbox: VBoxContainer
 var _edit_modal: ColorRect
@@ -47,7 +48,7 @@ func _build_ui() -> void:
 	root_vbox.add_child(top_bar)
 
 	var l_spacer := Control.new()
-	l_spacer.custom_minimum_size = Vector2(80, 10)
+	l_spacer.custom_minimum_size = Vector2(92, 10)
 	top_bar.add_child(l_spacer)
 
 	var title_col := VBoxContainer.new()
@@ -78,17 +79,8 @@ func _build_ui() -> void:
 	r_box.alignment = BoxContainer.ALIGNMENT_END
 	top_bar.add_child(r_box)
 
-	var set_btn := Button.new()
-	set_btn.text = ""
-	set_btn.tooltip_text = "Settings and controls"
-	UITheme.set_btn_icon(set_btn, "ui", "settings", 20)
-	set_btn.custom_minimum_size = Vector2(40, 38)
-	UITheme.style_button(set_btn, UITheme.COL_GOLD_DIM, Color(0.14, 0.10, 0.10, 0.86))
-	set_btn.pressed.connect(func():
-		AudioManager.play("click")
-		settings_pressed.emit()
-	)
-	r_box.add_child(set_btn)
+	_menu_btn = UITheme.menu_button()
+	r_box.add_child(_menu_btn)
 
 	# Centered 5-profile list
 	var center := CenterContainer.new()

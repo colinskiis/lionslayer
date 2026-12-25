@@ -6,8 +6,8 @@ var partner_label := Label.new()
 signal deck_clicked
 signal potion_clicked(idx: int, origin_global: Vector2)
 signal map_toggled
-signal settings_clicked
-signal menu_clicked
+
+var _menu_btn: Button
 
 var _hero_label: Label
 var _hp_label: Label
@@ -110,7 +110,7 @@ func _ready() -> void:
 	_floor_label.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78))
 	top_row.add_child(_floor_label)
 
-	# Right group: Map, Deck, Audio, Settings, Title
+	# Right group: Map, Deck, Audio, Menu
 	var right_grp := HBoxContainer.new()
 	right_grp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_grp.alignment = BoxContainer.ALIGNMENT_END
@@ -165,27 +165,8 @@ func _ready() -> void:
 	)
 	right_grp.add_child(_mute_btn)
 
-	var settings_btn := Button.new()
-	settings_btn.text = ""
-	UITheme.set_btn_icon(settings_btn, "ui", "settings", 20)
-	settings_btn.tooltip_text = "Settings and controls"
-	settings_btn.custom_minimum_size = Vector2(36, 34)
-	UITheme.style_button(settings_btn, UITheme.COL_GOLD)
-	settings_btn.pressed.connect(func():
-		AudioManager.play("click")
-		settings_clicked.emit()
-	)
-	right_grp.add_child(settings_btn)
-
-	var menu_btn := Button.new()
-	menu_btn.text = "Title"
-	menu_btn.custom_minimum_size = Vector2(60, 34)
-	UITheme.style_button(menu_btn, UITheme.COL_CRIMSON)
-	menu_btn.pressed.connect(func():
-		AudioManager.play("click")
-		menu_clicked.emit()
-	)
-	right_grp.add_child(menu_btn)
+	_menu_btn = UITheme.menu_button()
+	right_grp.add_child(_menu_btn)
 
 	# ==================== ROW 2: DEDICATED FULL-WIDTH RELIC SHELF ====================
 	var rel_row_wrap := HBoxContainer.new()

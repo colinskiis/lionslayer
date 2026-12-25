@@ -97,7 +97,7 @@ static func apply(opt: Dictionary, indices: Array, rare := "") -> String:
 			var copy: Dictionary = RunState.deck[slots[0]].duplicate(true)
 			modify(id,copy)
 			if id == "orbit": RunState.replace_card_in_deck(slots[0],copy)
-			RunState.add_card_to_deck(copy,false)
+			RunState.add_card_to_deck(copy)
 		_:
 			var sacrifice := -1
 			if id in ["feed","prune"]: sacrifice = slots.pop_front()

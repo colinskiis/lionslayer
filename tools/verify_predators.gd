@@ -46,6 +46,7 @@ func _check() -> void:
 	fight.start_combat(foes, "combat")
 	fight.try_use_potion(0)
 	check(fight.enemies.all(func(e): return e.get_status("vulnerable") == 2), "Crimson Extract targets")
+	_check_frenzy_skills(fight, data, foes)
 	fight.start_combat(foes, "combat")
 	a = fight.enemies[0]
 	b = fight.enemies[1]
@@ -98,6 +99,7 @@ func _check() -> void:
 	check(pulses.is_empty(), "Missing pause after the final blow")
 	await create_timer(0.4).timeout
 	check(fight._banner_label.text == "VICTORY!", "Victory banner should accompany first reward")
+	check(fight.player_view._rig._anim_state == "idle", "Victory rewards should leave the hero idle")
 	check(pulses == ["ivory_heart"] and run.max_hp == max_hp + 1, "First reward timing")
 	check(hud._relic_badges.ivory_heart == badge and badge.has_meta("pulse"), "HUD refresh removed the relic pulse")
 	var click := InputEventMouseButton.new()
@@ -115,3 +117,35 @@ func _check() -> void:
 	await create_timer(2).timeout
 	print("Tiger, Shark and victory checks · %d failures" % failures)
 	quit(int(failures > 0))
+
+func _check_frenzy_skills(fight, data, foes) -> void:
+	for upgraded in [false, true]:
+		fight.start_combat(foes, "combat")
+		var a = fight.enemies[0]
+		var b = fight.enemies[1]
+		b.max_hp = 100
+		b.hp = 51
+		var current = data.make_card_instance("shark_blood_current", upgraded)
+		var taste = data.make_card_instance("shark_taste_of_iron", upgraded)
+		var coral = data.make_card_instance("shark_coral_cut", upgraded)
+		for skill in [current, taste, coral]:
+			check(skill.target == "self" and fight._predator_bonus(skill, null).is_empty(), "Unexpected target or early Frenzy on " + skill.name)
+		check(fight._calc_card_block(coral) == coral.block, "Coral Cut above half HP")
+		b.hp = 50
+		fight.hand.assign([current, taste, coral])
+		fight._refresh_all_ui()
+		check(fight._hand_widgets.all(func(w): return w.conditional_active), "Frenzy skills should glow at half HP")
+		var preview = fight._hand_widgets[2]._desc_rtl.get_parsed_text()
+		check(str(coral.block + 8) in preview and "8 more" not in preview, "Coral Cut counted Frenzy twice in its preview")
+		var energy = fight.energy
+		fight._play_card(current, null)
+		check(fight.energy == energy and fight.hand.size() == 2 + current.draw, "Blood Current draw or refund")
+		a.hp = 1
+		var hand_size = fight.hand.size()
+		fight._play_card(taste, null)
+		check(fight.hand.size() == hand_size + (2 if upgraded else 1), "Taste of Iron should award one bonus for two wounded enemies")
+		fight._play_card(coral, null)
+		check(fight.player_view.block == coral.block + 8, "Coral Cut should award one bonus")
+		b.receive_damage(10000, true)
+		a.hp = a.max_hp
+		check(fight._predator_bonus(current, null).is_empty(), "Defeated enemies must not trigger Frenzy")

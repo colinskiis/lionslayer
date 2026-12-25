@@ -141,7 +141,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 			if not test_balance: run.add_relic("ivory_heart")
 		if test_balance and count == 2:
 			run.deck.clear()
-			for id in (["bleed_slash", "bleed_slash"] if host else ["serrated_bite", "serrated_bite"]):
+			for id in (["bleed_slash", "bleed_slash"] if host else ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut", "serrated_bite", "serrated_bite"]):
 				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 		if test_balance and slot == 3:
 			run.deck.clear()
@@ -246,6 +246,7 @@ func _test() -> void:
 	while net.fighting:
 		await process_frame
 		if count == 3 and slot == 1 and screen.victory_active and not asked_skip and screen._banner_label.text == "VICTORY!":
+			assert(screen.player_view._rig._anim_state != "roar")
 			var click := InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
 			click.pressed = true
@@ -377,12 +378,15 @@ func _check_predators() -> void:
 	var enemy = screen.enemies[0]
 	if host:
 		enemy.max_hp = 200
-		enemy.hp = 100
+		enemy.hp = 120
 		enemy.block = 0
 		enemy.statuses.clear()
+		# The Tiger brings the shared enemy to half HP without priming Combo.
+		screen._execute_potion(run.potions.find("fire_potion"), enemy)
+		assert(enemy.hp == 100)
 		net._publish()
 		while not screen.teammates[0].turn_ready: await process_frame
-		assert(enemy.hp == 63)
+		assert(enemy.hp == 63 and screen.teammates[0].player_view.block == 15)
 		# Two Shark attacks cannot prime the Tiger's Combo.
 		for damage in [7, 14]:
 			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
@@ -391,9 +395,19 @@ func _check_predators() -> void:
 		print("TIGER COMBO PASS")
 	else:
 		while enemy.max_hp != 200: await process_frame
+		var energy = screen.energy
+		for id in ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut"]:
+			var skill = screen.hand.filter(func(card): return card.id == id).front()
+			assert(skill.target == "self")
+			assert(screen._hand_widgets[screen.hand.find(skill)].conditional_active)
+			screen._play_card(skill, null)
+			while net.pending: await process_frame
+		assert(screen.energy == energy - 1 and screen.player_view.block == 15)
+		print("UNTARGETED FRENZY PASS")
 		for damage in [21, 16]:
-			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
-			screen._play_card(screen.hand[0], enemy)
+			var bite = screen.hand.filter(func(card): return card.id == "serrated_bite").front()
+			assert(screen._calc_hit_damage(bite, enemy) == damage)
+			screen._play_card(bite, enemy)
 			while net.pending: await process_frame
 		assert(enemy.hp == 63)
 		print("SHARK GUEST PASS")
@@ -545,7 +559,9 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 							return
 						await process_frame
 		if slot == 1:
-			main._ask_to_abandon_run()
+			main._top_hud._menu_btn.pressed.emit()
+			main._menu._buttons.title.pressed.emit()
+			assert(main._abandon_modal.visible and not main._abandon.visible)
 			main._leave.pressed.emit()
 		while net.active: await process_frame
 		await _connect_pair(true, true)

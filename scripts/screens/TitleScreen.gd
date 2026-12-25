@@ -1,11 +1,8 @@
 class_name TitleScreen
 extends Control
 
-signal history_pressed
 signal hero_chosen(hero_id: String)
 signal continue_run_pressed
-signal compendium_pressed
-signal settings_pressed
 signal switch_profile_pressed
 
 signal coop_requested
@@ -36,8 +33,7 @@ var _rig_holder: Control
 var _hero_rig: FighterRig
 var _locked_box: PanelContainer
 var _portrait_btns: Dictionary = {}
-var _comic_btn := Button.new()
-var _comic := preload("res://scripts/ui/ComicReader.gd").new()
+var _menu_btn: Button
 var _embark_btn: Button
 var _continue_row: CenterContainer
 var _continue_btn: Button
@@ -87,13 +83,13 @@ func _build_ui() -> void:
 	root_vbox.add_theme_constant_override("separation", 8)
 	add_child(root_vbox)
 
-	# Top bar: Title + subtle top-right Compendium & Settings buttons
+	# Give the title matching space on either side.
 	var top_bar := HBoxContainer.new()
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	root_vbox.add_child(top_bar)
 
 	var left_box := HBoxContainer.new()
-	left_box.custom_minimum_size = Vector2(240, 0)
+	left_box.custom_minimum_size = Vector2(264, 0)
 	left_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top_bar.add_child(left_box)
 
@@ -139,40 +135,13 @@ func _build_ui() -> void:
 	title_col.add_child(sub)
 
 	var top_btns := HBoxContainer.new()
-	top_btns.custom_minimum_size = Vector2(240, 0)
+	top_btns.custom_minimum_size = Vector2(264, 0)
 	top_btns.alignment = BoxContainer.ALIGNMENT_END
 	top_btns.add_theme_constant_override("separation", 10)
 	top_bar.add_child(top_btns)
 
-	var history := Button.new()
-	history.text = "Run History"
-	history.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(history, UITheme.COL_GOLD_DIM)
-	history.pressed.connect(history_pressed.emit)
-	top_btns.add_child(history)
-	var comp_btn := Button.new()
-	comp_btn.text = "Compendium"
-	UITheme.set_btn_icon(comp_btn, "ui", "compendium", 20)
-	comp_btn.custom_minimum_size = Vector2(138, 38)
-	comp_btn.add_theme_font_size_override("font_size", 13)
-	UITheme.style_button(comp_btn, UITheme.COL_GOLD, Color(0.14, 0.10, 0.10, 0.86))
-	comp_btn.pressed.connect(func():
-		AudioManager.play("click")
-		compendium_pressed.emit()
-	)
-	top_btns.add_child(comp_btn)
-
-	var set_btn := Button.new()
-	set_btn.text = ""
-	set_btn.tooltip_text = "Settings and controls"
-	UITheme.set_btn_icon(set_btn, "ui", "settings", 20)
-	set_btn.custom_minimum_size = Vector2(40, 38)
-	UITheme.style_button(set_btn, UITheme.COL_GOLD_DIM, Color(0.14, 0.10, 0.10, 0.86))
-	set_btn.pressed.connect(func():
-		AudioManager.play("click")
-		settings_pressed.emit()
-	)
-	top_btns.add_child(set_btn)
+	_menu_btn = UITheme.menu_button()
+	top_btns.add_child(_menu_btn)
 
 	# Main Hero Showcase area (NO BOXES — floating left info + huge animated hero on right!)
 	var showcase := HBoxContainer.new()
@@ -235,26 +204,6 @@ func _build_ui() -> void:
 	_energy_lbl.add_theme_constant_override("outline_size", 4)
 	en_box.add_child(_energy_lbl)
 	stats_row.add_child(en_box)
-
-	_comic_btn.text = "My Comic"
-	_comic_btn.custom_minimum_size = Vector2(146, 40)
-	_comic_btn.add_theme_font_size_override("font_size", 17)
-	UITheme.set_btn_icon(_comic_btn, "ui", "compendium", 23)
-	UITheme.style_button(_comic_btn, UITheme.COL_GOLD)
-	_comic_btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color("321f16"), UITheme.COL_GOLD, 8, 1))
-	stats_row.add_child(_comic_btn)
-	_comic_btn.pressed.connect(func():
-		if not Compendium.is_hero_unlocked(_selected_hero):
-			return
-		AudioManager.play("card_draw")
-		_comic.open(_selected_hero)
-		root_vbox.visible = not _comic.visible
-	)
-	_comic.closed.connect(func():
-		root_vbox.show()
-		if is_visible_in_tree():
-			_comic_btn.grab_focus()
-	)
 
 	_desc_lbl = Label.new()
 	_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -396,7 +345,6 @@ func _build_ui() -> void:
 		hero_chosen.emit(_selected_hero)
 	)
 	bottom_bar.add_child(_embark_btn)
-	add_child(_comic)
 
 func refresh_unlocks() -> void:
 	_refresh_profile_btn()
@@ -474,7 +422,6 @@ func _refresh_profile_btn() -> void:
 			_continue_btn.text = "  CONTINUE RUN  •  %s  •  %s  (Act %d, Floor %d  •  %d/%d HP)  →" % [sp, RunState.LEVELS[info.difficulty], act_num, flr, cur_hp, max_h]
 
 func _select_hero(hid: String) -> void:
-	_comic.close()
 	_selected_hero = hid
 	var h: Dictionary = GameData.HEROES[hid]
 	var accent: Color = h["accent"]
@@ -554,8 +501,6 @@ func _select_hero(hid: String) -> void:
 			UITheme.style_button(pb, Color(1.0, 0.88, 0.30) if is_sel else Color(0.34, 0.36, 0.40), Color(0.02, 0.02, 0.03, 0.98))
 			pb.modulate = Color.WHITE if is_sel else Color(0.82, 0.82, 0.86)
 
-	_comic_btn.disabled = not unlocked
-	_comic_btn.tooltip_text = "Read the story of " + h.name if unlocked else "Unlock this hero to read their comic."
 	_embark_btn.disabled = not unlocked
 	if unlocked:
 		_embark_btn.text = "EMBARK  →"
