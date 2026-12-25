@@ -20,18 +20,18 @@ const KEYWORD_DEFS := {
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
-	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Each Climb card played adds +25% chance (max 75%) to dodge incoming enemy attacks. Lasts 2 turns."},
+	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Play 1, 2 or 3 Climb cards this turn for 25%, 50% or 75% dodge per hit. If Climb lasts into your next turn, dodge resets to 25%."},
 	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed spend all of it."},
 	"Constrict": {"color": Color("ffd16f"), "desc": "Spend all Slither for extra damage and 1 Block per stack. Hand totals include this Block once, even against multiple enemies."},
 	"Shed": {"color": Color("a3ffea"), "desc": "Spend all Slither for extra Block. Spending at least 1 also clears Weak, Vulnerable, Frail, Bleed and Poison."},
-	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
+	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
-	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
-	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
+	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit (1 for Wind Feather). Your first regular Attack with Soar each turn keeps it. Later Attacks and every Wind Feather spend 1. Dive Bomb, Cloudbreak and Solar Wheel spend all. Gain 1 Block per stack at turn end, up to 5."},
+	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 1 per Soar. Spend 1 Soar if available. Exhaust."},
 	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
 	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Loyal spectral wolves: at the end of your turn, each stack of Pack deals 3 damage to a random enemy."},
 }
@@ -51,7 +51,7 @@ func _ready() -> void:
 	_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vbox)
 
-func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false) -> void:
+func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false, turn_hint := "") -> void:
 	var desc := GameData.get_card_description(card)
 	var width := 412 if AudioManager.reading_size >= 16 else 322
 	var found: Array[String] = []
@@ -81,10 +81,16 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var sbody := Label.new()
 	var tags := GameData.mechanic_tags(card)
 	sbody.text = ("  ·  ".join(tags) + "\n" if not tags.is_empty() else "") + desc
+	if not turn_hint.is_empty():
+		sbody.text += "\n" + turn_hint
 	if (preview_upgrade or deck_change > 0) and card.has("upgrade") and not card.get("upgraded", false):
 		var upgraded := card.duplicate(true)
 		GameData.upgrade_card_instance(upgraded)
 		sbody.text += "\n\nUpgrade  ·  %d energy\n%s" % [upgraded.cost, GameData.get_card_description(upgraded)]
+	if card.has("summon"):
+		for id in card.summon:
+			var token: Dictionary = GameData.CARDS[id]
+			sbody.text += "\n" + token.name + "  ·  " + GameData.get_card_description(token).trim_suffix(" Ethereal. Exhaust.")
 	var hp_tip := RunState.deck_hp_preview(card, deck_change)
 	if hp_tip != "":
 		sbody.text += "\n\n" + hp_tip

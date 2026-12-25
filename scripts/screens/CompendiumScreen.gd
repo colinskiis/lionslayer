@@ -106,10 +106,11 @@ func _build_ui() -> void:
 		filters.append({"id": hero, "label": GameData.HEROES[hero].species})
 	filters.append({"id": "neutral", "label": "Neutral"})
 	filters.append({"id": "status", "label": "Status"})
+	filters.append({"id":"blessing","label":"Blessings"})
 	for f_info in filters:
 		var fb := Button.new()
 		fb.text = f_info["label"]
-		fb.custom_minimum_size = Vector2(92, 32)
+		fb.custom_minimum_size = Vector2(82, 32)
 		fb.add_theme_font_size_override("font_size", 13)
 		var fid: String = f_info["id"]
 		fb.pressed.connect(func():
@@ -194,7 +195,7 @@ func _refresh() -> void:
 func _populate_cards() -> void:
 	_layout_card_grid()
 	var hero_order := {}
-	for hero in GameData.HEROES.keys() + ["neutral", "status"]:
+	for hero in GameData.HEROES.keys() + ["neutral", "status","blessing"]:
 		hero_order[hero] = hero_order.size()
 	var rarity_order := {"starter": 0, "common": 1, "uncommon": 2, "rare": 3, "special": 4}
 	var ids := GameData.CARDS.keys()
@@ -204,6 +205,7 @@ func _populate_cards() -> void:
 		var ha: int = hero_order.get(ca["hero"], 9)
 		var hb: int = hero_order.get(cb["hero"], 9)
 		if ha != hb: return ha < hb
+		if ca.has("giver") and cb.has("giver") and ca.giver != cb.giver: return ca.giver < cb.giver
 		var ra: int = rarity_order.get(ca["rarity"], 9)
 		var rb: int = rarity_order.get(cb["rarity"], 9)
 		if ra != rb: return ra < rb

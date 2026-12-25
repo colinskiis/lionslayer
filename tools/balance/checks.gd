@@ -1,0 +1,205 @@
+extends RefCounted
+
+# Integration checks exercise the live card and enemy paths in the same
+# disposable project as the solver. Assertions fail the worker.
+static func run_all(bot):
+	var s = bot.state
+	var f = bot.combat
+	var r = bot.run
+	var cfg := {"nodes":5000, "depth":18, "turns":1, "goal":"damage"}
+	var choose = bot.Solver.new(s,cfg)
+	var tests := []
+	bot._scenario("tiger",["lioness_scout","caracal_leaper"],["tiger_strike","tiger_strike","tiger_defend"],[])
+	var cp = s.checkpoint()
+	assert(cp.state.players[0].run.has("map_rows") and cp.state.discovery.has("seen_cards"))
+	var result = choose.solve()
+	var brute = bot.Solver.new(s,cfg)
+	brute.memo_enabled = false
+	var all_paths = brute.solve()
+	assert(result.complete and result.best == all_paths.best and result.roots == all_paths.roots)
+	assert(result.cache_hits > 0 and result.nodes < all_paths.nodes and result.roots.size() == 6)
+	assert(result.best.damage == 12)
+	assert(cp == s.checkpoint())
+	tests.append("all card orders, targeting and memoization against brute force")
+	var limited = bot.Solver.new(s,{"nodes":2,"depth":1,"turns":1,"goal":"balanced"}).solve()
+	assert(not limited.complete and limited.nodes <= 2 and s.checkpoint() == cp)
+	tests.append("budget cutoff restores root")
+
+	bot.set_meta("searching",true)
+	# Corrupt every level of the public state after taking a snapshot.
+	r.map_rows[0][0].type = "changed"
+	r.deck[0].cost = 99
+	r.gold = -50
+	r.potions.clear()
+	f.hand.clear()
+	f.enemies[0].moves.clear()
+	s.profile.seen_cards.clear()
+	s.resume(bytes_to_var(var_to_bytes(cp)))
+	assert(s.checkpoint() == cp and r.deck[0].cost != 99 and not r.potions.is_empty())
+	tests.append("binary round trip, nested isolation, map and inventory")
+
+	for hero in bot.BUILDS:
+		bot._scenario(hero,["boss_lion_emperor"],[],[])
+		f.player_view.gain_block(100)
+		f.player_view.add_status("pack",2)
+		f.player_view.add_status("climb",3)
+		f.player_view.climb_dodge_pct = 50
+		f.draw_pile.clear()
+		f.discard_pile = r.deck.duplicate(true)
+		var original = s.checkpoint()
+		var after := {}
+		for i in 2:
+			choose.apply({"kind":"end"})
+			assert(f.turn_number == 2 and not f.hand.is_empty())
+			if i == 0: after = s.checkpoint()
+			else: assert(after == s.checkpoint())
+			s.resume(original)
+			assert(original == s.checkpoint())
+	tests.append("all nine heroes, enemy intents, random effects and reshuffles")
+
+	bot._scenario("tiger",["boss_lion_emperor"],["constellation"],["oracles_mirror"])
+	f.energy = 8
+	for i in 9: f.hand.append(bot.data.make_card_instance("tiger_defend"))
+	f._play_card(f.hand[0],null)
+	assert(f._guardian_state.has("reserve"))
+	var generated = s.checkpoint()
+	f._play_card(f.hand[0],null)
+	s.resume(generated)
+	assert(s.checkpoint() == generated)
+	tests.append("generated card batches and overflow reserve")
+
+	var policy = bot.config.policy
+	bot.config.policy = "heuristic"
+	for id in ["great_forge","constellation","rewrite_fate","lantern_fox","aurora","eternal_garden"]:
+		bot._scenario("tiger",["boss_lion_emperor"],[id],[])
+		var original = s.checkpoint()
+		var move = bot._best_card_move()
+		assert(not move.is_empty() and move.card.id == id, "Bot ignored "+id)
+		assert(original == s.checkpoint(), "Scoring changed combat state")
+		if id in ["great_forge","constellation","rewrite_fate"]:
+			f._play_card(move.card,move.target)
+			var follow = bot._best_card_move()
+			assert(not follow.is_empty() and follow.card.id in bot.data.CARDS[id].summon)
+	bot._scenario("tiger",["boss_lion_emperor"],["owls_reflection"],[])
+	assert(bot._best_card_move().is_empty())
+	f.discard_pile.append(bot.data.make_card_instance("tiger_strike"))
+	assert(bot._best_card_move().card.id == "owls_reflection")
+	bot._scenario("tiger",["boss_lion_emperor"],["coal_cuirass"],[])
+	f.draw_pile = bot._cards(["first_light","ivory_wall"])
+	assert(bot._best_card_move().card.id == "coal_cuirass")
+	bot.config.policy = policy
+	tests.append("legendary setups, generated follow-ups and discard prerequisites")
+
+	bot._scenario("anteater",["boss_lion_emperor"],[],[])
+	var threshold = bot._draft_threshold()
+	r.relics.erase("living_deck")
+	assert(bot._draft_threshold() > threshold)
+	tests.append("Living Deck pickup value")
+
+	bot._scenario("tiger",["boss_lion_emperor"],[],[])
+	var seed_card = bot.data.make_card_instance("ancient_seed")
+	seed_card.growth = 4
+	seed_card.opening = true
+	r.deck.append(seed_card)
+	f.start_combat(["boss_lion_emperor"],"boss")
+	var growing = s.checkpoint()
+	f._play_card(f.hand.filter(func(c):return c.id=="ancient_seed").front(),null)
+	assert(r.deck.back().id == "young_sapling")
+	s.resume(growing)
+	assert(s.checkpoint() == growing and r.deck.back().growth == 4)
+	tests.append("permanent deck evolution rollback")
+
+	bot._scenario("tiger",["boss_lion_emperor"],["tiger_strike"],[])
+	f.enemies[0].hp = 1
+	var phase = s.checkpoint()
+	f._play_card(f.hand[0],f.enemies[0])
+	assert(not f.combat_over and f.enemies[0].get_reserve_hp() == 0)
+	s.resume(phase)
+	assert(s.checkpoint() == phase and f.enemies[0].get_reserve_hp() > 0)
+	tests.append("Emperor phase transition")
+
+	bot._scenario("tiger",["lioness_scout"],["tiger_strike"],["ivory_heart"])
+	r.recruit_cub(20)
+	f.start_combat(["lioness_scout"],"combat")
+	f.hand = bot._cards(["tiger_strike"])
+	f.enemies[0].hp = 1
+	var victory = s.checkpoint()
+	f._play_card(f.hand[0],f.enemies[0])
+	assert(f.combat_over and r.max_hp > victory.state.players[0].run.max_hp)
+	s.resume(victory)
+	f._receive_party_damage(22,true)
+	assert(r.cub_hp == 0)
+	f._receive_party_damage(999,true)
+	f._check_combat_end()
+	assert(f.combat_over and f.player_view.dead)
+	s.resume(victory)
+	await bot.process_frame
+	await bot.process_frame
+	assert(s.checkpoint() == victory and not bot.game._end_modal.visible)
+	tests.append("speculative victory, loss, companion and delayed signal isolation")
+
+	bot._scenario("eagle",["boss_lion_emperor"],["wind_feather","eagle_strike","eagle_strike"],["sky_ring"])
+	var multi = bot.Solver.new(s,{"nodes":4000,"depth":10,"turns":2,"goal":"balanced"}).solve()
+	assert(multi.turns_reached == 2)
+	var before = s.checkpoint()
+	var replay := {}
+	for i in 2:
+		for a in multi.best.line: choose.apply(a)
+		if i == 0: replay = s.capture(true)
+		else: assert(s.capture(true) == replay)
+		s.resume(before)
+	tests.append("multi-turn principal line replay")
+	var sampled := {"search":"uct","nodes":150,"turns":2,"depth":8,"goal":"balanced","seed":175}
+	var first = bot.Solver.new(s,sampled).solve()
+	var again = bot.Solver.new(s,sampled).solve()
+	assert(not first.complete and first.nodes <= 150 and first.roots == again.roots and s.checkpoint() == before)
+	tests.append("repeatable Monte Carlo rollouts")
+
+	bot.set_meta("searching",false)
+	for room in ["blessing","map","event","shop","rest","reward"]:
+		bot.game._on_hero_chosen("tiger",1)
+		match room:
+			"map": bot.game._open_map()
+			"event":
+				r.mystery_chests.assign([false])
+				bot.game._on_map_node_selected({"type":"event"})
+			"shop","rest": bot.game._on_map_node_selected({"type":room})
+			"reward": bot.game._on_combat_won("elite")
+		var frozen = s.checkpoint()
+		assert(frozen.room.screen == room)
+		r.rng.randi()
+		r.gold = -10
+		s.resume(frozen)
+		assert(s.checkpoint() == frozen,"Failed room checkpoint "+room)
+	tests.append("all campaign room types")
+
+	bot.config.allies = ["chimp","eagle","python"]
+	bot._party(["tiger"]+bot.config.allies)
+	bot._scenario("tiger",["lioness_scout"],[],[])
+	for m in s.party(): m.hand = [m.hand[0]]
+	var together = s.checkpoint()
+	var party_result = bot.Solver.new(s,cfg).solve()
+	assert(party_result.complete and party_result.roots.size() == 5 and s.checkpoint() == together)
+	s.resume(together)
+	assert(s.checkpoint() == together and f.enemies[0] == f.teammates[2].enemies[0])
+	tests.append("four-seat joint turn, shared enemies and private hands")
+
+	bot.config.allies = ["armadillo","eagle","python"]
+	bot._scenario("tiger",["boss_lion_emperor"],[],[])
+	var shell = f.teammates[0]
+	var snake = f.teammates[2]
+	shell.hand = bot._cards(["armadillo_burning_arc"])
+	snake.hand = bot._cards(["python_constrict"])
+	snake._buff_player("slither", 5)
+	var setup = s.checkpoint()
+	shell._play_card(shell.hand[0],null)
+	snake._play_card(snake.hand[0],f.enemies[0])
+	assert(shell.player_view.get_status("plating") == 4)
+	assert(snake.player_view.get_status("strength") == 1)
+	for member in s.party():
+		if member != shell: assert(member.player_view.get_status("plating") == 0)
+		if member != snake: assert(member.player_view.get_status("strength") == 0)
+	s.resume(setup)
+	assert(s.checkpoint() == setup)
+	tests.append("co-op Impact and River Knot belong to the acting hero")
+	return tests

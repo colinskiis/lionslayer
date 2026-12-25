@@ -341,7 +341,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		if RunState.rng.randf() < (0.55 if kind == "combat" else 0.85) and RunState.potions.size() < RunState.max_potions:
 			offer.potion = RunState.get_random_potion()
 		if kind != "treasure":
-			offer.cards = RunState.get_reward_cards(2 if RunState.has_relic("cursed_fang") else 3, _was_boss)
+			offer.cards = RunState.get_reward_cards(1 if RunState.has_relic("cursed_fang") else 3, _was_boss)
 	_gold_label.visible = offer.gold > 0
 	_gold_label.text = "+%d Gold" % offer.gold
 	if offer.has("chosen_relic"):

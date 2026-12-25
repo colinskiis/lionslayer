@@ -107,6 +107,7 @@ func _check() -> void:
 				for enemy in combat.enemies:
 					check(enemy.max_hp - enemy.hp == 28, "Constrict spent too early")
 				check(player.get_status("slither") == 0, "Constrict cost")
+				check(player.get_status("strength") == 1, "Full Constrict should trigger River Knot once across all targets")
 				check(player.block == 6 and player._block_badge.visible and player._block_label.text == "6", "Constrict must grant Block once per stack across targets")
 				check(player._hp_bar_fill_style.bg_color == Color("157fc5"), "Blue protected health bar")
 				player.receive_damage(2)
@@ -123,7 +124,7 @@ func _check() -> void:
 				for key in ["bleed", "poison", "frail", "vulnerable"]:
 					player.add_status(key, 2)
 				player.add_status("slither", 4)
-				player.add_status("strength", 2)
+				player.add_status("strength", 1)
 				var cards = combat.hand.size()
 				var preview = combat._calc_card_block(shed)
 				combat._resolve_card_effects(shed, null)
@@ -131,7 +132,15 @@ func _check() -> void:
 				check(combat.hand.size() == cards + 1, "Opal Husk draw")
 				for key in ["slither", "weak", "bleed", "poison", "frail", "vulnerable"]:
 					check(player.get_status(key) == 0, "Shed left " + key)
-				check(player.get_status("strength") == 2, "Shed removed Strength")
+				check(player.get_status("strength") == 2, "Partial Shed should leave Strength unchanged")
+				player.add_status("slither", 6)
+				combat._resolve_card_effects(shed, null)
+				check(player.get_status("strength") == 3, "Full Shed should also trigger River Knot")
+				run.relics.erase("river_knot")
+				player.add_status("slither", 6)
+				combat._resolve_card_effects(shed, null)
+				check(player.get_status("strength") == 3, "Full spend without River Knot should give no Strength")
+				run.add_relic("river_knot")
 				player.add_status("slither", 3)
 				combat._start_player_turn()
 				check(player.get_status("slither") == 4, "Slither carry")

@@ -125,7 +125,7 @@ func _build_screens() -> void:
 	_shop_screen.upgraded_purchase.connect(_queue_upgrade)
 	_build_end_modal()
 	_build_abandon_modal()
-	for modal in [_deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal, _upgrade_reveal]:
+	for modal in [_blessing_screen.picker, _blessing_screen.preview, _deck_modal, _settings_modal, _abandon_modal, _end_modal, _rest_screen._confirm_modal, _shop_screen._confirm_modal, _event_screen._picker, _event_screen._reveal, _upgrade_reveal]:
 		modal.visibility_changed.connect(_update_modal_input)
 
 func _build_abandon_modal() -> void:
@@ -225,7 +225,7 @@ func _event_card_modal() -> bool:
 	return _current_screen == _event_screen and (_event_screen._picker.visible or _event_screen._reveal.visible)
 
 func _update_modal_input() -> void:
-	var blocked := _upgrade_reveal.visible or _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
+	var blocked := _blessing_screen.picker.visible or _blessing_screen.preview.visible or _upgrade_reveal.visible or _event_card_modal() or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible or _deck_modal.visible or _room_confirmation() != null
 	var focus_behavior := Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
 	_combat_screen.input_blocked = blocked
 	if _current_screen != null:
@@ -606,6 +606,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_deck_modal.hide()
 	elif _upgrade_reveal.visible:
 		return
+	elif _current_screen == _blessing_screen and (_blessing_screen.picker.visible or _blessing_screen.preview.visible or _blessing_screen._card_pick_box.visible and _blessing_screen._back.visible):
+		if event.keycode == KEY_ESCAPE: _blessing_screen.close_picker()
 	elif _event_card_modal():
 		if event.keycode == KEY_ESCAPE and _event_screen._picker.visible:
 			_event_screen._picker.hide()

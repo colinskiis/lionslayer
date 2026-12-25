@@ -200,6 +200,10 @@ func refresh_map(is_peek: bool = false) -> void:
 	_title_label.text = act["name"] + ("  (Viewing Map)" if is_peek else "")
 	_sub_label.text = act["subtitle"] + "   ·   " + RunState.LEVELS[RunState.difficulty]
 
+	var chest := false
+	if RunState.knows_path():
+		chest = RunState.peek_mystery_is_chest()
+		_sub_label.text = "Next mystery · " + ("Chest" if chest else "Event") + ("   /   Cross once" if RunState.can_cross() else "   /   Crossed")
 	# Update Act Boss preview portrait
 	var boss_enc_key: String = str(act.get("boss_encounter", "act1_boss"))
 	var boss_ids: Array = GameData.ENCOUNTERS.get(boss_enc_key, ["boss_sun_mane"])
@@ -240,6 +244,7 @@ func refresh_map(is_peek: bool = false) -> void:
 				target_scroll_y = minf(target_scroll_y, y)
 
 			var ntype: String = str(n["type"])
+			if ntype == "event" and chest and not is_visited: ntype = "treasure"
 			var meta: Dictionary = NODE_META.get(ntype, NODE_META["combat"])
 			var btn := Button.new()
 			var bsize: float = 64.0 if ntype == "boss" else 50.0
@@ -252,8 +257,11 @@ func refresh_map(is_peek: bool = false) -> void:
 			btn.tooltip_text = "%s (Row %d)" % [meta["label"], r + 1]
 			btn.disabled = (not is_avail) or _peek_mode or not can_choose
 
+			var crossing: bool = is_avail and RunState.can_cross() and RunState.current_node_id != "" and n.id not in RunState.get_node_by_id(RunState.current_node_id).next
+			if crossing: btn.tooltip_text += " · Uses Hidden Path for this act"
 			var col: Color = meta["color"]
 			var edge := UITheme.COL_GOLD if is_avail else (UITheme.COL_EMERALD if is_cur else col)
+			if crossing: edge = UITheme.COL_EMERALD
 			UITheme.style_button(btn, edge)
 			var disc := UITheme.make_panel_style(Color("1b1111"), edge, int(bsize / 2))
 			disc.set_content_margin_all(1)

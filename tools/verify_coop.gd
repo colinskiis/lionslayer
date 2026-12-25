@@ -14,8 +14,10 @@ var session := 0
 func _initialize() -> void:
 	call_deferred("_test")
 
-func _connect_pair(again: bool, room := false) -> void:
-	main._title_screen._select_level(2 if host and not again else 0)
+func _connect_pair(again: bool, room := false, test_balance := false) -> void:
+	# Three players exercise Explorer and the shared Emperor weakness together.
+	var host_level := 0 if count == 3 else 2
+	main._title_screen._select_level(host_level if host and not again else 1)
 	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
 		var required = comp.DUO_UNLOCK_HEROES if slot == 2 else comp.ARMADILLO_UNLOCK_HEROES
@@ -64,6 +66,8 @@ func _connect_pair(again: bool, room := false) -> void:
 		if room_dir != "":
 			assert(net.room_code.length() == 12)
 	var wanted := ["tiger", "chimp", "duo", "armadillo"][slot] as String
+	if test_balance and slot == 2:
+		wanted = "eagle"
 	if not again:
 		while not net.lobby.visible or net.party_size < count:
 			if Time.get_ticks_msec() > deadline:
@@ -90,7 +94,54 @@ func _connect_pair(again: bool, room := false) -> void:
 		await process_frame
 	assert(net.party_size == count)
 	if not again:
-		main._blessing_screen.finished.emit()
+		var gifts = load("res://scripts/core/GuardianGifts.gd")
+		var blessing = main._blessing_screen
+		assert(blessing.guardian_for(run.act_index, blessing.guide_index).giver == "Kazi")
+		assert(gifts.matches_giver(blessing.offers, "Kazi"))
+		var option = gifts.catalog("Kazi").filter(func(o): return o.id == ("ivory_wall" if host else "light")).front()
+		blessing._apply_blessing(option)
+		if host:
+			blessing.preview.accept.pressed.emit()
+			assert(run.deck.back().id == "ivory_wall")
+		else:
+			var initial = run.deck.size()
+			var picker = blessing.picker
+			for i in initial:
+				if picker.eligible(run.deck[i]): picker._toggle(i)
+				if picker.selected.size() == 2: break
+			picker._confirm.pressed.emit()
+			assert(run.deck.size() == initial-2)
+			# Force an edited card, a growing card and a generator into the
+			# guest opener to exercise the real LAN action and save paths.
+			var seed = root.get_node("GameData").make_card_instance("ancient_seed")
+			gifts.Cards.etch(seed,"block",5)
+			seed.growth = 4
+			seed.opening = true
+			run.add_card_to_deck(seed)
+			var stars = root.get_node("GameData").make_card_instance("constellation")
+			stars.opening = true
+			run.add_card_to_deck(stars)
+			if count == 3 and slot == 1:
+				run.add_relic("hidden_path")
+				run.add_relic("reed_trial")
+				run.set_relic_counter("reed_trial",1)
+				run.add_relic("kings_weakness")
+				run.set_relic_counter("kings_weakness",1)
+		assert(blessing._continue_btn.visible)
+		if slot == 1:
+			run.add_relic("cursed_fang")
+		if test_balance and not host:
+			# Give both guests predictable opening hands before the host imports them.
+			run.deck.clear()
+			if slot == 1:
+				run.add_relic("vine_knot")
+				for i in 3:
+					run.add_card_to_deck(root.get_node("GameData").make_card_instance("canopy_leap"))
+			else:
+				run.add_relic("sky_ring")
+				for id in ["wind_feather", "eagle_strike", "eagle_strike"]:
+					run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
+		blessing._continue_btn.pressed.emit()
 	while not net.restoring.is_empty(): await process_frame
 	assert(run.hero_id == wanted and net.party_ids[net.my_slot] == wanted)
 	assert(net.party_names.size() == count and net.party_names[net.my_slot] == "Hunter %d" % (slot+1))
@@ -100,7 +151,7 @@ func _connect_pair(again: bool, room := false) -> void:
 		await process_frame
 	print("SHARED MAP ", net.checkpoint, " ", run.hero_id, " ", run.floor_num)
 	assert(net.at_map and main._map_screen.can_choose)
-	assert(run.difficulty == 2)
+	assert(run.difficulty == host_level)
 	if host:
 		await create_timer(0.18).timeout
 
@@ -115,6 +166,9 @@ func _test() -> void:
 	net = main.coop
 	screen = net.local
 	await _connect_pair(false)
+	if count == 3:
+		assert(run.knows_path() and not run.mystery_chests.is_empty())
+		print("SHARED PATH PASS")
 	net.point_map(Vector2(145,140), true)
 	net.mark_map("pen", Vector2(20,20+30*slot), Vector2(90,20+30*slot))
 	await create_timer(0.45).timeout
@@ -150,6 +204,15 @@ func _test() -> void:
 	while not screen.is_player_turn: await process_frame
 	assert(screen.hand == original_hand and screen.energy == original_energy and screen.turn_number == 1)
 	print("CANCEL TURN PASS")
+	if not host:
+		for key in ["constellation","lunar_veil","shooting_star","ancient_seed"]:
+			var matches = screen.hand.filter(func(card): return card.id == key)
+			assert(matches.size() == 1)
+			screen._play_card(matches[0],null)
+			while net.pending: await process_frame
+		assert(not screen.hand.any(func(card): return card.id == "solar_flare"))
+		assert(run.deck[-2].id == "young_sapling" and run.deck[-2].block == 14)
+		print("GENERATED CARDS PASS")
 	var saw_party_status := false
 	var turn := 0
 	if host:
@@ -192,6 +255,7 @@ func _test() -> void:
 	print("PARTY STATUS PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
+	assert(main._reward_screen.offer.cards.size() == (1 if slot == 1 else 3))
 	var hp = run.hp
 	main._reward_screen.finished.emit(false)
 	while not net.voting_open:
@@ -207,6 +271,13 @@ func _test() -> void:
 	assert(run.coop_slot == "" and not run.has_saved_run())
 	await _connect_pair(true)
 	assert(run.hp == hp and run.floor_num == 2)
+	assert(run.base_energy == (4 if slot == 1 else 3))
+	if not host: assert(run.deck[-2].id == "young_sapling" and run.deck[-2].block == 14)
+	else: assert(screen.teammates.all(func(m): return m.run_state.deck[-2].id == "young_sapling" and m.run_state.deck[-2].block == 14))
+	if count == 3 and slot == 1:
+		assert(run.relic_counters.reed_trial == 2 and run.has_relic("reed_flute"))
+		print("TRIAL PASS")
+	print("BLESSING RESUME PASS")
 	if host:
 		# Even a party that has collected every ordinary relic gets a full chest.
 		var owned = run.relics.duplicate()
@@ -236,9 +307,11 @@ func _test() -> void:
 	await create_timer(0.4).timeout
 	main._return_to_title()
 	await create_timer(0.4).timeout
-	await _connect_pair(false)
+	await _connect_pair(false, false, count == 3)
 	net.vote(run.get_available_next_node_ids()[0])
 	while not net.fighting: await process_frame
+	if count == 3:
+		await _check_party_balance()
 	if host:
 		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == "chimp").front()
 		victim._receive_party_damage(10000, true, "Defeat test")
@@ -256,6 +329,36 @@ func _test() -> void:
 			player.stop()
 	await create_timer(0.2).timeout
 	quit()
+
+func _check_party_balance() -> void:
+	for turn in range(1, 5):
+		while screen.turn_number != turn or not screen.is_player_turn or net.pending:
+			await process_frame
+		assert(run.base_energy == (4 if slot == 1 else 3) and screen.energy == run.base_energy)
+		var player = screen.player_view
+		assert(not screen._starter_triggers.has("glide") and not screen._starter_triggers.has("climbs"))
+		if slot == 1 and turn == 1:
+			for n in range(1, 4):
+				screen._play_card(screen.hand[0], null)
+				while net.pending: await process_frame
+				assert(player.climb_dodge_pct == 25 * n and player.block == 6 * n + 5)
+				assert(screen._starter_triggers.climbs == n)
+		elif slot == 2 and turn == 1:
+			for i in 3:
+				var id = "wind_feather" if i == 0 else "eagle_strike"
+				var card = screen.hand.filter(func(c): return c.id == id).front()
+				assert(screen._soar_cost(card) == [1, 0, 1][i])
+				screen._play_card(card, screen.enemies[0])
+				while net.pending: await process_frame
+				assert(player.get_status("soar") == [2, 2, 1][i])
+		else:
+			assert(player.climb_dodge_pct == (25 if slot == 1 and turn == 2 else 0))
+			assert(player.get_status("soar") == (1 if slot == 2 else 0))
+		if host:
+			while not screen.teammates.all(func(m): return m.turn_ready): await process_frame
+			if turn == 4: break
+		screen._on_end_turn_pressed()
+	print("PARTY BALANCE PASS")
 
 # Exercise every remaining room and all boss transitions independently of balance.
 # Fast-forward enemy HP after the initial real card-and-potion encounter.
@@ -282,9 +385,25 @@ func _verify_transitions() -> void:
 				if not phase_seen and run.act_index == 4 and screen.encounter_kind == "boss" and screen.enemies[0]._phase_name != "":
 					phase_seen = true
 					print("BLOODMOON ", screen.enemies[0].max_hp)
+					if count == 3:
+						assert(screen.enemies[0].max_hp == ceili(roundi(run.encounter_data("boss_lion_emperor").second_phase.hp * 0.85)*2.4))
+						print("SHARED WEAKNESS PASS")
 					await create_timer(0.15).timeout
 			main._blessing_screen:
-				main._blessing_screen.finished.emit()
+				var blessing = main._blessing_screen
+				var giver = blessing.guardian_for(run.act_index, blessing.guide_index).giver
+				assert(blessing.Gifts.matches_giver(blessing.offers, giver))
+				print("ACT GIVER ", run.act_index + 1, " ", giver)
+				var options = blessing.offers.filter(func(o): return o.has("card") or o.has("relic"))
+				if options.is_empty():
+					# Only two edits exist, so every roll must include a third kind.
+					assert(false)
+				var selected = options[slot % options.size()]
+				blessing._apply_blessing(selected)
+				if selected.has("card"): blessing.preview.accept.pressed.emit()
+				if selected.id == "kings_weakness": blessing._card_pick_row.get_child(0).pressed.emit()
+				assert(blessing._continue_btn.visible)
+				blessing._continue_btn.pressed.emit()
 			main._reward_screen:
 				main._reward_screen.finished.emit(main._reward_screen._was_boss)
 			main._rest_screen:
@@ -310,9 +429,26 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 	assert(choices.size() == count)
 	var before = run.relics.size()
 	var gold = run.gold
-	await create_timer(0.6).timeout
+	# The peers open their chests independently and stream hands over unreliable RPC.
+	var deadline := Time.get_ticks_msec() + 5000
+	while net.chest_points.size() < count - 1 and Time.get_ticks_msec() < deadline:
+		await process_frame
 	assert(net.chest_points.size() == count-1)
 	if tie and not save_mid:
+		# Leaving clears the party's cursors. Wait for each process to see
+		# all hands before the guest deliberately breaks the connection.
+		var sync_dir := OS.get_environment("LS_SYNC_DIR")
+		if sync_dir != "":
+			var marker := sync_dir.path_join("hands-%d")
+			FileAccess.open(marker % slot, FileAccess.WRITE).close()
+			if slot == 1:
+				for other in count:
+					while not FileAccess.file_exists(marker % other):
+						if Time.get_ticks_msec() > deadline:
+							push_error("Player %d did not see all chest hands" % other)
+							quit(2)
+							return
+						await process_frame
 		if slot == 1:
 			main._ask_to_abandon_run()
 			main._leave.pressed.emit()

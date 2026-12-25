@@ -273,7 +273,7 @@ func open_random_event(saved: Dictionary = {}) -> void:
 			btn.disabled = true
 		if RunState.has_relic("shackled_mane") and choice["action"] in ["gold", "gold_and_hurt", "gold_and_curse", "gamble_gold", "sell_potion", "watch_pay"]:
 			btn.disabled = true
-			btn.text += " (Blocked by Shackled Mane)"
+			btn.text += " (Blocked by Smith’s Lien)"
 		if choice.action in DECK_ACTIONS and not _can_choose(choice):
 			btn.disabled = true
 			if choice.action in ["upgrade_two_hurt", "upgrade_card"]:
@@ -454,7 +454,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 				_body_label.text = "You snatch a gleaming bottle: %s!" % GameData.POTIONS[pid]["name"]
 			else:
 				var g := RunState.add_gold(30)
-				_body_label.text = "Your potion belt is full. You take %d Gold instead." % g if g > 0 else "Your belt is full and Shackled Mane prevents you from taking the gold."
+				_body_label.text = "Your potion belt is full. You take %d Gold instead." % g if g > 0 else "Your belt is full and Smith’s Lien prevents you from taking the gold."
 		"specific_potion":
 			var pid := str(ch.get("potion_id", "healing_brew"))
 			if RunState.add_potion(pid):
@@ -478,7 +478,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 			var g := RunState.add_gold(int(ch.get("gold", 35)))
 			AudioManager.play("buff")
 			_body_label.text = "You claim %s from the fallen scout's satchel." % GameData.RELICS[rid]["name"]
-			_body_label.text += " You also take %d Gold." % g if g > 0 else " Shackled Mane prevents you from taking the gold."
+			_body_label.text += " You also take %d Gold." % g if g > 0 else " Smith’s Lien prevents you from taking the gold."
 		"honor_heal":
 			var healed := RunState.gain_max_hp(4)
 			healed += RunState.heal(16)

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lion Slayer · Balance lab</title>
+<style>
+*{box-sizing:border-box}body{background:#14212a;color:#e9eff1;font:15px/1.5 system-ui;margin:0}main{max-width:1200px;margin:auto;padding:40px 4vw}
+header{display:flex;justify-content:space-between;align-items:end;gap:18px;flex-wrap:wrap}small,th{letter-spacing:.09em;text-transform:uppercase;color:#acc0cb;font-size:11px;font-weight:600}
+h1{font:normal clamp(32px,6vw,52px) Georgia;color:#ffdb96;margin:0}p{color:#bdd0d7;margin:10px 0 22px}
+nav{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:grid;gap:5px;color:#bfd2db;font-size:13px}
+input,select,button{font:inherit;color:inherit;background:#1e303d;border:1px solid #435563;border-radius:7px;padding:10px}
+button,select{cursor:pointer}input{width:100%}label:first-child{flex:1;min-width:180px}output{color:#ffdb96}section{overflow:auto;margin:18px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:12px 10px;text-align:left;border-bottom:1px solid #304550;vertical-align:top}td small{display:block;letter-spacing:.04em}
+details{min-width:200px}summary{cursor:pointer;color:#ffe2af}summary:hover{color:#fff}li{padding:3px;overflow-wrap:anywhere}ol{max-width:52ch;font-size:13px;padding-left:20px;color:#c2d4dc}
+.win,.pass,.Exact{color:#79d4b3}.loss{color:#ffa28a}.Budget{color:#ffd084}footer{color:#acc0cb;font-size:13px}
+</style>
+<main><header><div><small>Lion Slayer &nbsp; / &nbsp; Simulation results</small><h1>Balance lab</h1></div><output id="counter" aria-live="polite"></output></header>
+<p>Expand a decision to see the play order or fight history. Scores are comparable within the same scenario and objective.</p>
+<nav><label>Find a decision, card or relic<input id="find" type="search" placeholder="Search results"></label>
+<label>Mode<select id="mode"></select></label><label>Hero<select id="hero"></select></label><label>Coverage<select id="coverage"></select></label>
+<label>Sort by<select id="sort"><option>Original order</option><option>Highest score or floor</option><option>Lowest score or floor</option></select></label>
+<button id="reset">Reset</button></nav>
+<section><table><thead><tr><th>Scenario</th><th>Decision or matchup</th><th>Outcome</th><th>Score / floor</th><th>HP left</th><th>Coverage</th></tr></thead><tbody id="rows"></tbody></table></section>
+<footer>Exact covers legal card plays and end turn within the selected horizon and seeded draw order. Sampled and budget-limited searches give candidates. Rollouts follow one policy after branching. Campaign HP is hero HP. Combat HP includes allies and companions. Potions are excluded.</footer></main>
+<script>
+const results=__RESULTS__;
+const $=id=>document.getElementById(id),filters=['mode','hero','coverage']
+for(const id of filters){
+  $(id).add(new Option('All',''))
+  for(const value of [...new Set(results.map(r=>r[id]))].sort()) $(id).add(new Option(value,value))
+}
+function add(parent,tag,value=''){const e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
+function show(){
+ const q=$('find').value.trim().toLowerCase()
+ const rows=results.filter(r=>filters.every(f=>!$(f).value||$(f).value===r[f])&&(!q||JSON.stringify(r).toLowerCase().includes(q)))
+ const order=$('sort').selectedIndex
+ if(order)rows.sort((a,b)=>(order===1?-1:1)*(a.measure-b.measure))
+ const count=new Set(rows.map(r=>r.seed)).size
+ $('counter').value=rows.length+' result'+(rows.length===1?'':'s')+' · '+count+' seed'+(count===1?'':'s')
+ $('rows').replaceChildren()
+ for(const row of rows){
+   const tr=add($('rows'),'tr'),key=add(tr,'td',row.hero+' · '+row.level)
+   add(key,'small',row.mode+' / '+row.seed+' / '+row.version)
+   const details=add(add(tr,'td'),'details')
+   add(details,'summary',row.name)
+   details.ontoggle=()=>{if(details.open&&details.children.length===1){const log=add(details,'ol');for(const s of row.detail)add(log,'li',s)}}
+   add(tr,'td',row.outcome).className=row.outcome
+   add(add(tr,'td',row.measure),'small',row.metric)
+   add(tr,'td',row.hp??'—')
+   add(tr,'td',row.coverage).className=row.coverage
+ }
+}
+document.querySelector('nav').oninput=show
+$('reset').onclick=()=>{$('find').value='';for(const id of [...filters,'sort'])$(id).selectedIndex=0;show()}
+show()
+</script>
+</html>

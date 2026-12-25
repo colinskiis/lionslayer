@@ -326,6 +326,11 @@ func _check_targeted_balance(main, gd, errors: Array[String]) -> void:
 	cs.hand.assign([perch, duplicate])
 	cs._play_card(perch, null)
 	cs._play_card(duplicate, null)
+	if cs.player_view.climb_dodge_pct != 50:
+		errors.append("Two Climb cards should give 50% dodge")
+	cs._resolve_card_effects(perch, null, true)
+	if cs.player_view.climb_dodge_pct != 50:
+		errors.append("Repeating a Climb effect counted as an additional card")
 	var first = cs.enemies[0]
 	var second = cs.enemies[1]
 	var first_hp: int = first.hp
@@ -335,6 +340,11 @@ func _check_targeted_balance(main, gd, errors: Array[String]) -> void:
 	if first.hp != first_hp - 4 or second.hp != second_hp:
 		errors.append("Bramble Perch stacked or countered multiple attackers on the same turn")
 	cs._start_player_turn()
+	if cs.player_view.climb_dodge_pct != 25 or not cs._turn_hint(perch).ends_with("25%"):
+		errors.append("Active Climb must return to 25% dodge next turn")
+	cs._resolve_card_effects(perch, null)
+	if cs.player_view.climb_dodge_pct != 25 or not cs._turn_hint(perch).ends_with("50%"):
+		errors.append("The first Climb each turn should refresh dodge, then preview 50%")
 	cs._counter_climb_dodge(second)
 	if second.hp != second_hp - 4:
 		errors.append("Bramble Perch did not counter again on the next turn")
@@ -576,11 +586,15 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._resolve_card_effects(roll, null)
 	if player.get_status("momentum") != 0 or cs.enemies.any(func(e): return e.hp != 80):
 		errors.append("Impact must spend Momentum once after hitting everyone")
+	if player.get_status("plating") != 4:
+		errors.append("Two Momentum should grant two Plating once across all targets")
+	if not gd.get_card_description(roll).contains("Plating") or not gd.get_card_description_bbcode(roll).contains("Plating"):
+		errors.append("Impact descriptions must explain the Plating gain")
 	cs._buff_player("plating", 12)
 	cs._buff_player("momentum", 3)
 	player.block = 0
 	cs._resolve_shell()
-	if player.block != 10 or player.get_status("plating") != 9 or player.get_status("momentum") != 1:
+	if player.block != 10 or player.get_status("plating") != 9 or player.get_status("momentum") != 2:
 		errors.append("End turn shell or Momentum mismatch")
 	cs._resolve_card_effects(gd.make_card_instance("armadillo_deep_motherlode"), null)
 	if player.block != 20 or player.get_status("crystal") != 1 or player.get_status("resonance") != 2 or cs.enemies.any(func(e): return e.hp != 57):
@@ -588,6 +602,12 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	if cs.player_view.get_status("resonance") != 0 or cs.player_view.get_status("crystal") != 1:
 		errors.append("Crystal bonuses carried between encounters")
+	cs.enemies[0].hp = 100
+	cs._buff_player("momentum", 4)
+	cs._resolve_card_effects(roll, null)
+	cs._resolve_card_effects(roll, null)
+	if cs.player_view.get_status("plating") != 5:
+		errors.append("Impact should grant at most three Plating and none when empty")
 	cs.stop_combat()
 
 func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
@@ -734,6 +754,11 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 				errors.append("Kazi must give the first blessing")
 			if boss.id != "boss_sun_mane":
 				errors.append("The Sun-Mane Warden must remain the Act I boss")
+			var saved = gifts.catalog("Kazi").slice(1, 4)
+			saved[2].label = "Old three-turn energy offer"
+			screen.open_blessing({"guide":0, "offers":saved})
+			if screen.offers != gifts.catalog("Kazi").slice(1, 4):
+				errors.append("Saved Splintered Tusk offer should refresh without rerolling")
 		else:
 			var names := []
 			for index in 3:
@@ -748,7 +773,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		for index in screen.GUIDES[act].size():
 			var giver = screen.guardian_for(act, index).giver
 			var ids = gifts.relic_ids("guardian", giver)
-			if ids.size() != (7 if act == 0 else 4):
+			if ids.size() < 4 or gifts.catalog(giver).size() != 8:
 				errors.append("Wrong relic pool size for " + giver)
 			for id in ids:
 				if seen.has(id) or rs.can_offer_relic(id) or rs.can_offer_relic(id, "treasure") or rs.can_offer_relic(id, "shop"):
@@ -757,25 +782,26 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 			screen.open_blessing({"guide":index})
 			var rolled = screen.offers.duplicate(true)
 			screen.open_blessing(screen.resume_info())
-			if rolled != screen.offers or rolled.size() != 3 or not rolled.all(func(g): return g.relic in ids):
+			if rolled != screen.offers or rolled.size() != 3 or not rolled.all(func(g): return not g.has("relic") or g.relic in ids):
 				errors.append("Wrong saved choices for " + giver)
 			rs.base_energy = 4
 			for i in 20:
-				var choices = gifts.roll(giver).map(func(g): return g.relic)
-				if choices.size() != 3 or not choices.all(func(id): return id in ids and choices.count(id) == 1 and id not in rs.ENERGY_RELICS):
+				var choices = gifts.roll(giver)
+				if choices.size() != 3 or not choices.all(func(g): return choices.count(g) == 1 and g.id not in rs.ENERGY_RELICS) or choices.all(func(g): return g.kind == choices[0].kind):
 					errors.append("Invalid capped energy choices for " + giver)
 					break
 			rs.base_energy = 3
 			await process_frame
-		var chosen = screen.offers[0]
+		var chosen = gifts.catalog(screen.guardian_for(act,screen.guide_index).giver)[0]
 		screen._apply_blessing(chosen)
-		screen._apply_blessing(screen.offers[1])
-		if not rs.has_relic(chosen.relic) or rs.has_relic(screen.offers[1].relic):
+		var second = gifts.catalog(screen.guardian_for(act,screen.guide_index).giver)[1]
+		screen._apply_blessing(second)
+		if not rs.has_relic(chosen.relic) or rs.has_relic(second.relic):
 			errors.append("Expected one opening gift")
 		if chosen.relic in gifts.relic_ids("guardian", gd.RELICS[chosen.relic].giver):
 			errors.append("Owned gift offered again")
 		await process_frame
-	if seen.size() != 55 or gd.RELICS.values().any(func(r): return r.rarity == "guardian" and not seen.has(r.id)):
+	if seen.size() != 55 + gifts.BOONS.size() or gd.RELICS.values().any(func(r): return r.rarity == "guardian" and not seen.has(r.id)):
 		errors.append("Missing blessing relic")
 	print("Checked 13 exclusive blessing pools")
 	main._on_hero_chosen("tiger")
@@ -800,12 +826,12 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		rs.add_relic(rid)
 	cs.start_combat(["lioness_scout"], "elite")
 	var player = cs.player_view
-	if player.block != 8 or cs.hand.size() != 7 or player.get_status("artifact") != 1:
+	if player.block != 0 or cs.hand.size() != 7 or player.get_status("artifact") != 1:
 		errors.append("Opening relics")
 	var guard = gd.make_card_instance("tiger_defend")
 	cs.hand.append(guard)
 	cs._play_card(guard, null)
-	if player.block != 8 + 2 * cs._calc_card_block(guard) or cs.energy != cs.max_energy - 1:
+	if player.block != 2 * cs._calc_card_block(guard) or cs.energy != cs.max_energy - 1:
 		errors.append("Mirror should repeat the Skill for free")
 	cs._start_player_turn()
 	if player.block != 5:
@@ -815,18 +841,18 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("HP-loss triggers")
 	var gold = rs.gold
 	cs._finish_victory()
-	if rs.gold != gold+8 or rs.max_hp != 75 or rs.hp != 21:
+	if rs.gold != gold+5 or rs.max_hp != 75 or rs.hp != 23:
 		errors.append("Post-victory relics")
 	rs.relics.clear()
 	for rid in ["amethyst_quill","moon_lantern","river_shell","sands_of_time","burning_hooves","cinder_crown","stampede_horn","emperors_bane","iron_gate","sun_star"]:
 		rs.add_relic(rid)
 	cs.start_combat(["boss_lion_emperor"], "boss")
-	if cs.hand.size() != 6 or player.get_status("strength") != 1 or player.get_status("thorns") != 2:
+	if cs.hand.size() != 5 or player.get_status("strength") != 1 or player.get_status("thorns") != 2:
 		errors.append("Boss opening relics")
 	var power = gd.make_card_instance("apex_fury")
 	cs.hand.append(power)
 	cs._play_card(power, null)
-	if cs.hand.size() != 7:
+	if cs.hand.size() != 6:
 		errors.append("Quill did not draw a card")
 	cs.hand.clear()
 	cs.draw_pile = rs.deck.duplicate(true)
@@ -837,8 +863,8 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	cs.hand.clear()
 	cs.draw_pile = rs.deck.duplicate(true)
 	cs._start_player_turn()
-	if cs.hand.size() != 8:
-		errors.append("Hourglass and Sun Star should stack")
+	if cs.hand.size() != 7:
+		errors.append("Last Watch should grant 2 cards on turn 4")
 	var strike = gd.make_card_instance("tiger_strike")
 	cs.hand.append(strike)
 	cs._play_card(strike, cs.enemies[0])
@@ -888,7 +914,7 @@ func _check_spirit_relics(main, rs, gd, errors: Array[String]) -> void:
 		var card = gd.make_card_instance(id)
 		cs.hand.append(card)
 		cs._play_card(card, cs.enemies[0] if card.type == "attack" else null)
-	if player.block != 43 or player.get_status("dexterity") != 3 or cs.hand.size() != 6 or cs.energy != 9 or cs.enemies[0].get_status("poison") != 2:
+	if player.block != 43 or player.get_status("dexterity") != 3 or cs.hand.size() != 7 or cs.energy != 9 or cs.enemies[0].get_status("poison") != 2:
 		errors.append("Card-triggered relics: %s" % [[player.block, cs.hand.size(), cs.energy]])
 	cs.stop_combat()
 
@@ -977,13 +1003,39 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("Soar should grant up to 5 Block and persist on odd turns")
 	cs.turn_number = 2
 	cs._resolve_soar()
-	if hero.block != 10 or hero.get_status("soar") != 6:
-		errors.append("Soar decay on even turns")
+	if hero.block != 10 or hero.get_status("soar") != 7:
+		errors.append("Soar should persist on even turns")
+	cs._resolve_card_effects(gd.make_card_instance("wind_feather"), cs.enemies[0])
 	var gale = gd.make_card_instance("hurricane_fury")
+	if hero.get_status("soar") != 6 or cs._soar_cost(gale) != 0:
+		errors.append("Feathers must spend one stack without using the free regular Attack")
 	cs._resolve_card_effects(gale, null)
+	if hero.get_status("soar") != 6 or cs._soar_cost(gale) != 1:
+		errors.append("The first regular Attack with Soar should keep all stacks")
 	cs._resolve_card_effects(gale, null)
-	if hero.block != 14:
-		errors.append("Storm Plume must grant Block on only the first area Attack")
+	if hero.block != 14 or hero.get_status("soar") != 5:
+		errors.append("Second area Attack should spend one Soar and not trigger Storm Plume")
+	cs._resolve_card_effects(gd.make_card_instance("feather_barrage"), cs.enemies[0])
+	if hero.get_status("soar") != 4:
+		errors.append("Multi-hit attacks must spend only one Soar")
+	var dive = gd.make_card_instance("dive_bomb")
+	if cs._soar_cost(dive) != 4 or cs._calc_hit_damage(dive, null) != 12 + 6 * 4:
+		errors.append("Dive Bomb should use every stack for its full bonus")
+	cs._resolve_card_effects(dive, cs.enemies[0])
+	if hero.get_status("soar") != 0:
+		errors.append("Dives must spend all remaining Soar")
+	cs._start_player_turn()
+	var ridge = gd.make_card_instance("eagle_ridge_flight")
+	cs._resolve_card_effects(ridge, cs.enemies[0])
+	if hero.get_status("soar") != 1 or cs._soar_cost(ridge) != 0:
+		errors.append("Starting without Soar should preserve the first free Attack with Soar")
+	cs._resolve_card_effects(ridge, cs.enemies[0])
+	cs._resolve_card_effects(ridge, cs.enemies[0])
+	if hero.get_status("soar") != 2 or cs._turn_hint(gale) != "Spends 1 Soar.":
+		errors.append("Ridge Flight should spend one existing stack before adding a stack")
+	cs._resolve_card_effects(gd.make_card_instance("eagle_solar_wheel"), null)
+	if hero.get_status("soar") != 0:
+		errors.append("Solar Wheel should spend all remaining Soar")
 	cs.enemies[0].receive_damage(9999, true)
 	if cs.enemies[0]._rig._tex != load("res://assets/art/enemies/bloodmoon_ascendant.png"):
 		errors.append("Bloodmoon appearance missing")
@@ -1304,9 +1356,24 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 		main._on_hero_chosen("eagle")
 		if rs.difficulty != level:
 			errors.append("Selected difficulty lost on embark")
+		if level == 0:
+			# Check the middle-act ramp and the smaller bonus in the final act.
+			for act in 5:
+				rs.act_index = act
+				var boss_id = gd.ENCOUNTERS["act%d_boss" % (act + 1)][0]
+				var scaled = rs.encounter_data(boss_id)
+				if scaled.hp_min != [155, 247, 390, 574, 491][act]:
+					errors.append("Wrong Explorer boss HP in act %d" % (act + 1))
+				var first_attack = scaled.moves.filter(func(move): return move.has("damage")).front()
+				if first_attack.damage != [14, 19, 20, 28, 26][act]:
+					errors.append("Wrong Explorer boss damage in act %d" % (act + 1))
+				# The guard's 100 base HP makes field scaling easy to check across acts.
+				var guard = rs.encounter_data("royal_lion_guard")
+				if guard.hp_min != [100, 102, 117, 123, 114][act] or guard.moves[1].damage != [18, 18, 21, 22, 21][act]:
+					errors.append("Wrong Explorer field stats in act %d" % (act + 1))
 		rs.act_index = 4
 		var boss = rs.encounter_data("boss_lion_emperor")
-		if boss.second_phase.hp != [205, 303, 369][level] or boss.moves[0].damage != [22, 31, 35][level]:
+		if boss.second_phase.hp != [254, 303, 369][level] or boss.moves[0].damage != [26, 31, 35][level]:
 			errors.append("Wrong Emperor stats for " + rs.LEVELS[level])
 		if gd.ENEMIES.boss_lion_emperor.second_phase.hp != 205:
 			errors.append("Campaign scaling mutated base enemies")
@@ -1316,16 +1383,41 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Wind Feather should get half the normal Soar bonus")
 		cs.stop_combat()
 		rs.add_relic("cursed_fang")
-		var offered = load("res://scripts/core/GuardianGifts.gd").roll("Zuri").map(func(g): return g.relic)
+		if rs.base_energy != 4 or rs.energy_capped() != (level > 0):
+			errors.append("Splintered Tusk should grant recurring Energy and respect the cap")
+		cs.start_combat(["boss_lion_emperor"], "boss")
+		for turn in range(1, 6):
+			if turn > 1: cs._start_player_turn()
+			if cs.energy != 4 or cs.max_energy != 4:
+				errors.append("Incorrect Splintered Tusk energy on turn %d" % turn)
+		cs.stop_combat()
+		for kind in ["combat", "elite", "boss"]:
+			main._reward_screen.setup_rewards(kind)
+			if main._reward_screen.offer.cards.size() != 1 or main._reward_screen._cards_row.get_child_count() != 1:
+				errors.append("Expected one Splintered Tusk card for " + kind)
+		var old_tusk_save = rs.snapshot({"screen":"map"})
+		old_tusk_save.erase("save_version")
+		rs.write_snapshot(old_tusk_save)
+		if rs.load_saved_run().is_empty() or rs.base_energy != 4:
+			errors.append("Original Tusk saves should keep their existing bonus")
+		old_tusk_save.save_version = 2
+		old_tusk_save.base_energy = 3
+		rs.write_snapshot(old_tusk_save)
+		if rs.load_saved_run().is_empty() or rs.base_energy != 4:
+			errors.append("Three-turn Tusk saves should regain recurring energy")
+		rs.add_relic("obsidian_crown")
+		var offered = load("res://scripts/core/GuardianGifts.gd").roll("Zuri").map(func(g): return g.id)
 		if offered.size() != 3 or (level and offered.any(func(id): return id in rs.ENERGY_RELICS)):
 			errors.append("Invalid opening energy relics")
-		rs.add_relic("obsidian_crown")
-		if rs.base_energy != (5 if level == 0 else 4):
-			errors.append("Incorrect recurring energy")
+		var expected_energy := 5 if level == 0 else 4
+		if rs.base_energy != expected_energy:
+			errors.append("Incorrect recurring energy with Tusk and Crown")
 		rs.save_run({"screen":"map"})
 		rs.difficulty = (level + 1) % rs.LEVELS.size()
 		if rs.get_saved_run_info().difficulty != level or rs.load_saved_run().is_empty() or rs.difficulty != level:
 			errors.append("Difficulty was lost on reload")
+		if rs.base_energy != expected_energy:
+			errors.append("Tusk migration applied again after saving")
 	if gd.CARDS.anteater_beetle_feast.damage != 5 or gd.make_card_instance("anteater_beetle_feast", true).damage != 7 or gd.make_card_instance("darting_pounce", true).relay_damage != 8:
 		errors.append("Adjusted card stats changed")
 	if rs._run_save_path().begins_with("res://isolated_saves/"):

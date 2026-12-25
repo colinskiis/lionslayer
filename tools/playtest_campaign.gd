@@ -57,6 +57,8 @@ var combat
 var theme_cards: Array
 var result: Dictionary
 var failure := ""
+# Retain the original policy only for reproducing historical studies.
+var include_potions := OS.get_environment("LION_PLAYTEST_POTIONS") == "yes"
 
 func _initialize() -> void:
 	call_deferred("_play_series")
@@ -166,11 +168,14 @@ func _choose_blessing() -> void:
 		if option.has("relic"):
 			var rarity: String = data.RELICS[option.relic].rarity
 			score = float(RELIC_VALUE.get(option.relic, 20 if rarity == "guardian" else 16))
+		if option.has("card"): score = 22.0
+		if option.has("edit"): score = 18.0
 		if option.has("draft"): score += 24 if option.draft == "rare" else 18
 		if option.has("plus"): score += 3
 		if option.has("cleanse"): score += 12
 		score += 9 * int(option.get("remove", 0)) + 14 * int(option.get("transform", 0))
-		score += 8 * int(option.get("upgrade", 0)) + 6 * int(option.get("potions", 0))
+		score += 8 * int(option.get("upgrade", 0))
+		if include_potions: score += 6 * int(option.get("potions", 0))
 		score += 1.2 * int(option.get("life", 0))
 		score += minf(30, int(option.get("gold", 0)) * (0.09 if run.act_index == 4 else 0.17))
 		score -= 0.1 * int(option.get("price", 0)) + 0.65 * int(option.get("hurt", 0))
@@ -182,8 +187,25 @@ func _choose_blessing() -> void:
 		"offers":screen.offers.map(func(g): return g.id), "relics":screen.offers.filter(func(g): return g.has("relic")).size(),
 		"relic":best.get_meta("playtest_option").get("relic", "")})
 	best.pressed.emit()
+	if screen.preview.visible:
+		screen.preview.accept.pressed.emit()
+	if screen.picker.visible:
+		var picker = screen.picker
+		var targets := range(run.deck.size()).filter(func(i): return picker.eligible(run.deck[i]))
+		var last = targets.filter(func(i): return picker.Edits.valid_last(picker.verb,run.deck[i])).back()
+		targets.erase(last)
+		for i in mini(picker.required-1,targets.size()):
+			picker._toggle(targets[i])
+		picker._toggle(last)
+		picker._confirm.pressed.emit()
 	if screen._card_pick_box.visible:
-		_pick_card(screen._card_pick_row, "blessing", -INF)
+		if screen._card_pick_row.get_child(0) is Button:
+			screen._card_pick_row.get_child(0).pressed.emit()
+		else:
+			_pick_card(screen._card_pick_row, "blessing", -INF)
+	if not screen._continue_btn.visible:
+		failure = "Blessing choice unfinished"
+		return
 	screen._continue_btn.pressed.emit()
 
 func _choose_room() -> void:
@@ -215,7 +237,7 @@ func _choose_room() -> void:
 		return
 	result.route.append({"act": run.act_index + 1, "id": best.id, "type": best.type})
 	game._map_screen.node_selected.emit(run.visit_node(best.id))
-	if run.hp <= run.max_hp - 23 and game._current_screen != combat:
+	if include_potions and run.hp <= run.max_hp - 23 and game._current_screen != combat:
 		var idx: int = run.potions.find("healing_brew")
 		if idx >= 0:
 			result.potions_used.append("healing_brew")
@@ -303,7 +325,10 @@ func _draft_value(card: Dictionary) -> float:
 	return value
 
 func _draft_threshold() -> float:
-	return 5.0 + 0.55 * maxi(0, run.deck.size() - 13)
+	# Permanent pickups give Living Deck both max HP and healing. Keep the
+	# usual deck-size penalty so even the Anteater can skip weak offers.
+	var growth := 1.5 * int(data.RELICS.living_deck.card_hp) if run.has_relic("living_deck") else 0.0
+	return 5.0 - growth + 0.55 * maxi(0, run.deck.size() - 13)
 
 func _pick_card(container: Control, source: String, threshold: float) -> bool:
 	var choices := []
@@ -329,6 +354,7 @@ func _claim_rewards() -> void:
 	if screen._chest_section.visible:
 		screen._chest_button.pressed.emit()
 	for child in screen._rewards_vbox.get_children():
+		if not include_potions and child not in screen._entries.values(): continue
 		if not child.is_queued_for_deletion() and not child.disabled and child.visible:
 			child.pressed.emit()
 			if screen._relic_section.visible:
@@ -413,7 +439,7 @@ func _shop() -> void:
 			var score := 0.0
 			if entry.category == "relics":
 				score = float(RELIC_VALUE.get(entry.id, 12)) - 0.058 * float(entry.price)
-			elif data.POTIONS[entry.id].name == "Baobab Balm" and run.potions.size() < run.max_potions and run.hp <= run.max_hp - 18:
+			elif include_potions and data.POTIONS[entry.id].name == "Baobab Balm" and run.potions.size() < run.max_potions and run.hp <= run.max_hp - 18:
 				score = 5.0
 			if score > best_score:
 				best = entry.btn
@@ -446,6 +472,7 @@ func _choose_event() -> void:
 		if button.is_queued_for_deletion() or button.disabled:
 			continue
 		var choice: Dictionary = button.get_meta("playtest_option", {"action": "leave"})
+		if not include_potions and "potion" in choice.action: continue
 		var score := 0.0
 		match choice.action:
 			"heal", "heal_oasis": score = float(mini(25, missing))
@@ -469,6 +496,10 @@ func _choose_event() -> void:
 	if best == null:
 		failure = "Event has no enabled choice"
 		return
+	_resolve_event_button(best)
+
+func _resolve_event_button(best: Button) -> void:
+	var screen = game._event_screen
 	best.pressed.emit()
 	if screen._picker.visible:
 		var picker = screen._picker
@@ -532,7 +563,7 @@ func _fight() -> void:
 			actions += 1
 			var before: int = run.hp
 			var snapshot := _combat_snapshot() if trace else {}
-			if not _use_potion():
+			if not include_potions or not _use_potion():
 				var move := _best_card_move()
 				if move.is_empty():
 					break
@@ -673,6 +704,8 @@ func _best_card_move() -> Dictionary:
 	for card in combat.hand:
 		if not combat._can_play_card(card):
 			continue
+		if card.id == "owls_reflection" and _discarded_attack().is_empty():
+			continue
 		var targets: Array = alive if card.target == "enemy" else [null]
 		for target in targets:
 			var score := _combat_value(card, target, alive, total_hp, threat)
@@ -680,6 +713,69 @@ func _best_card_move() -> Dictionary:
 				best_score = score
 				best = {"card": card, "target": target}
 	return best
+
+func _discarded_attack() -> Dictionary:
+	for i in range(combat.discard_pile.size() - 1, -1, -1):
+		if combat.discard_pile[i].type == "attack":
+			return combat.discard_pile[i]
+	return {}
+
+# Evaluate the free options without playing them or consuming random draws.
+# All generated tokens are terminal. The real hand is rescored after each play.
+func _blessing_value(card: Dictionary, alive: Array, total_hp: int, threat: float, turns: float) -> float:
+	var state: Dictionary = combat._guardian_state
+	var future := maxf(0.0, turns - 1.0)
+	match card.id:
+		"great_forge", "constellation", "rewrite_fate":
+			var scores: Array[float] = []
+			for id in card.summon:
+				var token: Dictionary = data.make_card_instance(id)
+				var best := 0.0
+				var targets: Array = alive if token.target == "enemy" else [null]
+				for enemy in targets:
+					best = maxf(best, _combat_value(token, enemy, alive, total_hp, threat))
+				scores.append(best)
+			scores.sort()
+			var value := 0.0
+			for i in int(card.get("picks", scores.size())):
+				value += scores.pop_back()
+			return value
+		"fortune_thread":
+			return minf(threat, combat.player_view.block) * (2.0 if threat >= run.hp else 1.2)
+		"rebirth_thread":
+			return 1.2 * ceilf((run.max_hp - run.hp) * 0.25)
+		"destiny_thread":
+			if state.has("destiny"): return 0.0
+			var bonus := minf(future * 5.0, 16.0)
+			for attack in combat.hand:
+				if attack.type == "attack" and combat._can_play_card(attack):
+					bonus = maxf(bonus, 2.0 * attack.get("damage", 0) * attack.get("hits", 1))
+			return minf(total_hp, bonus)
+		"owls_reflection":
+			var attack := _discarded_attack()
+			if not attack.is_empty() and int(attack.get("health_cost", 0)) < run.hp:
+				return maxf(0.0, _card_value(attack) + 4.4 * attack.cost)
+		"lantern_fox":
+			return 6.0 * turns
+		"eternal_garden":
+			return 6.0 * future
+		"aurora":
+			if not state.has("aurora"): return 7.0 * future
+		"coal_cuirass":
+			var triggers := 0.0
+			for other in combat.hand + combat.draw_pile:
+				if other.get("exhaust", false) or other.has("token_icon"):
+					triggers += 1.0
+			return minf(triggers, turns) * (4.0 * alive.size() + 3.0)
+		"tidal_rush":
+			return minf(run.max_hp - run.hp, 2 * alive.size())
+		"firefly_path":
+			if not combat.draw_pile.is_empty() or not combat.discard_pile.is_empty(): return 5.0
+		"second_sight":
+			if not state.has("free_power"):
+				for other in combat.hand + combat.draw_pile:
+					if other.type == "power" and other.cost > 0: return 4.0 * other.cost
+	return 0.0
 
 func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat: float) -> float:
 	var player = combat.player_view
@@ -696,7 +792,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		possible_block += 5.0 if int(run.relic_counters.get("trail_bond", 0)) == 0 else 1.0
 	if card.target == "all_enemies" and card.type == "attack" and run.has_relic("storm_plume") and not combat._starter_triggers.has("gale"):
 		possible_block += 4.0
-	if card.has("climb") and run.has_relic("vine_knot"):
+	var climbs := int(combat._starter_triggers.get("climbs",0))
+	if card.has("climb") and run.has_relic("vine_knot") and climbs == 0:
 		possible_block += 5.0
 	if run.hero_id == "anteater" and (card.type in ["skill","power"] or card.get("guard_ants", false) or card.get("recall_ants", false)):
 		possible_block += combat._guardian_state.black_ants
@@ -704,7 +801,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		possible_block += player.get_status("feather_guard")
 	var mitigation := 0.0
 	if card.has("climb") and run.cub_hp == 0:
-		var dodge_gain := mini(25, 75 - player.climb_dodge_pct)
+		var dodge_gain: int = player.climb_chance(climbs + 1) - player.climb_dodge_pct
 		mitigation += threat * float(dodge_gain) * 0.01
 		mitigation += float(dodge_gain) * 0.08 * minf(turns_left, float(card.climb))
 	if int(buffs.get("submerge", 0)) > 0:
@@ -718,7 +815,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		var direct := 0
 		if card.has("damage"):
 			var hit: int = combat._calc_hit_damage(card, enemy)
-			direct = maxi(0, hit * int(card.get("hits", 1)) - enemy.block)
+			var armor: int = 0 if card.id == "crown_sunder" else enemy.block
+			direct = maxi(0, hit * int(card.get("hits", 1)) - armor)
 			if enemy.get_status("thorns") > 0 and direct < enemy.hp:
 				damage_value -= 0.9 * enemy.get_status("thorns") * int(card.get("hits", 1))
 			damage_value += 0.88 * mini(direct, enemy.hp) + 0.2 * mini(hit, enemy.block)
@@ -763,7 +861,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if switched:
 		requested_draw += int(card.get("relay_draw", 0))
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
-	var energy_after: int = combat.energy - int(card.cost) + int(card.get("gain_energy", 0))
+	var cost: int = combat._play_cost(card)
+	var energy_after: int = combat.energy - cost + int(card.get("gain_energy", 0))
 	value += int(debuffs.get("scent", 0)) * minf(turns_left, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
 	if card.get("fetch", false) and combat._fetch_index() >= 0:
 		if not combat._fetched_this_turn():
@@ -785,8 +884,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		value += float(alive.size() * player.get_status("thousand_cuts"))
 	if special == "trigger_pack" or special == "double_pack":
 		value += 2.3 * player.get_status("pack") * (int(card.get("special_val", 1)) if special == "trigger_pack" else turns_left)
-	if special == "soar_burst":
-		value -= 0.7 * player.get_status("soar") * maxf(0.0, turns_left - 1.0)
+	value -= 0.7 * combat._soar_cost(card) * maxf(0.0, turns_left - 1.0)
 	if special == "climb_counter" and player.get_status("climb_counter") == 0:
 		value += minf(turns_left, 3.0)
 
@@ -812,6 +910,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		value += 1.4 * int(buffs.soar)
 	if card.id in theme_cards:
 		value += 0.25
+	if card.hero == "blessing":
+		value += _blessing_value(card, alive, total_hp, threat, turns_left)
+	if card.get("exhaust", false):
+		var burst := 4.0 * int(combat._guardian_state.get("cuirass", 0))
+		value += burst * alive.size() + minf(threat, burst)
 	value -= float(card.get("self_debuffs", {}).size()) * (2.7 + 0.15 * threat)
 	value += _sequence_bonus(card, target, threat, energy_after, turns_left)
 	var health_cost := int(card.get("health_cost", 0))
@@ -822,7 +925,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if run.has_relic("storm_plume") and combat.cards_played_this_turn % 3 == 2:
 		value += 1.6 * alive.size()
 	# Zero-cost plays remain attractive. Expensive plays must beat cheaper combinations.
-	return (value - 1.8 * float(card.cost)) / (1.0 + 0.64 * float(card.cost))
+	return (value - 1.8 * cost) / (1.0 + 0.64 * cost)
 
 # Look one play ahead using only the visible hand. A setup is worth its best
 # affordable follow-up, not the sum of mutually exclusive plays.

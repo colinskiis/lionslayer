@@ -2,10 +2,10 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-16"
+const BEACON := "LionSlayer-LAN-19"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
-const HAND := ["_guardian_state", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
+const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
 
 @onready var main = get_parent()
 @onready var local: CombatScreen = main._combat_screen
@@ -674,6 +674,9 @@ func _receive(kind: String, data: Array) -> void:
 		"map":
 			if at_map:
 				RunState.map_rows = data[0]
+				if data[4]:
+					RunState.relic_counters.party_path = 1
+					RunState.mystery_chests.assign(data[5])
 				RunState.map_marks.assign(data[2])
 				party_ids = data[3]
 				main._map_screen.ink.set_party(party_ids)
@@ -780,7 +783,7 @@ func arrive() -> void:
 func _player_data() -> Array:
 	var cards := []
 	for card in RunState.deck:
-		cards.append([card.id, card.get("upgraded", false)])
+		cards.append(RunState.BlessingCards.pack(card))
 	return [RunState.hero_id, cards, RunState.relics, _fields(RunState, RUN_FIELDS)]
 
 func _import_guest(data: Array, remote: CombatScreen) -> bool:
@@ -790,9 +793,9 @@ func _import_guest(data: Array, remote: CombatScreen) -> bool:
 	run.hero_id = data[0]
 	run.deck.clear()
 	for entry in data[1]:
-		if not entry is Array or entry.size() != 2 or not GameData.CARDS.has(entry[0]):
+		if not entry is Dictionary or not GameData.CARDS.has(entry.get("id","")) or GameData.CARDS[entry.id].has("token_icon"):
 			return false
-		run.deck.append(GameData.make_card_instance(entry[0], bool(entry[1])))
+		run.deck.append(RunState.BlessingCards.restore(entry))
 	for id in data[2]:
 		if not GameData.RELICS.has(id):
 			return false
@@ -812,13 +815,16 @@ func _try_map() -> void:
 		return
 	for member in local.teammates:
 		member.run_state.act_index = RunState.act_index
+		if member.run_state.has_relic("hidden_path"):
+			RunState.relic_counters.party_path = 1
+	if RunState.knows_path(): RunState.peek_mystery_is_chest()
 	var key := Crypto.new().generate_random_bytes(12).hex_encode()
 	if _save_map(key):
 		party_ids = [RunState.hero_id]
 		for member in local.teammates:
 			party_ids.append(member.run_state.hero_id)
 		main._map_screen.ink.set_party(party_ids)
-		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids])
+		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids, RunState.knows_path(), RunState.mystery_chests])
 
 func _save_map(key: String, payload := {}) -> bool:
 	if RunState.has_saved_run() and RunState.get_saved_run_info().get("checkpoint") == checkpoint:
@@ -893,9 +899,12 @@ func _show_ally(id: String, values: Dictionary) -> void:
 		ally.tooltip_text = "Your partner"
 	_sync_fighter(ally, values)
 
-func _fight(ids: Array, kind: String) -> void:
-	# Both players know the same random map key, even if they finish rewards apart.
-	if kind == "boss": next_guide = checkpoint.hash() % 3
+func _fight(ids: Array, kind: String, saved_guide := -1) -> void:
+	# All seats share the map key. A mid-boss save gets a new key, so keep its roll.
+	var next_act := RunState.act_index + 1
+	if kind == "boss" and next_act < BlessingScreen.GUIDES.size():
+		var count: int = BlessingScreen.GUIDES[next_act].size()
+		next_guide = saved_guide if saved_guide >= 0 and saved_guide < count else checkpoint.hash() % count
 	fight_start = RunState.snapshot({"screen":"party_fight", "enemies":ids, "kind":kind})
 	main._top_hud._potion_popup.set_item_disabled(1, true)
 	sequence = 0
@@ -1020,6 +1029,14 @@ func _publish() -> void:
 		var remote: CombatScreen = g.screen
 		var index := party.find(remote)
 		var state := [g.ack, _fields(remote.run_state, RUN_FIELDS), _fields(remote, HAND), roster[index].fighter, enemies, roster, index]
+		# Only the growing seed can change a permanent card during a fight.
+		var seeds := {}
+		for i in remote.run_state.deck.size():
+			var card: Dictionary = remote.run_state.deck[i]
+			if card.id in RunState.BlessingCards.TREE:
+				seeds[i] = RunState.BlessingCards.pack(card)
+		state.append(seeds)
+		state.append(remote.run_state.relics)
 		var digest := hash(state)
 		if digest != g.digest:
 			g.digest = digest
@@ -1047,6 +1064,17 @@ func _sync(data: Array) -> void:
 			local.player_view.play_attack_lunge(1.0)
 		AudioManager.play("card_play")
 	_restore(RunState, RUN_FIELDS, data[1])
+	for id in data[8]:
+		if not RunState.has_relic(id):
+			Compendium.mark_relic(id)
+			RunState.relics.append(id)
+	for index in data[7]:
+		if index < RunState.deck.size():
+			RunState.deck[index] = RunState.BlessingCards.restore(data[7][index])
+			Compendium.mark_card(data[7][index].id)
+	for card in data[2].hand:
+		if card.has("token_icon"):
+			Compendium.mark_card(card.id)
 	_sync_fighter(local.player_view, data[3])
 	for i in local.enemies.size():
 		_sync_fighter(local.enemies[i], data[4][i])
@@ -1224,7 +1252,7 @@ func _resume_room() -> void:
 		main._top_hud.show()
 		main._top_hud.refresh()
 		AudioManager.set_act_music(RunState.act_index)
-		_fight(saved.enemies, saved.kind)
+		_fight(saved.enemies, saved.kind, int(saved.get("next_guide", -1)))
 	else:
 		if saved.screen == "reward" and saved.get("offer", {}).get("kind") == "treasure":
 			# Earlier versions offered three choices to a party of two.

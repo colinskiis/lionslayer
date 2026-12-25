@@ -1,5 +1,7 @@
 extends Node
 
+const BlessingCards = preload("res://scripts/core/BlessingCards.gd")
+
 signal state_changed
 signal relic_added(relic_id: String)
 signal relic_triggered(relic_id: String)
@@ -10,12 +12,13 @@ signal card_upgraded(before: Dictionary, after: Dictionary)
 const LEVEL_SAVE_IDS := [0, 2, 3]
 const LEVELS := ["Explorer", "Slayer", "Legend"]
 const ENERGY_RELICS := ["bloodmoon_idol", "obsidian_crown", "cursed_fang", "shackled_mane"]
+const SAVE_VERSION := 3
 var difficulty := 0
 
 # Percent increases by act. Apply to private copies so enemies never accumulate bonuses.
-const BOSS_HP := [[0,0,0,0,0], [5,10,30,42,48], [10,20,50,70,80]]
-const BOSS_ATTACK := [[0,0,0,0,0], [5,10,30,36,40], [10,20,45,57,60]]
-const FIELD_BONUS := [[0,0,0,0,0], [0,5,17,23,28], [5,10,24,30,36]]
+const BOSS_HP := [[0,5,25,32,24], [5,10,30,42,48], [10,20,50,70,80]]
+const BOSS_ATTACK := [[0,5,22,26,20], [5,10,30,36,40], [10,20,45,57,60]]
+const FIELD_BONUS := [[0,2,17,23,14], [0,5,17,23,28], [5,10,24,30,36]]
 
 # Rotate formations independently for each act and room type, including ambushes.
 func next_encounter(kind: String) -> Array:
@@ -159,7 +162,7 @@ func has_relic(relic_id: String) -> bool:
 	return relics.has(relic_id)
 
 func add_relic(relic_id: String) -> void:
-	Compendium.mark_relic(relic_id)
+	if self == RunState: Compendium.mark_relic(relic_id)
 	if relics.has(relic_id):
 		return
 	relics.append(relic_id)
@@ -295,10 +298,14 @@ func slash_relic_offer(source: String) -> String:
 	return "" if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)]
 
 # One hidden chest per five mystery visits. Only the host draws in co-op.
-func next_mystery_is_chest() -> bool:
+func peek_mystery_is_chest() -> bool:
 	if mystery_chests.is_empty():
 		mystery_chests.assign([false, false, false, false, false])
 		mystery_chests[rng.randi_range(0, 4)] = true
+	return mystery_chests.back()
+
+func next_mystery_is_chest() -> bool:
+	peek_mystery_is_chest()
 	return mystery_chests.pop_back()
 
 func can_offer_relic(id: String, source: String = "", giver: String = "") -> bool:
@@ -398,6 +405,8 @@ func advance_to_next_act() -> bool:
 	if act_index >= GameData.ACTS.size() - 1:
 		return false # Victory!
 	act_index += 1
+	relic_counters.erase("golden_seed")
+	relic_counters.erase("path_used")
 	hp = max_hp # Full HP restore at the start of every act!
 	current_node_id = ""
 	visited_node_ids.clear()
@@ -504,6 +513,12 @@ func get_node_by_id(nid: String) -> Dictionary:
 				return n
 	return {}
 
+func knows_path() -> bool:
+	return has_relic("hidden_path") or relic_counters.has("party_path")
+
+func can_cross() -> bool:
+	return knows_path() and not relic_counters.has("path_used")
+
 func get_available_next_node_ids() -> Array:
 	if current_node_id == "":
 		var first_ids: Array = []
@@ -512,12 +527,16 @@ func get_available_next_node_ids() -> Array:
 				first_ids.append(n["id"])
 		return first_ids
 	var cur := get_node_by_id(current_node_id)
+	if can_cross() and not cur.is_empty() and cur.row+1 < map_rows.size():
+		return map_rows[cur.row+1].map(func(room): return room.id)
 	return cur.get("next", [])
 
 func visit_node(nid: String) -> Dictionary:
 	var node := get_node_by_id(nid)
 	if node.is_empty():
 		return {}
+	if can_cross() and current_node_id != "" and nid not in get_node_by_id(current_node_id).get("next",[]):
+		relic_counters.path_used = 1
 	node["visited"] = true
 	current_node_id = nid
 	visited_node_ids.append(nid)
@@ -571,8 +590,9 @@ func snapshot(resume_info: Dictionary) -> Dictionary:
 		marks.append(coords)
 	var saved_deck: Array = []
 	for c in deck:
-		saved_deck.append({"id": str(c.get("id", "")), "upgraded": bool(c.get("upgraded", false))})
+		saved_deck.append(BlessingCards.pack(c))
 	var payload := {
+		"save_version": SAVE_VERSION,
 		"hero_id": hero_id,
 		"difficulty": LEVEL_SAVE_IDS[difficulty],
 		"hp": hp,
@@ -639,6 +659,9 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 	max_hp = int(parsed.get("max_hp", 80))
 	gold = int(parsed.get("gold", 99))
 	base_energy = int(parsed.get("base_energy", 3))
+	# Only the three-turn Tusk build excluded its bonus from saved base Energy.
+	if int(parsed.get("save_version", 1)) == 2 and "cursed_fang" in parsed.get("relics", []):
+		base_energy += 1
 	if energy_capped():
 		base_energy = 4
 	max_potions = int(parsed.get("max_potions", 3))
@@ -670,7 +693,7 @@ func load_saved_run(profile_idx: int = -1) -> Dictionary:
 		if typeof(entry) == TYPE_DICTIONARY:
 			var cid := str(entry.get("id", ""))
 			if GameData.CARDS.has(cid):
-				deck.append(GameData.make_card_instance(cid, bool(entry.get("upgraded", false))))
+				deck.append(BlessingCards.restore(entry))
 
 	relics.clear()
 	for rid in parsed.get("relics", []):

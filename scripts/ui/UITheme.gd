@@ -159,8 +159,37 @@ static func _atlas_icon(id: String, atlas: Texture2D, region: Rect2) -> Texture2
 		_icon_cache[key] = frame
 	return _icon_cache[key]
 
+const BOON_ICONS := ["solar_flare","lunar_veil","shooting_star","molten_hammer","obsidian_shield",
+	"tempered_blade","garden_lotus","thorn_blossom","moonflower","golden_orchid",
+	"fortune_thread","destiny_thread","rebirth_thread","hidden_path","river_life",
+	"phoenix","kings_weakness","quill_trial","reed_trial","lily_trial",
+	"scale_trial","sky_trial","sands_of_time","trail_satchel","bloodmoon_idol"]
+const GIFT_ICONS := ["ancient_footprints","dawn_dial","cursed_fang","echo_shell",
+	"obsidian_crown","marsh_light","sacred_bark_idol","live_coal",
+	"burning_hooves","stampede_horn","bronze_horns","heart_of_the_herd",
+	"shackled_mane","sunstone_amulet","last_stand","rhino_aegis"]
+
+static func blessing_art(card: Dictionary) -> Texture2D:
+	if card.has("token_icon"):
+		return icon("relics",card.token_icon)
+	var atlas := load_tex(card.art)
+	var cell := atlas.get_size() / Vector2(5,6)
+	var tile := int(card.tile)
+	var pos := Vector2(tile % 5, floori(tile / 5.0)) * cell
+	return _atlas_icon("card_"+card.id,atlas,Rect2(pos,cell).grow(-5))
+
 static func icon(category: String, id: String) -> Texture2D:
-	if category == "relics" and id in GameData.SLASH_RELICS:
+	if category == "relics" and id in BOON_ICONS:
+		var atlas := load_tex("res://assets/art/icons/relics/boons.png")
+		var cell := atlas.get_size() / 5.0
+		var index := BOON_ICONS.find(id)
+		return _atlas_icon(id,atlas,Rect2(Vector2(index%5,floori(index/5.0))*cell,cell).grow(-1))
+	if category == "relics" and id in GIFT_ICONS:
+		var atlas := load_tex("res://assets/art/icons/relics/gifts.png")
+		var cell := atlas.get_size() / 4.0
+		var index := GIFT_ICONS.find(id)
+		return _atlas_icon(id,atlas,Rect2(Vector2(index%4,floori(index/4.0))*cell,cell).grow(-2))
+	if category == "relics" and id.begins_with("slash_"):
 		return load_tex("res://assets/art/icons/relics/%s.tres" % id)
 	if category == "relics" and id in WILD_RELICS:
 		var atlas := preload("res://assets/art/icons/relics/wild_relics.png")
@@ -194,6 +223,7 @@ static func set_btn_icon(btn: Button, category: String, id: String, px: int = 22
 
 static func rarity_color(rarity: String) -> Color:
 	match rarity:
+		"legendary": return Color("ffaf45")
 		"rare": return Color(0.98, 0.78, 0.24)
 		"uncommon": return Color(0.36, 0.74, 0.96)
 		"boss": return Color(0.92, 0.28, 0.35)

@@ -11,7 +11,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lion-verify-") as temp:
         project = Path(temp) / "game"
         prepare(project)
-        for test in ("verify_game.gd", "verify_expansion.gd", "verify_routes.gd", "verify_comics.gd", "verify_intents.gd", "verify_rivercoil.gd"):
+        for test in ("verify_game.gd", "verify_expansion.gd", "verify_routes.gd", "verify_comics.gd", "verify_intents.gd", "verify_rivercoil.gd", "verify_blessings.gd"):
             shutil.copy2(ROOT / "tools" / test, project / "tools")
             result = subprocess.run(
                 ["godot", "--headless", "--path", project, "--script", "res://tools/" + test],

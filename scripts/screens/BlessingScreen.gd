@@ -5,6 +5,11 @@ const Gifts = preload("res://scripts/core/GuardianGifts.gd")
 var offers := []
 var draft_ids := []
 var draft_plus := false
+var picker := preload("res://scripts/ui/BlessingPicker.gd").new()
+var preview := preload("res://scripts/ui/BlessingPreview.gd").new()
+var _pending := {}
+var _pick_label: Label
+var _back: Button
 
 signal finished
 
@@ -50,7 +55,7 @@ func _build_ui() -> void:
 	hbox.add_theme_constant_override("separation", 28)
 	add_child(hbox)
 
-	# Left column: The blessing giver and relics
+	# Left column: the giver and three offers
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -89,11 +94,11 @@ func _build_ui() -> void:
 	_card_pick_box.add_theme_constant_override("separation", 10)
 	left_col.add_child(_card_pick_box)
 
-	var pick_lbl := Label.new()
-	pick_lbl.text = "Choose 1 Rare Card to add to your Deck:"
-	pick_lbl.add_theme_font_size_override("font_size", 15)
-	pick_lbl.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	_card_pick_box.add_child(pick_lbl)
+	_pick_label = Label.new()
+	_pick_label.text = "Choose 1 Rare Card to add to your Deck:"
+	_pick_label.add_theme_font_size_override("font_size", 15)
+	_pick_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	_card_pick_box.add_child(_pick_label)
 
 	_card_pick_row = HBoxContainer.new()
 	_card_pick_row.add_theme_constant_override("separation", 14)
@@ -141,6 +146,98 @@ func _build_ui() -> void:
 
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
+	add_child(picker)
+	picker.confirmed.connect(_edit_selected)
+	add_child(preview)
+	preview.accepted.connect(func():
+		RunState.add_card_to_deck(GameData.make_card_instance(_pending.card))
+		_complete("Added " + _pending.name + " to your deck.")
+	)
+	_back = Button.new()
+	_back.text = "← Blessings"
+	UITheme.style_button(_back)
+	_back.pressed.connect(close_picker)
+	_card_pick_box.add_child(_back)
+
+func close_picker() -> bool:
+	if picker.visible or preview.visible or (_card_pick_box.visible and _back.visible):
+		picker.hide()
+		preview.hide()
+		_card_pick_box.hide()
+		_choices_box.show()
+		_keyword_tooltip.hide_tooltip()
+		_dialogue_label.text = guardian_for(RunState.act_index,guide_index).dialogue
+		return true
+	return false
+
+func _complete(message: String) -> void:
+	_choices_box.hide()
+	_card_pick_box.hide()
+	_keyword_tooltip.hide_tooltip()
+	_dialogue_label.text = message
+	_continue_btn.show()
+	_pending = {}
+	AudioManager.play("buff")
+	_npc_rig.play_roar()
+
+func _edit_selected(indices: Array) -> void:
+	if _pending.is_empty() or not _choices_box.visible: return
+	var opt := _pending
+	if opt.has("rare_ids"):
+		var choices: Array = opt.rare_ids.filter(func(id): return id != RunState.deck[indices[0]].id)
+		_show_options("Choose a replacement",choices.slice(0,3),func(id):
+			_complete(Gifts.Edits.apply(opt,indices,id)),opt.id == "rebirth")
+	else:
+		_complete(Gifts.Edits.apply(opt,indices))
+
+func _clear_row() -> void:
+	for child in _card_pick_row.get_children():
+		_card_pick_row.remove_child(child)
+		child.queue_free()
+
+func _show_options(title: String, options: Array, choose: Callable, plus := false) -> void:
+	_choices_box.hide()
+	_card_pick_box.show()
+	_back.show()
+	_pick_label.text = title
+	_clear_row()
+	for id in options:
+		var select := func():
+			if _card_pick_box.visible: choose.call(id)
+		if GameData.CARDS.has(id):
+			var cw := CardWidget.new()
+			cw.setup(GameData.make_card_instance(id,plus))
+			cw.set_card_width(202)
+			cw.card_clicked.connect(func(_w): select.call())
+			cw.card_hovered.connect(func(w,hov):
+				if hov: _keyword_tooltip.show_for_card(w.card_data,w.get_global_rect(),get_viewport_rect().size)
+				else: _keyword_tooltip.hide_tooltip())
+			_card_pick_row.add_child(cw)
+		else:
+			var btn := Button.new()
+			btn.text = id
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.custom_minimum_size = Vector2(195,86)
+			UITheme.style_button(btn)
+			btn.pressed.connect(select)
+			_card_pick_row.add_child(btn)
+
+func _inspect(opt: Dictionary) -> void:
+	_pending = opt
+	if opt.has("edit"):
+		picker.open_edit(opt,Gifts.EDITS[opt.edit][2])
+	elif opt.has("card"):
+		var card := GameData.make_card_instance(opt.card)
+		var cards := [card]
+		var children: Array = Gifts.Cards.TREE.slice(1) if opt.card == "ancient_seed" else card.get("summon",[])
+		for id in children: cards.append(GameData.make_card_instance(id))
+		preview.open(cards)
+	else:
+		_show_options("Choose the Emperor’s weakness",Gifts.WEAKNESSES,func(rule):
+			RunState.set_relic_counter("kings_weakness",Gifts.WEAKNESSES.find(rule)+1)
+			RunState.add_relic("kings_weakness")
+			_complete(opt.name + "  ·  " + rule))
+
 
 func resume_info() -> Dictionary:
 	if _continue_btn.visible:
@@ -149,7 +246,7 @@ func resume_info() -> Dictionary:
 
 # Name, portrait, greeting. Each row belongs to one act.
 const GUIDES := [
-	[["Kazi, the Ancient Tusker", "npc_ancient_tusker", "Welcome, %s. The Sun-Mane Warden guards the far end of the plains. Choose a relic to carry on your journey."]],
+	[["Kazi, the Ancient Tusker", "npc_ancient_tusker", "Welcome, %s. The Sun-Mane Warden guards the far end of the plains. Choose a blessing to carry on your journey."]],
 	[
 		["Safi, Lantern Keeper", "giver_fox", "Walk close, %s. My lantern shows the safe path, but it takes a steady paw to stay on it."],
 		["Baro, Voice of the Cliffs", "giver_ibex", "I heard your footsteps echo in the canyon, %s. Take a gift before the shadows hear them too."],
@@ -178,13 +275,18 @@ static func guardian_for(act_idx: int, index := 0) -> Dictionary:
 	var guide: Array = GUIDES[act_idx][index]
 	return {
 		"giver": guide[0].get_slice(",", 0),
-		"name": guide[0].to_upper(), "sub": act.name + "  •  Full HP  •  Choose one relic",
+		"name": guide[0].to_upper(), "sub": act.name + "  •  Full HP  •  Choose one blessing",
 		"bg": act.bg, "sprite": GameData.ART_HERO + guide[1] + ".png", "color": act.accent,
 		"btn": "Enter " + act.name.split(": ")[1] + "  →",
 		"dialogue": "“" + guide[2] % GameData.HEROES[RunState.hero_id].name + "”",
 	}
 
 func open_blessing(saved: Dictionary = {}) -> void:
+	picker.hide()
+	preview.hide()
+	_pending = {}
+	_back.hide()
+	_pick_label.text = "Choose one rare card"
 	draft_ids = saved.get("draft", [])
 	draft_plus = saved.get("plus", false)
 	_keyword_tooltip.hide_tooltip()
@@ -197,9 +299,10 @@ func open_blessing(saved: Dictionary = {}) -> void:
 		RunState.hp = RunState.max_hp
 		RunState.state_changed.emit()
 
+	var count: int = GUIDES[RunState.act_index].size()
 	guide_index = int(saved.get("guide", -1))
-	if guide_index < 0 or guide_index >= GUIDES[RunState.act_index].size():
-		guide_index = 0 if RunState.act_index == 0 else RunState.rng.randi_range(0, 2)
+	if guide_index < 0 or guide_index >= count:
+		guide_index = 0 if count == 1 else RunState.rng.randi_range(0, count - 1)
 	var g := guardian_for(RunState.act_index, guide_index)
 	_bg_rect.texture = UITheme.load_tex(str(g["bg"]))
 	_hdr_label.text = str(g["name"])
@@ -221,14 +324,24 @@ func open_blessing(saved: Dictionary = {}) -> void:
 		_choices_box.hide()
 		_show_rare_card_picker()
 		return
-	# Before personal pools, saved choices could belong to another visitor.
-	if offers.is_empty() or offers.any(func(opt): return opt.has("relic") and not RunState.can_offer_relic(opt.relic, "blessing", g.giver)):
+	if offers.is_empty() or not Gifts.matches_giver(offers, g.giver):
 		offers = Gifts.roll(g.giver)
 	for opt in offers:
+		# Saved offers include their old text. Keep the roll and any legacy costs.
+		if opt.get("relic") == "cursed_fang":
+			if opt.has("kind"):
+				opt.rules = GameData.RELICS.cursed_fang.desc
+				opt.label = opt.name + "  ·  " + opt.rules
+				opt.tip = opt.label
+			else:
+				Gifts.describe(opt)
+		if opt.has("card"): Compendium.mark_card(opt.card)
+		if opt.has("bonus"): Compendium.mark_relic(opt.bonus)
 		if opt.has("relic"):
 			Compendium.mark_relic(opt.relic)
 		var accent := UITheme.COL_GOLD if opt.has("relic") else UITheme.COL_EMERALD
-		if opt.has("curse") or opt.has("hurt") or opt.has("price"):
+		if opt.get("kind") == "Legendary": accent = Color("ffac47")
+		if opt.get("kind") == "Bargain" or opt.has("curse") or opt.has("hurt") or opt.has("price"):
 			accent = Color(0.95, 0.50, 0.32)
 		_add_choice_btn(opt, accent)
 
@@ -250,13 +363,21 @@ func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	row.add_theme_constant_override("separation", 18)
 	btn.add_child(row)
 	var icon := UITheme.make_icon(opt.icon_cat, opt.icon_id, 62)
+	if opt.has("card"): icon.texture = UITheme.blessing_art(GameData.CARDS[opt.card])
 	row.add_child(icon)
 	UITheme.illuminate(btn, icon)
 	var lines := VBoxContainer.new()
 	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lines.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(lines)
-	lines.add_child(UITheme.inscription(opt.name, 19, UITheme.COL_GOLD.lightened(0.18)))
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation",14)
+	lines.add_child(heading)
+	heading.add_child(UITheme.inscription(opt.name,19,UITheme.COL_GOLD.lightened(0.18)))
+	var tag := str(opt.get("kind","Relic")).to_upper()
+	if opt.has("card"): tag += "  ·  PREVIEW  →"
+	elif opt.has("edit") or opt.get("id") == "kings_weakness": tag += "  →"
+	heading.add_child(UITheme.inscription(tag,12,accent))
 	var detail := UITheme.inscription(str(opt.label).trim_prefix(str(opt.name) + "  ·  "), 15, UITheme.COL_TEXT)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for cost in ["Gain Injury", "Lose %d HP" % opt.get("hurt", 0), "Pay %d Gold" % opt.get("price", 0)]:
@@ -269,8 +390,20 @@ func _add_choice_btn(opt: Dictionary, accent: Color) -> void:
 	_choices_box.add_child(btn)
 
 func _apply_blessing(opt: Dictionary) -> void:
-	if not _choices_box.visible:
+	if not _choices_box.visible or picker.visible or preview.visible:
 		return
+	if opt.has("edit") or opt.has("card") or opt.get("id") == "kings_weakness":
+		_inspect(opt)
+		return
+	if opt.has("kind"):
+		if opt.id == "river_life":
+			RunState.max_hp -= 10
+			RunState.hp = mini(RunState.hp,RunState.max_hp)
+		RunState.add_relic(opt.relic)
+		if opt.has("bonus"): RunState.add_relic(opt.bonus)
+		_complete(opt.label)
+		return
+	# Finish pending choices saved by older builds.
 	AudioManager.play("buff")
 	_npc_rig.play_roar()
 	_choices_box.visible = false
@@ -309,8 +442,7 @@ func _apply_blessing(opt: Dictionary) -> void:
 func _show_rare_card_picker() -> void:
 	_dialogue_label.text = "Choose one technique to carry with you."
 	_card_pick_box.visible = true
-	for c in _card_pick_row.get_children():
-		c.queue_free()
+	_clear_row()
 	var choices := []
 	for cid in draft_ids:
 		choices.append(GameData.make_card_instance(cid, draft_plus))

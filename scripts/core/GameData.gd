@@ -6,6 +6,7 @@ const ART_BG := "res://assets/art/backgrounds/"
 const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
+const IMPACT_TEXT := "Spend all Momentum for +3 damage and 1 Plating per stack (max 3 Plating)."
 
 var HEROES: Dictionary = {}
 var CARDS: Dictionary = {}
@@ -26,6 +27,8 @@ func _ready() -> void:
 	_init_encounters()
 	_init_relics()
 	_init_slash()
+	preload("res://scripts/core/BlessingCards.gd").register(CARDS)
+	preload("res://scripts/core/GuardianGifts.gd").register(RELICS)
 	_init_potions()
 	_init_events()
 
@@ -1312,9 +1315,15 @@ func upgrade_card_instance(card: Dictionary) -> void:
 			card[k] = merged
 		else:
 			card[k] = upg[k]
+			if card.get("etch",{}).has(k):
+				card[k] = maxi(0, int(card[k]) + int(card.etch[k]))
+	if card.get("burnout",false): card.exhaust = true
 
 func get_card_display_name(card: Dictionary) -> String:
-	return card["name"] + ("+" if card.get("upgraded", false) else "")
+	var suffix := "+" if card.get("upgraded",false) else ""
+	if card.get("masterwork",false): suffix = "++"
+	elif card.has("etch"): suffix += " ✦"
+	return card["name"] + suffix
 
 func _bonus_text(card: Dictionary) -> String:
 	var condition := str(card.bonus_if)
@@ -1391,9 +1400,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if card.has("gain_energy"):
 		parts.append("Gain %d Energy." % int(card["gain_energy"]))
 	if card.has("add_cards"):
-		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
-		if card["add_cards"].size() == 1:
-			add_name = add_name.trim_suffix("s")
+		var add_name := str(CARDS[card.add_cards[0]].name) + ("s" if card.add_cards.size() > 1 else "")
 		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
 	if card.has("special"):
 		match card["special"]:
@@ -1405,7 +1412,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				var m := int(card.get("special_val", 2))
 				parts.append("%s target's Poison." % ("Triple" if m >= 3 else "Double"))
 			"soar_burst":
-				parts.append("Consumes all Soar for 2x bonus damage.")
+				parts.append("Spend all Soar for 4 extra damage per stack.")
 			"energy_if_soar":
 				parts.append("If you have Soar, gain 1 Energy.")
 			"double_if_submerged":
@@ -1436,9 +1443,14 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
 	if card.get("special") == "impact":
-		parts.append("Spend all Momentum for +3 damage each.")
+		parts.append(IMPACT_TEXT)
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
+	if card.has("starlit"):
+		parts.append("Play one marked card. Return the other to the draw pile.")
+	var gift_text := preload("res://scripts/core/BlessingCards.gd").text(card)
+	if not gift_text.is_empty():
+		parts.append(gift_text)
 	parts.append_array(_describe_tricks(card, preview_blk, preview_dmg))
 	parts.append_array(_describe_partner(card))
 	if card.has("slash_damage") and preview_dmg < 0:
@@ -1504,9 +1516,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("gain_energy"):
 		parts.append("Gain %d Energy." % int(card["gain_energy"]))
 	if card.has("add_cards"):
-		var add_name := "Wind Feathers" if str(card["add_cards"][0]) == "wind_feather" else "Bone Shivs"
-		if card["add_cards"].size() == 1:
-			add_name = add_name.trim_suffix("s")
+		var add_name := str(CARDS[card.add_cards[0]].name) + ("s" if card.add_cards.size() > 1 else "")
 		parts.append("Add %d %s to hand." % [card["add_cards"].size(), add_name])
 	if card.has("special"):
 		match card["special"]:
@@ -1518,7 +1528,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				var m := int(card.get("special_val", 2))
 				parts.append("%s target's Poison." % ("Triple" if m >= 3 else "Double"))
 			"soar_burst":
-				parts.append("Consumes all Soar for 2x bonus damage.")
+				parts.append("Spend all Soar for 4 extra damage per stack.")
 			"energy_if_soar":
 				parts.append("If you have Soar, gain 1 Energy.")
 			"double_if_submerged":
@@ -1549,9 +1559,14 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
 	if card.get("special") == "impact":
-		parts.append("Spend all Momentum for +3 damage each.")
+		parts.append(IMPACT_TEXT)
 	elif card.get("special") == "shell_bash":
 		parts.append("+2 damage per Plating.")
+	if card.has("starlit"):
+		parts.append("Play one marked card. Return the other to the draw pile.")
+	var gift_text := preload("res://scripts/core/BlessingCards.gd").text(card)
+	if not gift_text.is_empty():
+		parts.append(gift_text)
 	parts.append_array(_describe_tricks(card, preview_blk, preview_dmg))
 	parts.append_array(_describe_partner(card))
 	if card.has("slash_damage") and preview_dmg < 0:
@@ -1936,10 +1951,10 @@ func _init_encounters() -> void:
 func _init_relics() -> void:
 	const LIVING_DECK_HP := 4
 	var list := [
-		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither at the start of each turn.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither each turn. Whenever you spend 6 Slither at once, gain 1 Strength for this combat.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Python only. Draw 1 card each time you spend Slither to Shed.", "hero": "python", "color": Color("65e4b4")},
-		{"id": "ember_talon", "name": "Ember Talon", "rarity": "uncommon", "desc": "Tiger only. Your first Attack each turn applies 2 Bleed to its targets.", "hero": "tiger", "color": Color("65e4b4")},
-		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Chimp only. Gain 5 Block whenever you play a Climb card.", "hero": "chimp", "color": Color("65e4b4")},
+		{"id": "ember_talon", "name": "Raking Claw", "rarity": "uncommon", "desc": "Tiger only. Your first Attack each turn applies 2 Bleed to its targets.", "hero": "tiger", "color": Color("65e4b4")},
+		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Chimp only. Gain 5 Block on your first Climb card each turn.", "hero": "chimp", "color": Color("65e4b4")},
 		{"id": "sky_ring", "name": "Sky Ring", "rarity": "uncommon", "desc": "Eagle only. Start each combat with 3 Soar.", "hero": "eagle", "color": Color("65e4b4")},
 		{"id": "reef_fin", "name": "Reef Fin", "rarity": "uncommon", "desc": "Shark only. Start each combat with 2 turns of Submerge.", "hero": "shark", "color": Color("65e4b4")},
 		{"id": "moon_paw", "name": "Moon Paw", "rarity": "uncommon", "desc": "Wolf only. Gain 1 Pack at the start of every turn.", "hero": "wolf", "color": Color("65e4b4")},
@@ -1971,7 +1986,7 @@ func _init_relics() -> void:
 		{"id": "herbal_pouch", "name": "Herbal Pouch", "rarity": "rare", "icon": "🧺", "color": Color(0.4, 0.85, 0.55), "desc": "Upon pickup, gain +12 Max HP and heal 12 HP."},
 		{"id": "war_drum", "name": "Savanna War Drum", "rarity": "rare", "icon": "🥁", "color": Color(0.9, 0.35, 0.25), "desc": "At the start of every 3rd turn, gain 2 Strength."},
 		{"id": "bone_talisman", "name": "Bone Talisman", "rarity": "rare", "icon": "💀", "color": Color(0.85, 0.8, 0.68), "desc": "Every 3rd Attack played in a turn grants 6 Block."},
-		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Gain +10 HP when entering a Rest Site and +20% Gold from fights."},
+		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Heal 10 HP upon arriving at a Rest Site. Gain 20% more Gold from fight rewards."},
 		# Signature relics belong to a single blessing giver.
 		{"id":"tusk_charm", "name":"Kazi’s Tusk", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("ecd79c"), "desc":"Gain 5 Block on turns 1 and 2."},
 		{"id":"dawn_dial", "name":"Dawn Dial", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("ffb555"), "desc":"Gain 1 extra Energy on turn 1."},
@@ -1979,50 +1994,50 @@ func _init_relics() -> void:
 		{"id":"echo_shell", "name":"Echo Shell", "guardian":1, "giver":"Baro", "rarity":"guardian", "color":Color("ff9278"), "desc":"Your first Attack each turn grants 3 Block."},
 		{"id":"moon_lily", "name":"Moon Lily", "guardian":2, "giver":"Tamu", "rarity":"guardian", "color":Color("98e5ea"), "desc":"Start each fight with 3 Regen."},
 		{"id":"marsh_light", "name":"Marsh Light", "guardian":2, "giver":"Luma", "rarity":"guardian", "color":Color("6deca1"), "desc":"All enemies start with 2 Weak."},
-		{"id":"bronze_horns", "name":"Bronze Horns", "guardian":3, "giver":"Roko", "rarity":"guardian", "color":Color("ffb965"), "desc":"Gain 2 Strength on turn 2."},
+		{"id":"bronze_horns", "name":"Bronze Horns", "guardian":3, "giver":"Roko", "rarity":"guardian", "color":Color("ffb965"), "desc":"Gain 2 Strength and 6 Block on turn 2."},
 		{"id":"ember_heart", "name":"Ember Heart", "guardian":3, "giver":"Kito", "rarity":"guardian", "color":Color("fa7154"), "desc":"Gain 1 Energy every third turn."},
-		{"id":"rhino_aegis", "name":"Mbeki’s Aegis", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("afcdf3"), "desc":"Start each fight with 12 Block and 1 Artifact."},
+		{"id":"rhino_aegis", "name":"Watchtower Aegis", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("afcdf3"), "desc":"Start each fight with 12 Block and 1 Artifact."},
 		{"id":"eclipse_seal", "name":"Eclipse Seal", "guardian":4, "giver":"Eli", "rarity":"guardian", "color":Color("fa637d"), "desc":"Start boss battles with 3 Strength and 2 Dexterity."},
 		{"id":"ivory_heart", "name":"Ivory Heart", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 1 Max HP and heal 1 after each victory."},
-		{"id":"ancient_footprints", "name":"Ancient Footprints", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Start combat with 8 Block."},
-		{"id":"golden_seed", "name":"Golden Seed", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 8 Gold after each victory."},
+		{"id":"ancient_footprints", "name":"Ancient Footprints", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Once per fight, end a turn with no Block to gain 8 Block."},
+		{"id":"golden_seed", "name":"Golden Seed", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Earn 5 Gold after a win, then 10, then 15, then 20 per win. Resets each act."},
 		{"id":"trail_satchel", "name":"Trail Satchel", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Draw 2 extra cards on turn 1."},
-		{"id":"oracles_mirror", "name":"Oracle's Mirror", "guardian":1, "giver":"Nuru", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Repeat the effects of your first Skill each combat for free."},
-		{"id":"sands_of_time", "name":"Sands of Time", "guardian":1, "giver":"Safi", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Draw 2 extra cards every fourth turn."},
+		{"id":"oracles_mirror", "name":"Oracle’s Mirror", "guardian":1, "giver":"Nuru", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Repeat the effects of your first Skill each combat for free."},
+		{"id":"sands_of_time", "name":"Last Watch", "guardian":1, "giver":"Safi", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Draw 2 extra cards every fourth turn."},
 		{"id":"amethyst_quill", "name":"Amethyst Quill", "guardian":1, "giver":"Nuru", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Draw 1 card the first time you play a Power each turn."},
 		{"id":"moon_lantern", "name":"Moon Lantern", "guardian":1, "giver":"Safi", "rarity":"guardian", "color":Color("bb91ff"), "desc":"Gain 1 Energy on turn 2."},
-		{"id":"moonlit_reed", "name":"Moonlit Reed", "guardian":2, "giver":"Luma", "rarity":"guardian", "color":Color("75e5d9"), "desc":"Heal 3 HP after an Elite victory."},
+		{"id":"moonlit_reed", "name":"Moonlit Reed", "guardian":2, "giver":"Luma", "rarity":"guardian", "color":Color("75e5d9"), "desc":"Heal 5 HP after victory if you lost no HP on turn 1."},
 		{"id":"mangrove_roots", "name":"Mangrove Roots", "guardian":2, "giver":"Tamu", "rarity":"guardian", "color":Color("75e5d9"), "desc":"Keep up to 5 unused Block between turns."},
 		{"id":"heron_feather", "name":"Heron Feather", "guardian":2, "giver":"Luma", "rarity":"guardian", "color":Color("75e5d9"), "desc":"Start combat with 1 Artifact and 1 Dexterity."},
 		{"id":"river_shell", "name":"River Shell", "guardian":2, "giver":"Moyo", "rarity":"guardian", "color":Color("75e5d9"), "desc":"Gain 4 Block on even turns."},
-		{"id":"burning_hooves", "name":"Burning Hooves", "guardian":3, "giver":"Asha", "rarity":"guardian", "color":Color("ff8550"), "desc":"Every fifth Attack each combat deals 6 extra damage per hit."},
-		{"id":"heart_of_the_herd", "name":"Heart of the Herd", "guardian":3, "giver":"Roko", "rarity":"guardian", "color":Color("ff8550"), "desc":"Gain 1 Strength per 15 HP lost in a fight."},
+		{"id":"burning_hooves", "name":"Solar Dive", "guardian":3, "giver":"Asha", "rarity":"guardian", "color":Color("ff8550"), "desc":"Every fifth Attack each combat deals 6 extra damage per hit."},
+		{"id":"heart_of_the_herd", "name":"Tempered Heart", "guardian":3, "giver":"Roko", "rarity":"guardian", "color":Color("ff8550"), "desc":"Gain 1 Strength per 15 total HP lost in a fight, including HP paid for cards."},
 		{"id":"cinder_crown", "name":"Cinder Crown", "guardian":3, "giver":"Kito", "rarity":"guardian", "color":Color("ff8550"), "desc":"Start combat with 1 Strength and 2 Thorns."},
-		{"id":"stampede_horn", "name":"Stampede Horn", "guardian":3, "giver":"Asha", "rarity":"guardian", "color":Color("ff8550"), "desc":"Gain 1 Energy on your first Attack each combat."},
-		{"id":"emperors_bane", "name":"Emperor's Bane", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Attacks deal 15% more damage in boss fights."},
-		{"id":"last_stand", "name":"Last Stand", "guardian":4, "giver":"Zuri", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Once each fight, gain 25 Block when falling below 25% HP."},
+		{"id":"stampede_horn", "name":"Dawn Chorus", "guardian":3, "giver":"Asha", "rarity":"guardian", "color":Color("ff8550"), "desc":"Gain 1 Energy on your first Attack each combat."},
+		{"id":"emperors_bane", "name":"Emperor's Bane", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Attacks deal 15% more damage in boss fights, rounded down per hit."},
+		{"id":"last_stand", "name":"Last Thread", "guardian":4, "giver":"Zuri", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Once per fight, if you survive HP loss with less than 25% HP, gain 25 Block."},
 		{"id":"iron_gate", "name":"Iron Gate", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Gain 15 Block on turn 2 of boss fights."},
-		{"id":"sun_star", "name":"Sun Star", "guardian":4, "giver":"Eli", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Draw 1 extra card each turn in boss fights."},
+		{"id":"sun_star", "name":"Sun Star", "guardian":4, "giver":"Eli", "rarity":"guardian", "color":Color("9fcaff"), "desc":"Draw 2 cards the first time you empty your hand by playing a card each turn."},
 		# Former boss rewards now belong to the act openings. Keep IDs for saves.
 		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "guardian", "guardian": 4, "giver":"Zuri", "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
-		{"id": "obsidian_crown", "name": "Obsidian Crown", "rarity": "guardian", "guardian": 1, "giver":"Baro", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
-		{"id": "cursed_fang", "name": "Busted Fang", "rarity": "guardian", "guardian": 0, "giver":"Kazi", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain +1 Energy each turn. Future card rewards offer 1 fewer card."},
-		{"id": "shackled_mane", "name": "Shackled Mane", "rarity": "guardian", "guardian": 3, "giver":"Roko", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. You can no longer gain Gold."},
+		{"id": "obsidian_crown", "name": "Obsidian Horns", "rarity": "guardian", "guardian": 1, "giver":"Baro", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
+		{"id": "cursed_fang", "name": "Splintered Tusk", "rarity": "guardian", "guardian": 0, "giver":"Kazi", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain 1 extra Energy each turn. Post-combat rewards offer 2 fewer cards (1 choice)."},
+		{"id": "shackled_mane", "name": "Smith’s Lien", "rarity": "guardian", "guardian": 3, "giver":"Roko", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. Keep your Gold but receive no more, even from relics."},
 		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "guardian", "guardian": 4, "giver":"Eli", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
-		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain +18 Max HP, heal 18 HP, and start every combat with 1 Strength & 1 Dexterity."},
+		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain 18 Max HP and heal 18 HP."},
 		# Visiting spirits and ordinary finds.
 		{"id":"foxfire_wick","name":"Foxfire Wick","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("ff8145"),"desc":"Gain 1 Energy the first time you play a Power each fight."},
 		{"id":"trail_star","name":"Trail Star","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("5de0fc"),"desc":"Draw 1 extra card on turns 1 and 2."},
 		{"id":"crag_hammer","name":"Crag Hammer","guardian":1,"giver":"Baro","rarity":"guardian","color":Color("d39660"),"desc":"On turn 2, apply 2 Vulnerable to all enemies."},
 		{"id":"granite_hoof","name":"Granite Hoof","guardian":1,"giver":"Baro","rarity":"guardian","color":Color("cab8e8"),"desc":"Gain 5 Block on your first Skill each turn."},
-		{"id":"falling_star","name":"Falling Star","guardian":1,"giver":"Nuru","rarity":"guardian","color":Color("d692ff"),"desc":"Draw 1 card on your second Skill each turn."},
-		{"id":"spring_gourd","name":"Spring Gourd","guardian":2,"giver":"Moyo","rarity":"guardian","color":Color("55eddc"),"desc":"Heal 4 HP at the start of turn 3."},
+		{"id":"falling_star","name":"Falling Star","guardian":1,"giver":"Nuru","rarity":"guardian","color":Color("d692ff"),"desc":"On your second Skill each turn, draw 2 marked cards. Play one to put the other back on top."},
+		{"id":"spring_gourd","name":"Spring Gourd","guardian":2,"giver":"Moyo","rarity":"guardian","color":Color("55eddc"),"desc":"Heal 4 HP on turn 3. Gain 2 Block per excess HP."},
 		{"id":"torrent_stone","name":"Torrent Stone","guardian":2,"giver":"Moyo","rarity":"guardian","color":Color("65c2ff"),"desc":"Gain 10 Block and 1 Energy on turn 3."},
-		{"id":"reed_flute","name":"Reed Flute","guardian":2,"giver":"Luma","rarity":"guardian","color":Color("b4e65b"),"desc":"Your first Skill each fight grants 2 Dexterity."},
-		{"id":"lotus_pearl","name":"Lotus Pearl","guardian":2,"giver":"Tamu","rarity":"guardian","color":Color("ffaacf"),"desc":"The first time you heal each turn, gain 5 Block."},
+		{"id":"reed_flute","name":"Reed Flute","guardian":2,"giver":"Luma","rarity":"guardian","color":Color("b4e65b"),"desc":"After your first Skill each fight, gain 2 Dexterity."},
+		{"id":"lotus_pearl","name":"Lotus Pearl","guardian":2,"giver":"Tamu","rarity":"guardian","color":Color("ffaacf"),"desc":"The first time you restore missing HP each turn, gain 5 Block."},
 		{"id":"jade_shell","name":"Jade Shell","guardian":2,"giver":"Tamu","rarity":"guardian","color":Color("51d49a"),"desc":"Gain 2 Metallicize and 1 Thorns on turn 2."},
 		{"id":"coal_scale","name":"Coal Scale","guardian":3,"giver":"Kito","rarity":"guardian","color":Color("ff7751"),"desc":"Your first Power each turn grants 8 Block."},
-		{"id":"live_coal","name":"Live Coal","guardian":3,"giver":"Kito","rarity":"guardian","color":Color("ff5530"),"desc":"On turn 3, apply 5 Bleed to all enemies."},
+		{"id":"live_coal","name":"Cinder Shrapnel","guardian":3,"giver":"Kito","rarity":"guardian","color":Color("ff5530"),"desc":"On turn 3, apply 5 Bleed to all enemies."},
 		{"id":"dawn_feather","name":"Dawn Feather","guardian":3,"giver":"Asha","rarity":"guardian","color":Color("ffb24b"),"desc":"Gain 1 Strength at the start of every even turn."},
 		{"id":"sun_nectar","name":"Sunbird Nectar","guardian":3,"giver":"Asha","rarity":"guardian","color":Color("ffe65e"),"desc":"Start each fight with 1 Dexterity and 1 extra Energy."},
 		{"id":"molten_anvil","name":"Molten Anvil","guardian":3,"giver":"Roko","rarity":"guardian","color":Color("ff7647"),"desc":"Gain 6 Block on your third card each turn."},

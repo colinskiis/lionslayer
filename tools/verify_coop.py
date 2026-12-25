@@ -54,9 +54,10 @@ def main():
                     jobs[role] = subprocess.Popen(
                         ["godot", "--headless", "--path", str(path), "--script", "res://tools/verify_coop.gd"],
                         env=dict(os.environ, LS_ROLE="guest" if slot else "host", LS_SLOT=str(slot),
-                                 LS_COUNT=str(args.players), LS_IP=args.local_ip,
+                                 LS_COUNT=str(args.players), LS_IP=args.local_ip, LS_SYNC_DIR=temp,
                                  LS_HELPER=str(helper) if args.nearby else "", LS_ROOM=temp if args.nearby else ""), stdout=log,
                         stderr=subprocess.STDOUT, text=True)
+            party_givers = None
             for role, job in jobs.items():
                 try:
                     job.wait(timeout=160)
@@ -68,6 +69,12 @@ def main():
                 print(role, output)
                 if job.returncode or "ERROR:" in output or "COOP PASS" not in output:
                     raise RuntimeError(f"{role} failed")
+                givers = [line.split()[2:] for line in output.splitlines() if line.startswith("ACT GIVER ")]
+                if [act for act, _ in givers] != ["2", "3", "4", "5"]:
+                    raise RuntimeError(f"{role} missed an act blessing: {givers}")
+                if party_givers is not None and givers != party_givers:
+                    raise RuntimeError(f"{role} saw different blessing givers: {givers} vs {party_givers}")
+                party_givers = givers
         finally:
             for job in jobs.values():
                 if job.poll() is None:

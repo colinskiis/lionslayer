@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Lion Slayer"
-config/version="1.12.0"
+config/version="1.13.0"
 config/description="A painterly dark-fantasy roguelike deckbuilder. Choose from nine heroes and battle through five acts solo or in local co-op."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")

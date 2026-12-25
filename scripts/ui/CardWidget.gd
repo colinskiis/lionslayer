@@ -233,12 +233,19 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 
 	var art_path: String = str(card_data.get("art", ""))
 	if art_path != "":
-		_art_rect.texture = UITheme.load_tex(art_path)
+		_art_rect.texture = UITheme.blessing_art(card_data) if card_data.has("giver") else UITheme.load_tex(art_path)
+		if card_data.has("token_icon"):
+			_art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 	var ctype_raw: String = str(card_data.get("type", "skill"))
 	var ctype: String = ctype_raw.to_upper()
-	_type_label.text = ctype
+	_type_label.text = (str(card_data.giver).to_upper() + " · " if card_data.has("giver") else "") + ctype
 	_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
+	if card_data.has("starlit"):
+		_type_label.text = "★  " + ctype + "  ★"
+		_type_label.add_theme_color_override("font_color",UITheme.COL_GOLD)
+	if card_data.has("remaining"):
+		_type_label.text = "PICK %d  ·  %s" % [card_data.remaining,ctype]
 
 	# Distinct art frame silhouettes by card type
 	match ctype_raw:

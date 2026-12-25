@@ -1,6 +1,8 @@
 class_name FighterView
 extends Control
 
+const MAX_SLITHER := 6
+
 signal fighter_hovered(fighter: FighterView, hovered: bool)
 signal defeated
 signal ascended
@@ -12,7 +14,7 @@ var hp: int = 50
 var max_hp: int = 50
 var block: int = 0
 var statuses: Dictionary = {} # status_name -> int stacks
-var climb_dodge_pct: int = 0  # +25% per Climb card played while Climb is active (max 75%)
+var climb_dodge_pct: int = 0
 var moves: Array = []
 var move_index: int = 0
 var current_intent: Dictionary = {}
@@ -41,6 +43,12 @@ var _intent_pulse_tween: Tween
 var _breath_time: float = 0.0
 
 const STATUS_INFO := {
+	"foxes":{"label":"Lantern Fox","gift":"lantern_fox","desc":"Each fox deals 6 damage to the weakest enemy at turn end."},
+	"gardens":{"label":"Garden of Eternity","gift":"eternal_garden","desc":"Grow a free flower at the start of your turn."},
+	"cuirass":{"label":"Coal Cuirass","gift":"coal_cuirass","desc":"Each Exhaust grants 4 Block and deals 4 damage to all enemies."},
+	"aurora":{"gift":"aurora","desc":"Double the first Skill on odd turns and the first Attack on even turns."},
+	"destiny":{"gift":"destiny_thread","desc":"Your next Attack resolves three times."},
+	"free_power":{"label":"Second Sight","gift":"second_sight","desc":"Your next Power costs 0 Energy."},
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
 	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. Constrict spends it for damage and 1 Block per stack. Shed spends it for Block and clears debuffs."},
 	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
@@ -56,14 +64,14 @@ const STATUS_INFO := {
 	"regen": {"icon": "❤", "color": Color(0.95, 0.45, 0.62), "desc": "Heals X HP at start of turn, then decreases by 1."},
 	"noxious": {"icon": "☁", "color": Color(0.35, 0.88, 0.48), "desc": "Applies X Poison to all enemies at start of turn."},
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
-	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": "Chance to dodge incoming enemy attacks. Lasts X turns."},
+	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": KeywordTooltip.KEYWORD_DEFS.Climb.desc},
 	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
 	"scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
-	"momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 2 at turn end."},
+	"momentum": {"color": Color("ff9849"), "desc": KeywordTooltip.KEYWORD_DEFS.Momentum.desc},
 	"plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"resonance": {"icon_id": "crystal", "color": Color("e5adff"), "desc": "Extra damage per Crystal burst this combat."},
 	"crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
-	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 Attack damage, or 1 for Wind Feather. Gain up to 5 Block equal to Soar at turn end. Lose 1 on even turns."},
+	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": KeywordTooltip.KEYWORD_DEFS.Soar.desc},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
 	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
@@ -295,7 +303,7 @@ func add_status(s_name: String, amount: int) -> bool:
 			return false
 	statuses[s_name] = get_status(s_name) + amount
 	if s_name == "slither":
-		statuses[s_name] = mini(statuses[s_name], 6)
+		statuses[s_name] = mini(statuses[s_name], MAX_SLITHER)
 	if s_name == "scent":
 		statuses[s_name] = mini(statuses[s_name], 5)
 	if statuses[s_name] <= 0 and s_name != "strength" and s_name != "dexterity":
@@ -305,9 +313,12 @@ func add_status(s_name: String, amount: int) -> bool:
 	update_ui()
 	return true
 
-func add_climb(turns: int = 2) -> void:
+static func climb_chance(plays_this_turn: int) -> int:
+	return clampi(plays_this_turn, 1, 3) * 25
+
+func add_climb(turns: int, plays_this_turn: int) -> void:
 	statuses["climb"] = maxi(get_status("climb"), turns)
-	climb_dodge_pct = mini(75, climb_dodge_pct + 25)
+	climb_dodge_pct = climb_chance(plays_this_turn)
 	spawn_floating_text("Climb! %d%% Dodge" % climb_dodge_pct, Color(0.32, 0.96, 0.62))
 	if _rig != null and not _rig.motion:
 		_rig.play_roar()
@@ -580,7 +591,7 @@ func update_ui() -> void:
 		if k == "crystal":
 			pill.tooltip_text = "Next burst deals %d damage to all enemies and grants 5 Block. Each burst adds 1 damage this fight." % (11 + get_status("resonance"))
 		elif k == "climb":
-			pill.tooltip_text = "Climb (%d turns): %d%% chance to dodge incoming enemy attacks!" % [val, climb_dodge_pct]
+			pill.tooltip_text = "Climb · %d turns · %d%% dodge\n%s" % [val, climb_dodge_pct, info.desc]
 		else:
 			pill.tooltip_text = "%s (%d): %s" % [info.get("label", k.capitalize()), val, info["desc"]]
 		pill.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -588,14 +599,20 @@ func update_ui() -> void:
 		prow.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 		prow.alignment = BoxContainer.ALIGNMENT_CENTER
 		prow.add_theme_constant_override("separation", 3)
-		if k == "slither":
+		if info.has("gift"):
+			var icon := TextureRect.new()
+			icon.texture = UITheme.blessing_art(GameData.CARDS[info.gift])
+			icon.custom_minimum_size = Vector2(22,22)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			prow.add_child(icon)
+		elif k == "slither":
 			prow.add_child(UITheme.make_icon("relics", "river_knot", 22))
 		else:
 			prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 23 if k == "weak" else 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
 		if k == "slither":
-			lbl.text = "Slither %d/6" % val
+			lbl.text = "Slither %d/%d" % [val, MAX_SLITHER]
 		if k == "crystal":
 			lbl.text = "%d/3 · %d dmg" % [val, 11 + get_status("resonance")]
 		lbl.add_theme_font_size_override("font_size", 12)

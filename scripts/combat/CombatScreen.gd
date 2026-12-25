@@ -1,6 +1,8 @@
 class_name CombatScreen
 extends Control
 
+const Blessings = preload("res://scripts/combat/BlessingCombat.gd")
+
 # On the host, the second hand uses its own run and the same enemy nodes.
 var run_state := RunState
 var leader: CombatScreen
@@ -344,7 +346,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 		enemies.clear()
 		for eid in enemy_ids:
 			Compendium.mark_enemy(eid)
-			var enemy_data: Dictionary = run_state.encounter_data(eid)
+			var enemy_data := Blessings.enemy_data(self,eid,run_state.encounter_data(eid))
 			var fv := FighterView.new()
 			_enemy_box.add_child(fv)
 			fv.setup_enemy(enemy_data, run_state.rng)
@@ -365,9 +367,14 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	hand.clear()
 	discard_pile.clear()
 	exhaust_pile.clear()
-	for c in run_state.deck:
-		draw_pile.append(c.duplicate(true))
+	var opening := []
+	for i in run_state.deck.size():
+		var c: Dictionary = run_state.deck[i].duplicate(true)
+		if c.id in Blessings.Cards.TREE: c.seed_index = i
+		if c.get("opening",false): opening.append(c)
+		else: draw_pile.append(c)
 	draw_pile.shuffle()
+	draw_pile.append_array(opening)
 
 	if network and not network.hosting:
 		return
@@ -419,8 +426,7 @@ func _apply_start_of_combat_relics() -> void:
 		_buff_player("plating", 2)
 		_buff_player("crystal", 1)
 		run_state.trigger_relic("sunscale")
-	if run_state.has_relic("ancient_footprints"):
-		player_view.gain_block(8)
+	Blessings.opening(self)
 	if run_state.has_relic("heron_feather"):
 		player_view.add_status("artifact", 1)
 		_buff_player("dexterity", 1)
@@ -466,10 +472,6 @@ func _apply_start_of_combat_relics() -> void:
 	if run_state.has_relic("sunstone_amulet"):
 		player_view.add_status("artifact", 1)
 		run_state.trigger_relic("sunstone_amulet")
-	if run_state.has_relic("sacred_bark_idol"):
-		_buff_player("strength", 1)
-		player_view.add_status("dexterity", 1)
-		run_state.trigger_relic("sacred_bark_idol")
 	if run_state.has_relic("obsidian_crown"):
 		player_view.add_status("vulnerable", 2)
 		run_state.trigger_relic("obsidian_crown")
@@ -567,7 +569,9 @@ func _turn_gifts() -> int:
 			run_state.trigger_relic("honeycomb")
 	if turn_number == 3:
 		if run_state.has_relic("spring_gourd"):
+			var excess := maxi(0,4 - (player_view.max_hp-player_view.hp))
 			_heal_player(4)
+			if excess: player_view.gain_block(excess*2)
 			run_state.hp = player_view.hp
 			run_state.state_changed.emit()
 			run_state.trigger_relic("spring_gourd")
@@ -618,6 +622,8 @@ func _start_player_turn() -> void:
 	# The first turn begins with Block granted by combat-start relics.
 	if turn_number > 1:
 		_starter_triggers.clear()
+		if player_view.get_status("climb") > 0:
+			player_view.climb_dodge_pct = FighterView.climb_chance(0)
 		player_view.block = mini(5, player_view.block) if run_state.has_relic("mangrove_roots") else 0
 	var gained := max_energy - energy
 	energy = max_energy
@@ -630,10 +636,13 @@ func _start_player_turn() -> void:
 		run_state.trigger_relic("jade_hourglass")
 	if turn_number == 2 and run_state.has_relic("moon_lantern"):
 		energy += 1
+		run_state.trigger_relic("moon_lantern")
 	if turn_number == 2 and encounter_kind == "boss" and run_state.has_relic("iron_gate"):
 		player_view.gain_block(15)
+		run_state.trigger_relic("iron_gate")
 	if turn_number % 2 == 0 and run_state.has_relic("river_shell"):
 		player_view.gain_block(4)
+		run_state.trigger_relic("river_shell")
 	if turn_number <= 2 and run_state.has_relic("tusk_charm"):
 		player_view.gain_block(5)
 		run_state.trigger_relic("tusk_charm")
@@ -642,6 +651,7 @@ func _start_player_turn() -> void:
 		run_state.trigger_relic("dawn_dial")
 	if turn_number == 2 and run_state.has_relic("bronze_horns"):
 		_buff_player("strength", 2)
+		player_view.gain_block(6)
 		run_state.trigger_relic("bronze_horns")
 	if turn_number % 3 == 0 and run_state.has_relic("ember_heart"):
 		energy += 1
@@ -676,13 +686,13 @@ func _start_player_turn() -> void:
 		player_view.spawn_floating_text("War Drum +2 STR!", UITheme.COL_GOLD)
 		run_state.trigger_relic("war_drum")
 
-	var draw_count := 5 + _turn_gifts()
+	var draw_count := 5 + _turn_gifts() + Blessings.new_turn(self)
 	if turn_number == 1 and run_state.has_relic("trail_satchel"):
 		draw_count += 2
+		run_state.trigger_relic("trail_satchel")
 	if turn_number % 4 == 0 and run_state.has_relic("sands_of_time"):
 		draw_count += 2
-	if encounter_kind == "boss" and run_state.has_relic("sun_star"):
-		draw_count += 1
+		run_state.trigger_relic("sands_of_time")
 	if turn_number % 2 == 0 and run_state.has_relic("oracle_eye"):
 		draw_count += 1
 		run_state.trigger_relic("oracle_eye")
@@ -791,6 +801,9 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
 	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
+	if card.get("id") == "smiths_blow": dmg += player_view.block
+	if card.get("id") == "reed_strike" and (cards_played_this_turn == 0 or _guardian_state.get("first_reed",false)):
+		dmg *= 2.0
 	if run_state.slash_active():
 		dmg += int(card.get("slash_damage", 0))
 	if card.has("constrict"):
@@ -938,6 +951,7 @@ func _refresh_all_ui() -> void:
 		var p_dmg := _calc_card_damage(card, single_target)
 		var p_blk := _calc_card_block(card)
 		cw.setup(card, p_dmg, p_blk, can_play, is_cond, true)
+		if _play_cost(card) != card.cost: cw._cost_label.text = str(_play_cost(card))
 		if is_same(card, sel_card_ref):
 			selected_card_widget = cw
 			cw.set_selected(true)
@@ -1084,11 +1098,28 @@ func _update_arc_hover_spread() -> void:
 		tw.tween_property(cw, "rotation", target_rot, 0.11)
 		tw.tween_property(cw, "scale", target_scale, 0.11)
 
+func _soar_cost(card: Dictionary) -> int:
+	var stacks := player_view.get_status("soar")
+	if stacks <= 0 or card.get("type") != "attack":
+		return 0
+	if card.get("special") == "soar_burst":
+		return stacks
+	return 1 if card.get("id") == "wind_feather" or _starter_triggers.has("glide") else 0
+
+func _turn_hint(card: Dictionary) -> String:
+	if card.has("climb"):
+		var plays := int(_starter_triggers.get("climbs", 0)) + 1
+		return "Dodge after play · %d%%" % FighterView.climb_chance(plays)
+	if card.get("type") == "attack" and player_view.get_status("soar") > 0:
+		var cost := _soar_cost(card)
+		return "Spends %d Soar." % cost if cost else "Keeps your Soar."
+	return ""
+
 func _on_card_hovered(widget: CardWidget, hovered: bool) -> void:
 	if hovered and not _targeting_arrow.active and _dragging_card.is_empty():
 		_hovered_hand_widget = widget
 		_update_arc_hover_spread()
-		_keyword_tooltip.show_for_card(widget.card_data, widget.get_global_rect(), get_viewport_rect().size)
+		_keyword_tooltip.show_for_card(widget.card_data, widget.get_global_rect(), get_viewport_rect().size, 0, false, _turn_hint(widget.card_data))
 	elif not hovered:
 		if _hovered_hand_widget == widget:
 			_hovered_hand_widget = null
@@ -1407,10 +1438,14 @@ func _is_partner_switch(card: Dictionary) -> bool:
 	var partner: String = card.get("partner", "")
 	return not last_partner.is_empty() and not partner.is_empty() and partner != last_partner
 
+func _play_cost(card: Dictionary) -> int:
+	if card.type == "power" and _guardian_state.has("free_power"): return 0
+	return int(card.get("cost",0))
+
 func _can_play_card(card: Dictionary) -> bool:
 	return (
 		is_player_turn and not combat_over and not bool(card.get("unplayable", false))
-		and int(card.get("cost", 0)) <= energy and int(card.get("health_cost", 0)) < player_view.hp
+		and _play_cost(card) <= energy and int(card.get("health_cost", 0)) < player_view.hp
 	)
 
 # Count actual plays once, even if Oracle's Mirror repeats the effects.
@@ -1437,7 +1472,11 @@ func _card_gifts(kind: String) -> void:
 				player_view.gain_block(5)
 				run_state.trigger_relic("granite_hoof")
 			if _starter_triggers.skills == 2 and run_state.has_relic("falling_star"):
-				_draw_cards(1)
+				var first := hand.size()
+				_draw_cards(2)
+				if hand.size() == first+2:
+					hand[first].starlit = true
+					hand[first+1].starlit = true
 				run_state.trigger_relic("falling_star")
 			if not _guardian_state.has("played_skill"):
 				_guardian_state.played_skill = true
@@ -1468,7 +1507,7 @@ func _card_gifts(kind: String) -> void:
 					run_state.trigger_relic("silk_spindle")
 
 func _play_card(card: Dictionary, target: FighterView) -> void:
-	var cost: int = int(card.get("cost", 0))
+	var cost := _play_cost(card)
 	var hand_index := hand.find_custom(func(entry): return is_same(entry, card))
 	if hand_index < 0 or not _can_play_card(card):
 		return
@@ -1503,13 +1542,24 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 			run_state.trigger_relic("living_deck")
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
+	var repeats := Blessings.before_play(self,card,target)
+	Blessings.refill(self)
 	_resolve_card_effects(card, target)
+	for i in repeats:
+		if player_view.dead or _living_enemies().is_empty() or (target != null and target.dead): break
+		_resolve_card_effects(card,target,true)
+	_guardian_state.erase("first_reed")
 	if card.type == "skill" and run_state.has_relic("oracles_mirror") and not _guardian_state.has("mirror"):
 		_guardian_state.mirror = true
 		if not player_view.dead and not _living_enemies().is_empty():
 			run_state.trigger_relic("oracles_mirror")
 			_resolve_card_effects(card, target, true)
 	_card_gifts(card.type)
+	Blessings.Cards.grow(self,card)
+	if _guardian_state.erase("draw_stars"):
+		_draw_cards(2)
+		run_state.trigger_relic("sun_star")
+	Blessings.refill(self)
 
 	# Capture screen origin before removing card so discard/exhaust/power flights start right where it was played
 	var play_origin := get_viewport_rect().size * Vector2(0.5, 0.56)
@@ -1525,6 +1575,7 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		_animate_card_power(card, play_origin)
 	elif card.get("exhaust", false):
 		exhaust_pile.append(card)
+		Blessings.exhaust(self)
 		_animate_card_exhaust(card, play_origin)
 	else:
 		discard_pile.append(card)
@@ -1540,6 +1591,10 @@ func _spend_slither(shed: bool) -> void:
 		return
 	player_view.add_status("slither", -stacks)
 	_entries.append("%s · Spent %d Slither" % ["Shed Skin" if shed else "Constrict", stacks])
+	# Reward a full spend after every target has taken the previewed damage.
+	if stacks == FighterView.MAX_SLITHER and run_state.has_relic("river_knot"):
+		_buff_player("strength", 1)
+		run_state.trigger_relic("river_knot")
 	if not shed:
 		player_view.gain_block(stacks)
 		player_view.spawn_floating_text("Constrict!", Color("ffcc5d"))
@@ -1637,7 +1692,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			player_view.play_roar_anim()
 		else:
 			player_view._rig.play_defend()
-	if is_attack:
+	if is_attack and not repeated:
 		# Rapid attacks check how many attacks preceded this one, just like the preview.
 		var attack_number := attacks_played_this_turn + 1
 		if attack_number == 1 and run_state.has_relic("echo_shell"):
@@ -1678,14 +1733,19 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Climb (Chimpanzee canopy dodge!)
 	if card.has("climb"):
-		player_view.add_climb(int(card["climb"]))
-		if run_state.has_relic("vine_knot") and not repeated:
+		var climbs := int(_starter_triggers.get("climbs", 0))
+		if not repeated:
+			climbs += 1
+			_starter_triggers.climbs = climbs
+		player_view.add_climb(int(card["climb"]), climbs)
+		if not repeated and climbs == 1 and run_state.has_relic("vine_knot"):
 			player_view.gain_block(5)
 			run_state.trigger_relic("vine_knot")
 		CombatVFX.spawn_on(self, player_view.get_impact_center(), "roar", Color(0.32, 0.96, 0.62))
 		AudioManager.play("buff")
 
 	# Damage
+	var struck := _living_enemies().size() if card.get("id") == "tidal_rush" else 0
 	if card.has("damage"):
 		var hits: int = int(card.get("hits", 1))
 		var targets: Array = _living_enemies() if card.get("target") == "all_enemies" else ([target] if target != null else [])
@@ -1716,7 +1776,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
 
-		if is_attack and attacks_played_this_turn == 0 and run_state.has_relic("ember_talon"):
+		if is_attack and not repeated and attacks_played_this_turn == 0 and run_state.has_relic("ember_talon"):
 			for enemy in targets:
 				if not enemy.dead:
 					_apply_debuff(enemy, "bleed", 2)
@@ -1727,7 +1787,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not enemy.dead and enemy.get_status("scent") > 0:
 					enemy.add_status("scent", -1)
 
-	if is_attack:
+	if is_attack and not repeated:
 		attacks_played_this_turn += 1
 		_guardian_state.attacks = int(_guardian_state.get("attacks", 0)) + 1
 		if _guardian_state.attacks == 1 and run_state.has_relic("stampede_horn"):
@@ -1743,16 +1803,25 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		_spend_slither(card.has("shed"))
 	# Spend once after all targets get the same previewed bonus.
 	if card.get("special") == "impact":
-		player_view.add_status("momentum", -player_view.get_status("momentum"))
+		var spent := player_view.get_status("momentum")
+		if spent > 0:
+			player_view.add_status("momentum", -spent)
+			_buff_player("plating", mini(3, spent))
 
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
 		player_view.add_status("climb_counter", 4)
-	if card.get("special") == "soar_burst" and player_view.get_status("soar") > 0:
-		player_view.add_status("soar", -player_view.get_status("soar"))
 	if card.get("special") == "energy_if_soar" and player_view.get_status("soar") > 0:
 		energy += 1
 		_animate_energy_change(1)
+	# Spend once after all hits and any energy refund, before gaining new Soar.
+	# Feathers spend a stack without using the turn's free regular attack.
+	if is_attack and not repeated and player_view.get_status("soar") > 0:
+		var soar_cost := _soar_cost(card)
+		if soar_cost > 0:
+			player_view.add_status("soar", -soar_cost)
+		else:
+			_starter_triggers.glide = true
 	if card.get("special") == "energy_if_submerged" and player_view.get_status("submerge") > 0:
 		energy += 1
 		_animate_energy_change(1)
@@ -1818,11 +1887,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		_animate_energy_change(ge)
 	if card.get("fetch", false):
 		_fetch_attack()
+	var drawn_at := hand.size()
 	var draw_count := int(card.get("draw", 0))
 	if switched:
 		draw_count += int(card.get("relay_draw", 0))
 	if draw_count > 0:
 		_draw_cards(draw_count)
+	if card.has("giver"):
+		Blessings.resolve(self,card,target,drawn_at,struck)
 	if card.has("add_cards"):
 		for cid in card["add_cards"]:
 			Compendium.mark_card(cid)
@@ -1843,13 +1915,11 @@ func _resolve_shell() -> void:
 		player_view.gain_block(plates)
 		player_view.add_status("plating", -1)
 	if player_view.get_status("momentum") > 0:
-		player_view.add_status("momentum", -2)
+		player_view.add_status("momentum", -1)
 
 func _resolve_soar() -> void:
 	if player_view.get_status("soar") > 0:
 		player_view.gain_block(mini(5, player_view.get_status("soar")))
-		if turn_number % 2 == 0:
-			player_view.add_status("soar", -1)
 
 func _on_end_turn_pressed() -> void:
 	if combat_over or not (is_player_turn or turn_ready):
@@ -1887,6 +1957,9 @@ func _end_party_turn() -> void:
 	_run_enemy_turns()
 
 func _commit_end_turn() -> void:
+	# Shelved cards still take all normal end-of-turn effects.
+	hand.append_array(_guardian_state.get("reserve",[]))
+	for held in hand: held.erase("starlit")
 	# End-of-turn hand effects (Burn, Ethereal) & animated discard/exhaust of remaining hand
 	for i in range(hand.size()):
 		var card: Dictionary = hand[i]
@@ -1898,11 +1971,14 @@ func _commit_end_turn() -> void:
 			_receive_party_damage(int(card["end_turn_damage"]), false, card.name)
 		if card.get("ethereal", false):
 			exhaust_pile.append(card)
+			Blessings.exhaust(self)
 			_animate_card_exhaust(card, origin, float(i) * 0.05)
 		else:
 			discard_pile.append(card)
 			_animate_card_discard(card, origin, float(i) * 0.045)
 	hand.clear()
+	_guardian_state.erase("reserve")
+	Blessings.end_turn(self)
 
 	# Player end-of-turn Pack strikes, Metallicize & Bleed
 	if player_view.get_status("pack") > 0:
@@ -1937,7 +2013,15 @@ func _trigger_pack_attacks(times: int = 1) -> void:
 
 func _lose_hero_hp(amount: int) -> void:
 	var before := player_view.hp
-	player_view.receive_damage(amount, true)
+	if amount > 0 and turn_number == 1: _guardian_state.hurt_first = true
+	if amount >= before and before > 0 and run_state.has_relic("phoenix") and not run_state.relic_counters.has("phoenix"):
+		run_state.set_relic_counter("phoenix",1)
+		player_view.receive_damage(before-1,true)
+		player_view.heal_hp(ceili(player_view.max_hp*0.30)-1)
+		player_view.spawn_floating_text("Phoenix Rising",UITheme.COL_GOLD)
+		run_state.trigger_relic("phoenix")
+	else:
+		player_view.receive_damage(amount, true)
 	if player_view.dead or player_view.hp >= before:
 		return
 	if run_state.has_relic("heart_of_the_herd"):
@@ -2177,10 +2261,7 @@ func _finish_victory() -> void:
 		var healed := run_state.gain_max_hp(1)
 		player_view.max_hp = run_state.max_hp
 		player_view.heal_hp(healed)
-	if run_state.has_relic("golden_seed"):
-		run_state.add_gold(8)
-	if encounter_kind == "elite" and run_state.has_relic("moonlit_reed"):
-		player_view.heal_hp(3)
+	Blessings.victory(self)
 	if run_state.has_relic("savage_fang"):
 		player_view.heal_hp(6)
 		run_state.trigger_relic("savage_fang")
@@ -2535,6 +2616,7 @@ func _set_atmosphere() -> void:
 	_motes.restart()
 
 func _bloodmoon(enemy: FighterView) -> void:
+	if _guardian_state.has("exposed") and (not network or network.hosting): enemy.add_status("vulnerable",4)
 	enemy.show_bloodmoon()
 	if _lighting:
 		_lighting.kill()

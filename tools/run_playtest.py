@@ -66,7 +66,7 @@ def prepare(project):
             "", enemy_turn)
         enemy_turn = re.sub(
             r"(?m)^([\t]+)await get_tree\(\).create_timer[^\n]*\n\1if generation[^\n]*\n\1\treturn\n",
-            "", enemy_turn)
+            r"\1pass\n", enemy_turn)
         src = enemy_turn + "func _check_combat_end()" + end_checks
         src = re.sub(r"\bawait get_tree\(\).create_timer\([\d.]+\).timeout",
                      "await get_tree().process_frame", src)
@@ -94,7 +94,7 @@ def prepare(project):
     )))
     edit(project, "scripts/ui/UITheme.gd", lambda src: re.sub(
         r"static func load_tex\(path: String\) -> Texture2D:.*?const WILD_RELICS",
-        "static var blank := PlaceholderTexture2D.new()\nstatic func load_tex(path: String) -> Texture2D:\n\treturn blank\n\nconst WILD_RELICS",
+        "static var blank := PlaceholderTexture2D.new()\nstatic func load_tex(path: String) -> Texture2D:\n\tblank.size = Vector2(1200, 1200)\n\treturn blank\n\nconst WILD_RELICS",
         src, flags=re.S))
     edit(project, "scripts/core/AudioManager.gd",
          lambda src: strip_presentation(src, ("play", "set_act_music", "_ready")))

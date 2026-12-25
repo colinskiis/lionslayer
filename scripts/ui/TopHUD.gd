@@ -283,6 +283,12 @@ func refresh() -> void:
 		badge.custom_minimum_size = Vector2(34, 32)
 		badge.pivot_offset = Vector2(17, 16)
 		var cnt_str := ""
+		var goals := preload("res://scripts/core/GuardianGifts.gd").TRIALS
+		if goals.has(rid):
+			cnt_str = " (%d/%d)" % [int(RunState.relic_counters.get(rid,0)),goals[rid]]
+		elif rid == "kings_weakness" and RunState.relic_counters.has(rid):
+			cnt_str = " · " + preload("res://scripts/core/GuardianGifts.gd").WEAKNESSES[RunState.relic_counters[rid]-1]
+		elif rid == "phoenix" and RunState.relic_counters.has(rid): cnt_str = " (spent)"
 		var has_cnt: bool = (rid in ["war_drum", "bone_talisman", "storm_plume", "lunar_fang"]) and RunState.relic_counters.has(rid)
 		if has_cnt:
 			var denom := 2 if rid == "lunar_fang" else 3
@@ -293,9 +299,9 @@ func refresh() -> void:
 		rel_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		rel_row.add_theme_constant_override("separation", 2)
 		rel_row.add_child(UITheme.make_icon("relics", rid, 29))
-		if has_cnt:
+		if has_cnt or goals.has(rid):
 			var clbl := Label.new()
-			clbl.text = str(int(RunState.relic_counters[rid]))
+			clbl.text = cnt_str.strip_edges().trim_prefix("(").trim_suffix(")") if goals.has(rid) else str(int(RunState.relic_counters[rid]))
 			clbl.add_theme_font_size_override("font_size", 11)
 			clbl.add_theme_color_override("font_color", UITheme.COL_GOLD)
 			clbl.add_theme_constant_override("outline_size", 4)
