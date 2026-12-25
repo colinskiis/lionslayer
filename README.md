@@ -154,10 +154,10 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
   - **Rivercoil (Python)** — Spend Slither on Constrict or Shed, or stack Poison with Venom.
-  - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
+  - **Bengal Ravager (Tiger)** — Combo, Strength, Vulnerable
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
-  - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Bleed
+  - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Frenzy
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
   - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks. Lose 1 Momentum at turn end. Impact spends it all for 3 extra damage per stack and grants 1 Plating per stack, up to 3 Plating per use. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
@@ -201,4 +201,8 @@ See [music and recording credits](MUSIC_PLAN.md) and [Godot engine credits](http
 
 The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Lion Emperor rules Act V and takes on his Bloodmoon Ascendant form for the second phase. Existing encounter identifiers are retained for saved fights.
 
-Shark's Serrated Tooth opens combat with 1 Bleed per enemy and grants 1 Block when a card applies Bleed. Submerge reduces incoming attack damage by 25%.
+## Tiger and Shark
+
+Tiger's Combo activates if you already played an Attack against that enemy this turn. A teammate's Attack and extra hits from the same card don't count. Savage Fang heals 6 HP after each victory.
+
+Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Frenzy checks whether the target has half its HP or less when you play the card. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.

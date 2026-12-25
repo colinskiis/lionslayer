@@ -94,13 +94,6 @@ func _draw() -> void:
 				var ang := float(i) * TAU / 6.0 + p * 1.4
 				var bpos := c + Vector2(cos(ang) * rad * 0.7, sin(ang) * rad * 0.5 - p * 32.0)
 				draw_circle(bpos, lerpf(10.0, 3.0, p), col)
-		"bleed":
-			# Crimson droplets splashing outward
-			for i in range(7):
-				var ang := float(i) * TAU / 7.0 + 0.3
-				var dist := lerpf(10.0, 68.0, p)
-				var dpos := c + Vector2(cos(ang) * dist, sin(ang) * dist + p * p * 28.0)
-				draw_circle(dpos, lerpf(8.0, 2.5, p), col)
 		"roar":
 			# Expanding golden/crimson shockwave rings
 			var r1 := lerpf(18.0, 96.0, p)

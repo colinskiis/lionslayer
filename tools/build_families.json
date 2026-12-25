@@ -1,6 +1,6 @@
 {
   "tiger": {
-    "Bleed": ["bleed_slash","blood_scent","hemorrhage","king_slayer","primal_wrath"],
+    "Combo": ["bleed_slash","hemorrhage","king_slayer","primal_wrath"],
     "Strength": ["predator_stance","apex_fury","apex_predator","crimson_frenzy"],
     "Vulnerable": ["blood_scent","maul"]
   },
@@ -16,7 +16,7 @@
   },
   "shark": {
     "Submerge": ["undertow","reef_surge","breach_strike","silent_depths","predator_surge","maelstrom","leviathan_form"],
-    "Bleed": ["blood_trail","thrash","feeding_frenzy","crimson_tide","megalodon_jaws"],
+    "Frenzy": ["serrated_bite", "blood_trail","thrash","feeding_frenzy","crimson_tide","megalodon_jaws"],
     "Armor & Thorns": ["kelp_armor","abyssal_hide","leviathan_form"]
   },
   "wolf": {

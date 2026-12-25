@@ -78,9 +78,11 @@ func _check() -> void:
 		var target = combat.enemies[0]
 		match hero:
 			"tiger":
+				var before = combat.hand.size()
+				combat._resolve_card_effects(data.make_card_instance("tiger_strike"), target)
 				for i in 2:
-					combat._resolve_card_effects(data.make_card_instance("tiger_strike"), target)
-				check(target.get_status("bleed") == 2, "Ember Talon should trigger once")
+					combat._resolve_card_effects(data.make_card_instance("bleed_slash"), target)
+				check(combat.hand.size() == before + 1, "Raking Claw should draw once")
 			"chimp":
 				var before = player.block
 				combat._resolve_card_effects({"id":"test", "type":"skill", "climb":1}, null)
@@ -156,11 +158,11 @@ func _check_python(combat, player, target, data) -> void:
 	check(player._block_label.text == "4" and player._hp_bar_fill_style.bg_color == Color("157fc5"), "Partial Block must stay blue after the hit flash")
 	player.receive_damage(4)
 	check(not player._block_badge.visible and player._hp_bar_fill_style.bg_color == Color(0.84, 0.22, 0.20), "Red unprotected health bar")
-	for key in ["bleed","poison","frail","vulnerable"]:
+	for key in ["poison","frail","vulnerable"]:
 		player.add_status(key,2)
 	var skin = data.make_card_instance("python_shed")
 	combat._resolve_card_effects(skin,null)
-	for key in ["weak","bleed","poison","frail","vulnerable"]:
+	for key in ["weak","poison","frail","vulnerable"]:
 		check(player.get_status(key) == 0, "Shed Skin left " + key)
 	check(player.get_status("slither") == 1 and combat.hand.size() == cards+1, "Shed Skin generates rather than spending")
 	player.add_status("slither",1)

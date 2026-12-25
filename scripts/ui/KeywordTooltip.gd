@@ -4,12 +4,13 @@ extends PanelContainer
 # Floating dark-fantasy hover inspector that explains card keywords & mechanics next to the hovered card.
 
 const KEYWORD_DEFS := {
+	"Combo": {"color": Color("ffb451"), "desc": "Activates if you already attacked this enemy with another card this turn. Each player sets up their own Combo."},
+	"Frenzy": {"color": Color("ff8268"), "desc": "Activates if the target has half its HP or less before the attack or skill resolves."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more damage from Attacks."},
 	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less damage with Attacks."},
 	"Frail": {"color": Color(0.62, 0.74, 0.88), "desc": "Target gains 25% less Block from cards."},
 	"Strength": {"color": Color(0.98, 0.54, 0.20), "desc": "Increases Attack damage dealt by X."},
 	"Dexterity": {"color": Color(0.28, 0.88, 0.66), "desc": "Increases Block gained from cards by X."},
-	"Bleed": {"color": Color(0.90, 0.18, 0.26), "desc": "Takes X damage (piercing Block) at end of turn, then decreases by 1."},
 	"Poison": {"color": Color(0.36, 0.94, 0.36), "desc": "Takes X damage (piercing Block) at start of turn, then decreases by 1."},
 	"Thorns": {"color": Color(0.45, 0.82, 0.38), "desc": "Deals X damage back whenever hit by an Attack."},
 	"Metallicize": {"color": Color(0.70, 0.78, 0.90), "desc": "Gains X Block at the end of each turn."},
@@ -19,12 +20,12 @@ const KEYWORD_DEFS := {
 	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Removed from play for the rest of this combat."},
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
-	"Block": {"color": Color(0.32, 0.68, 0.96), "desc": "Prevents damage until the start of your next turn."},
+	"Block": {"color": UITheme.COL_TEXT, "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Play 1, 2 or 3 Climb cards this turn for 25%, 50% or 75% dodge per hit. If Climb lasts into your next turn, dodge resets to 25%."},
 	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
-	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail, Bleed and Poison. No Slither required."},
+	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison. No Slither required."},
 	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed each use 3 if available."},
 	"Constrict": {"color": Color("ffd16f"), "desc": "If you have 3 Slither, spend 3 for +12 damage per enemy. Your hand shows the total."},
 	"Constrict card": {"color": Color("ffd16f"), "desc": "Count each copy with the Constrict keyword in your permanent deck. Golden Spiral spends no Slither."},
@@ -34,7 +35,7 @@ const KEYWORD_DEFS := {
 	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
 	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit (1 for Wind Feather). Your first regular Attack with Soar each turn keeps it. Later Attacks and every Wind Feather spend 1. Dive Bomb, Cloudbreak and Solar Wheel spend all. Gain 1 Block per stack at turn end, up to 5."},
 	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 1 per Soar. Spend 1 Soar if available. Exhaust."},
-	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
 	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Loyal spectral wolves: at the end of your turn, each stack of Pack deals 3 damage to a random enemy."},
 }
 

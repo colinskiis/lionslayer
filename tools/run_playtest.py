@@ -60,6 +60,8 @@ def prepare(project):
             "_animate_energy_change", "_shake_arena",
         ))
         src = src.replace("\t\t\t_newly_drawn_cards.append(c)\n", "")
+        src = src.replace("await _victory_sequence(generation)",
+                          "for member in teammates: member._finish_victory()\n\t\t_finish_victory()\n\t\tawait get_tree().process_frame")
         enemy_turn, end_checks = src.split("func _check_combat_end()", 1)
         enemy_turn = re.sub(
             r"(?m)^([\t]+)if hits > 1:\n\1\tawait[^\n]*\n\1\tif generation[^\n]*\n\1\t\treturn\n",

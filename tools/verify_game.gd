@@ -92,9 +92,8 @@ func _run_checks() -> void:
 		if cs.hand.size() < 5 or cs.enemies.size() != 1:
 			errors.append("Combat failed to draw hand or spawn enemy")
 
-		# Apply Vulnerable & Bleed and play first playable attack/skill
+		# Apply Vulnerable and play first playable attack/skill
 		cs.enemies[0].add_status("vulnerable", 2)
-		cs.enemies[0].add_status("bleed", 3)
 		var played := false
 		for c in cs.hand.duplicate():
 			if int(c.get("cost", 99)) <= cs.energy:
@@ -112,21 +111,15 @@ func _run_checks() -> void:
 		cs.start_combat(["boss_sun_mane"], "boss")
 		var warden = cs.enemies[0]
 		warden.add_status("artifact", 1)
-		cs._apply_debuff(warden, "bleed", 1)
-		if cs.player_view.block != 0:
-			errors.append("Blocked Bleed triggered Savage Fang")
+		cs._apply_debuff(warden, "weak", 1)
+		if warden.get_status("weak") != 0:
+			errors.append("Artifact failed to block Weak")
 		warden.add_status("vulnerable", 2)
-		cs.hand.assign([gd.make_card_instance("tiger_strike"), gd.make_card_instance("tiger_strike")])
-		for i in 2:
-			cs._apply_debuff(warden, "bleed", 1)
-			cs._buff_player("strength", 1)
-			cs._play_card(cs.hand.front(), warden)
-		if cs.player_view.block != 10:
-			errors.append("Tiger should trigger each guard once per turn")
-		cs._start_player_turn()
 		cs._buff_player("strength", 1)
-		if cs.player_view.block != 4:
-			errors.append("Tiger guard failed to reset")
+		cs._resolve_card_effects(gd.make_card_instance("tiger_strike"), warden)
+		if cs.player_view.block != 0:
+			errors.append("Savage Fang should only heal after combat")
+		cs._start_player_turn()
 		warden.current_intent = {"type":"attack","damage":20}
 		if warden.announced_hit(false, true) != 15 or warden.submerged_damage(11) != 8 or warden.submerged_damage(1) != 1:
 			errors.append("Submerge should reduce a 20 damage hit to 15")
@@ -900,7 +893,7 @@ func _check_spirit_relics(main, rs, gd, errors: Array[String]) -> void:
 		cs._start_player_turn()
 		if turn == 2 and (enemy.get_status("vulnerable") != 2 or player.get_status("metallicize") != 2 or player.get_status("thorns") != 3 or player.block != 5 or rs.hp != 72 or cs.hand.size() != 6 or cs.energy != 5):
 			errors.append("Spirit turn 2 bonuses")
-		if turn == 3 and (enemy.get_status("bleed") != 5 or player.block != 15 or rs.hp != 76 or cs.hand.size() != 7 or cs.energy != 5):
+		if turn == 3 and (enemy.get_status("weak") != 2 or player.block != 15 or rs.hp != 76 or cs.hand.size() != 7 or cs.energy != 5):
 			errors.append("Spirit turn 3 bonuses")
 	if player.get_status("strength") != 7 or cs.energy != 4 or cs.hand.size() != 7:
 		errors.append("Repeating spirit bonuses")
@@ -1046,12 +1039,14 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			if other_id != enemy_id and gd.ENEMIES[enemy_id].sprite == gd.ENEMIES[other_id].sprite:
 				errors.append("Shared enemy art for " + enemy_id + " and " + other_id)
 	cs.start_combat(["boss_ash_marshal"], "boss")
-	if cs.enemies[0].get_status("bleed") != 1 or cs.enemies[0].display_name != "The Ivory Colossus":
-		errors.append("Serrated Tooth opening or Act IV boss")
-	var before = hero.block
-	cs._resolve_card_effects(gd.make_card_instance("serrated_bite"), cs.enemies[0])
-	if hero.block != before + 1:
-		errors.append("Serrated Tooth Block")
+	if cs.enemies[0].display_name != "The Ivory Colossus":
+		errors.append("Act IV boss")
+	var bite = gd.make_card_instance("serrated_bite")
+	if cs._calc_hit_damage(bite,cs.enemies[0]) != 13:
+		errors.append("Serrated Tooth first bite")
+	cs._resolve_card_effects(bite,cs.enemies[0])
+	if cs._calc_hit_damage(bite,cs.enemies[0]) != 8:
+		errors.append("Serrated Tooth triggered again")
 	rs.delete_saved_run()
 
 func _check_hero_after_defeat(main, errors: Array[String]) -> void:

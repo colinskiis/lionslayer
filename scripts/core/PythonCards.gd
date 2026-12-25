@@ -3,7 +3,7 @@ extends RefCounted
 # Card IDs also identify saved cards and artwork. Build membership is explicit.
 const SPEND := 3
 const BONUS := 12
-const CLEANSE := ["weak", "vulnerable", "frail", "bleed", "poison"]
+const CLEANSE := ["weak", "vulnerable", "frail", "poison"]
 
 static func spiral_block(card: Dictionary, deck: Array) -> int:
 	if not card.has("block_per_constrict"):

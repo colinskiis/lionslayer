@@ -48,9 +48,10 @@ func lab_shuffle(cards: Array) -> void:
         src = replace_once(src, 'draw_pile.shuffle()', 'run_state.lab_shuffle(draw_pile)', 2)
         # The campaign adapter already removes enemy delays. A trial must
         # resolve victory effects but never start a deferred room transition.
-        for banner in ('VICTORY!', 'DEFEATED'):
-            text = f'_show_turn_banner("{banner}")'
-            src = replace_once(src, text, 'if get_tree().get_meta("searching", false): return\n\t\t' + text)
+        guard = 'if get_tree().get_meta("searching", false): return'
+        src = replace_once(src, '\n\t\t_finish_victory()\n', '\n\t\t_finish_victory()\n\t\t' + guard + '\n')
+        text = '_show_turn_banner("DEFEATED")'
+        src = replace_once(src, text, guard + '\n\t\t' + text)
         return src
     runner.edit(project, 'scripts/combat/CombatScreen.gd', combat)
     runner.edit(project, 'scripts/core/AudioManager.gd', lambda s: runner.strip_presentation(s, ('bloodmoon',)))

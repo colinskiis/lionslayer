@@ -55,7 +55,6 @@ const STATUS_INFO := {
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
 	"dexterity": {"icon": "🪶", "color": Color(0.28, 0.85, 0.65), "desc": "Increases Block gained from cards by X."},
-	"bleed": {"icon": "🩸", "color": Color(0.88, 0.14, 0.22), "desc": "Takes X damage at end of turn, then decreases by 1."},
 	"poison": {"icon": "☠", "color": Color(0.32, 0.92, 0.34), "desc": "Takes X damage at start of turn, then decreases by 1."},
 	"thorns": {"icon": "🌵", "color": Color(0.42, 0.78, 0.35), "desc": "Deals X damage back whenever hit by an Attack."},
 	"metallicize": {"icon": "⚙", "color": Color(0.68, 0.76, 0.88), "desc": "Gains X Block at the end of turn."},
@@ -75,7 +74,7 @@ const STATUS_INFO := {
 	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": KeywordTooltip.KEYWORD_DEFS.Soar.desc},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
-	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage and deal +3 bonus Attack damage. Decreases by 1 each turn."},
+	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
 	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": "At the end of your turn, each stack deals 3 damage to a random enemy."},
 }
 
@@ -294,7 +293,7 @@ func add_status(s_name: String, amount: int) -> bool:
 	if amount == 0:
 		return false
 	# Check Artifact for debuffs
-	if s_name in ["vulnerable", "weak", "frail", "bleed", "poison", "scent"] and amount > 0:
+	if s_name in ["vulnerable", "weak", "frail", "poison", "scent"] and amount > 0:
 		if get_status("artifact") > 0:
 			statuses["artifact"] = get_status("artifact") - 1
 			if statuses["artifact"] <= 0:

@@ -17,6 +17,8 @@ var _cub_label: Label
 var _potions_box: HBoxContainer
 var _relics_box: HBoxContainer
 var _relic_badges: Dictionary = {} # relic_id -> PanelContainer
+var _last_chime := -1000
+var _last_gold := -1
 var _potion_popup: PopupMenu
 var _popup_potion_idx: int = -1
 var _popup_potion_origin: Vector2 = Vector2.ZERO
@@ -231,8 +233,11 @@ func refresh() -> void:
 		return
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
 	_hero_label.text = h["name"]
-	_hp_label.text = "%d/%d" % [RunState.hp, RunState.max_hp]
-	_gold_label.text = "%d" % RunState.gold
+	_update_total(_hp_label, "%d/%d" % [RunState.hp, RunState.max_hp])
+	_update_total(_gold_label, str(RunState.gold))
+	if _last_gold >= 0 and RunState.gold > _last_gold and is_visible_in_tree():
+		_float_gold(RunState.gold - _last_gold)
+	_last_gold = RunState.gold
 	_floor_label.text = "Act %d  •  Floor %d" % [RunState.act_index + 1, RunState.floor_num]
 	_cub_label.visible = RunState.cub_max_hp > 0
 	_cub_label.text = "Slash %d/%d" % [RunState.cub_hp, RunState.cub_max_hp] if RunState.cub_hp > 0 else "Slash fallen"
@@ -274,14 +279,20 @@ func refresh() -> void:
 			UITheme.style_button(btn, Color(0.3, 0.3, 0.3))
 		_potions_box.add_child(btn)
 
-	for c in _relics_box.get_children():
-		c.queue_free()
-	_relic_badges.clear()
+	# Keep badge nodes alive when a reward changes HP, gold or a counter mid-pulse.
+	for rid in _relic_badges.keys():
+		if rid not in RunState.relics:
+			_relic_badges[rid].queue_free()
+			_relic_badges.erase(rid)
+	var slot := 0
 	for rid in RunState.relics:
 		var rdata: Dictionary = GameData.RELICS[rid]
-		var badge := PanelContainer.new()
-		badge.custom_minimum_size = Vector2(34, 32)
-		badge.pivot_offset = Vector2(17, 16)
+		if not _relic_badges.has(rid):
+			_relic_badges[rid] = _make_badge(rid)
+		var badge: PanelContainer = _relic_badges[rid]
+		if badge.get_index() != slot:
+			_relics_box.move_child(badge, slot)
+		slot += 1
 		var cnt_str := ""
 		var goals := preload("res://scripts/core/GuardianGifts.gd").TRIALS
 		if goals.has(rid):
@@ -294,34 +305,82 @@ func refresh() -> void:
 			var denom := 2 if rid == "lunar_fang" else 3
 			cnt_str = " (%d/%d)" % [int(RunState.relic_counters[rid]), denom]
 		badge.tooltip_text = "%s%s: %s" % [rdata["name"], cnt_str, rdata["desc"]]
-		badge.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-		var rel_row := HBoxContainer.new()
-		rel_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		rel_row.add_theme_constant_override("separation", 2)
-		rel_row.add_child(UITheme.make_icon("relics", rid, 29))
-		if has_cnt or goals.has(rid):
-			var clbl := Label.new()
-			clbl.text = cnt_str.strip_edges().trim_prefix("(").trim_suffix(")") if goals.has(rid) else str(int(RunState.relic_counters[rid]))
-			clbl.add_theme_font_size_override("font_size", 11)
-			clbl.add_theme_color_override("font_color", UITheme.COL_GOLD)
-			clbl.add_theme_constant_override("outline_size", 4)
-			clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			clbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-			clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			badge.add_child(clbl)
-			clbl.z_index = 1
-		badge.add_child(rel_row)
-		_relics_box.add_child(badge)
-		_relic_badges[rid] = badge
+		var counter: Label = badge.get_node("Counter")
+		counter.visible = has_cnt or goals.has(rid)
+		counter.text = cnt_str.strip_edges().trim_prefix("(").trim_suffix(")") if goals.has(rid) else str(int(RunState.relic_counters.get(rid, 0)))
+
+func _make_badge(id: String) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(34, 32)
+	badge.pivot_offset = Vector2(17, 16)
+	badge.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(UITheme.make_icon("relics", id, 29))
+	badge.add_child(row)
+	var counter := Label.new()
+	counter.name = "Counter"
+	counter.add_theme_font_size_override("font_size", 11)
+	counter.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	counter.add_theme_constant_override("outline_size", 4)
+	counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	counter.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	counter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(counter)
+	_relics_box.add_child(badge)
+	return badge
+
+func _update_total(label: Label, value: String) -> void:
+	if label.text == value: return
+	var pulse := is_visible_in_tree() and not label.text.is_empty()
+	label.text = value
+	if pulse:
+		label.pivot_offset = label.size * 0.5
+		label.scale = Vector2.ONE * 1.18
+		_pulse(label).tween_property(label, "scale", Vector2.ONE, 0.32).set_ease(Tween.EASE_OUT)
+
+func _float_gold(amount: int) -> void:
+	var delta := Label.new()
+	delta.text = "+%d" % amount
+	delta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	delta.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	delta.add_theme_constant_override("outline_size", 4)
+	delta.position = Vector2(0, _gold_label.size.y)
+	delta.z_index = 5
+	_gold_label.add_child(delta)
+	var tw := delta.create_tween().set_parallel()
+	tw.tween_property(delta, "position:y", delta.position.y + 15, 0.65)
+	tw.tween_property(delta, "modulate:a", 0.0, 0.38).set_delay(0.32)
+	tw.chain().tween_callback(delta.queue_free)
+
+func _pulse(node: Control) -> Tween:
+	if node.has_meta("pulse"):
+		var previous: Tween = node.get_meta("pulse")
+		if previous and previous.is_valid(): previous.kill()
+	var tw := node.create_tween()
+	node.set_meta("pulse", tw)
+	return tw
 
 func _on_relic_triggered(relic_id: String) -> void:
-	if not _relic_badges.has(relic_id):
-		return
+	if not is_visible_in_tree() or not _relic_badges.has(relic_id): return
 	var badge: PanelContainer = _relic_badges[relic_id]
-	if not is_instance_valid(badge):
-		return
-	badge.scale = Vector2(1.45, 1.45)
-	badge.modulate = Color(1.6, 1.45, 0.85)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(badge, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(badge, "modulate", Color.WHITE, 0.35)
+	var scroll := _relics_box.get_parent() as ScrollContainer
+	scroll.ensure_control_visible(badge)
+	var glow := StyleBoxFlat.new()
+	glow.set_corner_radius_all(12)
+	glow.bg_color = Color("ffbd3866")
+	glow.shadow_color = Color("ffce50cc")
+	glow.shadow_size = 6
+	badge.add_theme_stylebox_override("panel", glow)
+	badge.modulate = Color(1.55, 1.4, 0.92)
+	var tw := _pulse(badge)
+	tw.tween_property(badge, "scale", Vector2.ONE * 1.28, 0.09).set_ease(Tween.EASE_OUT)
+	tw.tween_property(badge, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(badge, "modulate", Color.WHITE, 0.42)
+	tw.parallel().tween_property(glow, "bg_color:a", 0.0, 0.42)
+	tw.parallel().tween_property(glow, "shadow_color:a", 0.0, 0.42)
+	# Simultaneous triggers share one quiet chime.
+	var now := Time.get_ticks_msec()
+	if now - _last_chime >= 130:
+		_last_chime = now
+		AudioManager.play("relic")

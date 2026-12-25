@@ -12,7 +12,6 @@ var leap := false
 var heavy := false
 var bite := false
 var poisons := false
-var bleeds := false
 var sweep := false
 var reverse := false
 var recoil := 0.0
@@ -64,7 +63,6 @@ func start(card: Dictionary, distance: float) -> float:
 	hits = maxi(1, card.get("hits", 1))
 	heavy = int(card.get("damage", 0)) >= 12
 	poisons = card.get("debuffs", {}).has("poison")
-	bleeds = card.get("debuffs", {}).has("bleed")
 	sweep = card.get("target") == "all_enemies"
 	travel = distance
 	contact = 0.255 if heavy else 0.21

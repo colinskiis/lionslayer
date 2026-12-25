@@ -180,31 +180,33 @@ static func end_turn(fight) -> void:
 		weakest.receive_damage(6)
 		fight._entries.append("Lantern Fox → " + weakest.display_name + " · 6")
 
-static func victory(fight) -> void:
+static func victory_relics(fight) -> Array[String]:
 	var run = fight.run_state
 	var state: Dictionary = fight._guardian_state
-	var hero = fight.player_view
-	if run.has_relic("golden_seed"):
-		var gold := mini(20,int(run.relic_counters.get("golden_seed",0))+5)
-		run.set_relic_counter("golden_seed",gold)
-		run.add_gold(gold)
-		run.trigger_relic("golden_seed")
-	if run.has_relic("moonlit_reed") and not state.has("hurt_first"):
-		hero.heal_hp(5)
-		run.trigger_relic("moonlit_reed")
+	var ids: Array[String] = []
+	if run.has_relic("golden_seed"): ids.append("golden_seed")
+	if run.has_relic("moonlit_reed") and not state.has("hurt_first"): ids.append("moonlit_reed")
 	var goals := {"quill_trial":state.has("used_skill"),"reed_trial":not state.has("hurt_first"),
-		"lily_trial":hero.block >= 5,"scale_trial":state.has("three_attacks"),"sky_trial":state.has("five_cards")}
+		"lily_trial":fight.player_view.block >= 5,"scale_trial":state.has("three_attacks"),"sky_trial":state.has("five_cards")}
 	for id in Gifts.TRIALS:
-		if not run.has_relic(id) or not goals[id]: continue
-		var progress := int(run.relic_counters.get(id,0))
-		if progress >= Gifts.TRIALS[id]: continue
-		run.set_relic_counter(id,progress+1)
-		if progress+1 != Gifts.TRIALS[id]: continue
+		if run.has_relic(id) and goals[id] and int(run.relic_counters.get(id,0)) < Gifts.TRIALS[id]:
+			ids.append(id)
+	return ids
+
+static func apply_victory_relic(fight, id: String) -> void:
+	var run = fight.run_state
+	if id == "golden_seed":
+		var gold := mini(20,int(run.relic_counters.get(id,0))+5)
+		run.set_relic_counter(id,gold)
+		run.add_gold(gold)
+	elif id == "moonlit_reed":
+		fight.player_view.heal_hp(5)
+	elif Gifts.TRIALS.has(id):
+		var progress := int(run.relic_counters.get(id,0)) + 1
+		run.set_relic_counter(id,progress)
+		if progress != Gifts.TRIALS[id]: return
 		if id != "sky_trial": run.add_relic(Gifts.BOONS[id][2])
 		if id == "lily_trial":
-			run.hp = hero.hp
-			run.gain_max_hp(15)
-			hero.max_hp = run.max_hp
-			hero.hp = run.hp
-		run.trigger_relic(id)
-		hero.spawn_floating_text("Trial complete!",UITheme.COL_GOLD)
+			fight._award_max_hp(15, GameData.RELICS[id].name)
+		else:
+			fight._show_reward("Trial complete!")

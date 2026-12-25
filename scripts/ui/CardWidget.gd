@@ -263,7 +263,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
 	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk)
-	for word in ["Climb","Scent","Fetch","Momentum","Plating","Crystal","Weak","Bleed","Vulnerable","Frail","Poison","Strength","Metallicize","Block","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+	for word in ["Climb","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Frenzy","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
 		if word in rules and ("]" + word + "[/color]") not in rules:
 			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
 			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])
@@ -319,7 +319,7 @@ func _apply_frame_glow(hovered: bool) -> void:
 		_frame_style.shadow_size = 7
 		_frame_style.set_border_width_all(2)
 	elif in_combat_hand and conditional_active:
-		# Golden conditional combo glow (e.g. Execution Maul vs Vulnerable, Hemorrhage vs Bleed, Catalyst vs Poison)
+		# Golden conditional combo glow (e.g. Execution Maul vs Vulnerable, Gouge after an attack, Catalyst vs Poison)
 		border_col = Color(1.0, 0.82, 0.20)
 		_frame_style.shadow_color = Color(1.0, 0.78, 0.14, 0.44)
 		_frame_style.shadow_size = 7

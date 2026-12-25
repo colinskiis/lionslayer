@@ -14,6 +14,7 @@ var network
 
 signal combat_won(encounter_kind: String, recruited_cub: bool)
 signal combat_lost
+signal reward_text(text: String)
 signal log_requested(entries: String)
 
 var _entries := PackedStringArray()
@@ -45,6 +46,8 @@ var _climb_counter_used: bool = false
 var is_player_turn: bool = false
 var turn_ready := false
 var combat_over: bool = false
+var victory_active := false
+var _skip_victory := false
 var input_blocked: bool = false
 var _combat_generation: int = 0
 var _after_combo := Callable()
@@ -392,6 +395,8 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
+	victory_active = false
+	_skip_victory = false
 	turn_ready = false
 	_combat_generation += 1
 	_after_combo = Callable()
@@ -483,21 +488,9 @@ func _apply_start_of_combat_relics() -> void:
 		if run_state.has_relic("venom_gland"):
 			e.add_status("poison", 3)
 			run_state.trigger_relic("venom_gland")
-	if run_state.has_relic("serrated_tooth"):
-		for e in enemies:
-			e.add_status("bleed", 1)
-		run_state.trigger_relic("serrated_tooth")
 	if run_state.has_relic("lunar_fang"):
 		player_view.add_status("pack", 2)
 		run_state.trigger_relic("lunar_fang")
-
-# Combat-start effects share the first turn's triggers. Each co-op hand tracks its own.
-func _tiger_guard(trigger: String, amount: int) -> void:
-	if not run_state.has_relic("savage_fang") or _starter_triggers.has(trigger):
-		return
-	_starter_triggers[trigger] = true
-	player_view.gain_block(amount)
-	run_state.trigger_relic("savage_fang")
 
 func _buff_player(status: String, amount: int) -> void:
 	if status == "plating":
@@ -515,12 +508,10 @@ func _buff_player(status: String, amount: int) -> void:
 				CombatVFX.spawn_on(self, enemy.get_impact_center(), "roar", Color("c578ff"))
 			AudioManager.play("heavy_hit")
 		return
-	if player_view.add_status(status, amount) and status == "strength" and amount > 0:
-		_tiger_guard("strength", 4)
+	player_view.add_status(status, amount)
 
 func _apply_debuff(enemy: FighterView, status: String, amount: int) -> void:
-	if enemy.add_status(status, amount) and status == "bleed" and amount > 0:
-		_tiger_guard("bleed", 3)
+	enemy.add_status(status, amount)
 
 func _heal_player(amount: int) -> void:
 	var before := player_view.hp
@@ -582,7 +573,7 @@ func _turn_gifts() -> int:
 			run_state.trigger_relic("torrent_stone")
 		if run_state.has_relic("live_coal"):
 			for enemy in _living_enemies():
-				_apply_debuff(enemy, "bleed", 5)
+				_apply_debuff(enemy, "weak", 2)
 			run_state.trigger_relic("live_coal")
 	if turn_number % 2 == 0 and run_state.has_relic("dawn_feather"):
 		_buff_player("strength", 1)
@@ -751,7 +742,7 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 	var condition := str(card.bonus_if)
 	match condition:
 		"rapid": return attacks_played_this_turn > 0
-		"bleed", "poison", "weak": return target != null and target.get_status(condition) > 0
+		"poison", "weak": return target != null and target.get_status(condition) > 0
 		_: return player_view.get_status(condition) > 0
 
 # Colony position belongs to this hand, so co-op partners have independent trails.
@@ -796,12 +787,28 @@ func _march_ants(card: Dictionary) -> void:
 	if _guardian_state.red_ants != red or _guardian_state.black_ants != black or card.has("raise_cap"):
 		_entries.append("Colony · Red %d/%d · Black %d/%d" % [_guardian_state.red_ants, cap, _guardian_state.black_ants, cap])
 
-func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
+# Slots, rather than nodes or species, survive a network snapshot and distinguish twins.
+# The two histories are private to this hand. Combo clears each turn, Tooth each fight.
+func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
+	if target == null or target.dead:
+		return {}
+	if card.has("combo") and enemies.find(target) in _starter_triggers.get("combo_targets", []):
+		return card.combo
+	if card.has("frenzy") and target.hp * 2 <= target.max_hp:
+		return card.frenzy
+	return {}
+
+func _first_bite(card: Dictionary, target: FighterView) -> bool:
+	return target != null and card.get("type") == "attack" and run_state.has_relic("serrated_tooth") and enemies.find(target) not in _guardian_state.get("bitten", [])
+
+func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dictionary = {}) -> int:
 	if not card.has("damage"):
 		return -1
 	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
-	var submerge_bonus := 3 if player_view.get_status("submerge") > 0 else 0
-	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + submerge_bonus + player_view.get_status("momentum"))
+	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
+	dmg += int(bonus.get("damage", 0))
+	if bonus.get("double", false):
+		dmg *= 2.0
 	if card.get("id") == "smiths_blow": dmg += player_view.block
 	if card.get("id") == "reed_strike" and (cards_played_this_turn == 0 or _guardian_state.get("first_reed",false)):
 		dmg *= 2.0
@@ -821,8 +828,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 		dmg *= 2.0
 	return maxi(0, int(floor(dmg))) + _ant_bonus(card)
 
-func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
-	var damage := _calc_card_damage(card, target)
+func _calc_hit_damage(card: Dictionary, target: FighterView, bonus = null) -> int:
+	var damage := _calc_card_damage(card, target, _predator_bonus(card, target) if bonus == null else bonus)
 	if card.get("type") == "attack" and target != null:
 		var scent := target.get_status("scent")
 		damage += scent * (5 if card.get("special") == "pursuit" else 2)
@@ -837,8 +844,6 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 		damage += player_view.get_status("momentum") * 3
 	elif card.get("special") == "shell_bash":
 		damage += player_view.get_status("plating") * 2
-	elif card.get("special") == "bleed_burst":
-		damage += target.get_status("bleed") * 2
 	elif card.get("special") == "pack_burst":
 		damage += player_view.get_status("pack") * 2
 	elif card.get("special") == "alpha_pack_burst":
@@ -850,16 +855,17 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 			damage += 6
 		if encounter_kind == "boss" and run_state.has_relic("emperors_bane"):
 			damage += floori(damage * 0.15)
-	return damage
+	return damage + (5 if _first_bite(card, target) else 0)
 
 func _slither_ready() -> bool:
 	return player_view.get_status("slither") >= Rivercoil.SPEND
 
-func _calc_card_block(card: Dictionary) -> int:
+func _calc_card_block(card: Dictionary, target: FighterView = null) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
 	blk += Rivercoil.spiral_block(card, run_state.deck)
+	blk += int(_predator_bonus(card, target).get("block", 0))
 	if run_state.slash_active():
 		blk += int(card.get("slash_block", 0))
 	if card.has("shed") and _slither_ready():
@@ -907,7 +913,7 @@ func _refresh_all_ui() -> void:
 			cub_hp = maxi(0, cub_hp - e.announced_hit(false, false) * int(e.current_intent.get("hits", 1)))
 		if e.hp > e.get_status("poison") or e.get_reserve_hp() > 0:
 			for debuff in e.current_intent.get("debuffs", {}):
-				if artifact > 0 and debuff in ["vulnerable", "weak", "frail", "bleed", "poison"]:
+				if artifact > 0 and debuff in ["vulnerable", "weak", "frail", "poison"]:
 					artifact -= 1
 				elif debuff == "vulnerable":
 					p_vuln = true
@@ -983,6 +989,8 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
 		return true
+	if card.has("combo") or card.has("frenzy"):
+		return living.any(func(enemy): return not _predator_bonus(card, enemy).is_empty())
 	if card.has("bonus_if"):
 		return living.any(func(enemy): return _bonus_ready(card, enemy))
 	var sp := str(card.get("special", ""))
@@ -1000,8 +1008,6 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 		return true
 	for e in living:
 		if sp == "double_if_vulnerable" and e.get_status("vulnerable") > 0:
-			return true
-		if sp == "bleed_burst" and e.get_status("bleed") > 0:
 			return true
 		if sp == "multiply_poison" and e.get_status("poison") > 0:
 			return true
@@ -1348,9 +1354,13 @@ func _process(delta: float) -> void:
 
 func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 	if not card.has("damage"):
+		if card.has("block"): return "%d Block" % _calc_card_block(card, enemy)
+		if not _predator_bonus(card, enemy).is_empty(): return "Combo" if card.has("combo") else "Frenzy"
 		return GameData.get_card_display_name(card)
 	var damage := _calc_hit_damage(card, enemy)
 	var hits := int(card.get("hits", 1))
+	if hits > 1 and _first_bite(card, enemy):
+		return "%d + %d × %d" % [damage, damage - 5, hits - 1]
 	return str(damage) if hits == 1 else "%d × %d" % [damage, hits]
 
 func _execute_potion(potion_idx: int, target: FighterView) -> void:
@@ -1387,8 +1397,9 @@ func _execute_potion(potion_idx: int, target: FighterView) -> void:
 				target.add_status("poison", 6)
 				AudioManager.play("poison")
 		"bleed_potion":
-			if target:
-				_apply_debuff(target, "bleed", 6)
+			for enemy in _living_enemies():
+				_apply_debuff(enemy, "vulnerable", 2)
+			AudioManager.play("debuff")
 		"energy_potion":
 			energy += 2
 			_animate_energy_change(2)
@@ -1542,10 +1553,11 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		run_state.state_changed.emit()
 	var repeats := Blessings.before_play(self,card,target)
 	Blessings.refill(self)
-	_resolve_card_effects(card, target)
+	# A repeated Attack cannot activate its own Combo.
+	_resolve_card_effects(card, target, false, repeats == 0)
 	for i in repeats:
 		if player_view.dead or _living_enemies().is_empty() or (target != null and target.dead): break
-		_resolve_card_effects(card,target,true)
+		_resolve_card_effects(card, target, true, i == repeats - 1)
 	_guardian_state.erase("first_reed")
 	if card.type == "skill" and run_state.has_relic("oracles_mirror") and not _guardian_state.has("mirror"):
 		_guardian_state.mirror = true
@@ -1627,8 +1639,6 @@ func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kille
 	CombatVFX.hero_hit(self, center, upward, strong, damage == 0, swing.bite, swing.effect, swing.accent)
 	if (swing.poisons or player_view.get_status("venom") > 0) and not killed:
 		CombatVFX.spawn_on(self, center, "poison", Color(0.32, 0.95, 0.36))
-	if swing.bleeds and not killed:
-		CombatVFX.spawn_on(self, center, "bleed", Color("e62b36"))
 	if sound and damage > 0:
 		if strong and swing.hits == 1:
 			AudioManager.play("heavy_hit")
@@ -1639,7 +1649,10 @@ func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kille
 	if killed:
 		_finish_effect(enemy)
 
-func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false) -> void:
+func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false, record_attack := true) -> void:
+	# Evaluate before damage, so crossing half HP during this play cannot grant Energy.
+	var bonus := _predator_bonus(card, target)
+	var combo_active := card.has("combo") and not bonus.is_empty()
 	if _animate_solo() and not repeated:
 		player_view._rig.finish_contacts()
 	if card.get("slash", false) and run_state.slash_active() and is_instance_valid(_cub_view):
@@ -1705,14 +1718,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Block
 	if card.has("block"):
-		var blk := _calc_card_block(card)
+		var blk := _calc_card_block(card, target)
 		player_view.gain_block(blk)
 		AudioManager.play("block")
 	if card.get("id") == "wind_feather":
 		player_view.gain_block(player_view.get_status("feather_guard"))
 
 	# Heal
-	var heal_amount := int(card.get("heal", 0))
+	var heal_amount := int(card.get("heal", 0)) + int(bonus.get("heal", 0))
 	if card.get("special") == "heal_from_exhaust":
 		heal_amount += mini(exhaust_pile.size() * 2, int(card["special_val"]))
 	if heal_amount > 0:
@@ -1739,18 +1752,28 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	if card.has("damage"):
 		var hits: int = int(card.get("hits", 1))
 		var targets: Array = _living_enemies() if card.get("target") == "all_enemies" else ([target] if target != null else [])
+		var bonuses := {}
+		for t in targets:
+			bonuses[t] = _predator_bonus(card, t)
+			if card.has("combo") and not bonuses[t].is_empty():
+				combo_active = true
+		var bit := false
 		for _h in range(hits):
 			for t in targets:
 				if t.dead:
 					continue
-				if is_attack and t.get_status("vulnerable") > 0:
-					_tiger_guard("vulnerable", 3)
-				var dmg := _calc_hit_damage(card, t)
+				var dmg := _calc_hit_damage(card, t, bonuses[t])
+				if _first_bite(card, t):
+					if not _guardian_state.has("bitten"): _guardian_state.bitten = []
+					_guardian_state.bitten.append(enemies.find(t))
+					bit = true
 				var hit := mini(t.hp, maxi(0, dmg - t.block))
 				run_state.report.best = maxi(int(run_state.report.best), hit)
 				_entries.append("Hit %s for %d" % [t.display_name, hit])
 				var dealt: int = int(t.receive_damage(dmg, false, strike, _h))
 				run_state.stats_damage_dealt += dealt
+				if t.dead and card.has("fatal_hp"):
+					_award_max_hp(card.fatal_hp, card.name, strike, _h)
 				if strike:
 					strike.at_contact(_h, _hero_impact.bind(t, _h, dealt, t == targets[0], t.dead))
 					if t.dead and targets.size() == 1:
@@ -1768,11 +1791,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
 
-		if is_attack and not repeated and attacks_played_this_turn == 0 and run_state.has_relic("ember_talon"):
+		if bit:
+			run_state.trigger_relic("serrated_tooth")
+		if is_attack and record_attack and run_state.hero_id == "tiger":
+			if not _starter_triggers.has("combo_targets"): _starter_triggers.combo_targets = []
 			for enemy in targets:
-				if not enemy.dead:
-					_apply_debuff(enemy, "bleed", 2)
-			run_state.trigger_relic("ember_talon")
+				var slot := enemies.find(enemy)
+				if slot not in _starter_triggers.combo_targets:
+					_starter_triggers.combo_targets.append(slot)
 		# Every hit uses the same mark. New marks are applied after the Attack.
 		if is_attack:
 			for enemy in targets:
@@ -1846,12 +1872,6 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			if card["debuffs"].has("poison"):
 				if not strike:
 					CombatVFX.spawn_on(self, t.get_impact_center(), "poison", Color(0.32, 0.95, 0.36))
-			elif card["debuffs"].has("bleed"):
-				if not strike:
-					CombatVFX.spawn_on(self, t.get_impact_center(), "bleed", Color(0.92, 0.16, 0.22))
-				if run_state.has_relic("serrated_tooth"):
-					player_view.gain_block(1)
-					run_state.trigger_relic("serrated_tooth")
 			elif not strike:
 				CombatVFX.spawn_on(self, t.get_impact_center(), "roar", Color(0.78, 0.45, 0.96))
 		if not strike:
@@ -1877,14 +1897,18 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			player_view.add_status(sk, int(card["self_debuffs"][sk]))
 
 	# Energy / Draw / Add cards
-	if card.has("gain_energy"):
-		var ge := int(card["gain_energy"])
+	var ge := int(card.get("gain_energy", 0)) + int(bonus.get("energy", 0))
+	if ge > 0:
 		energy += ge
 		_animate_energy_change(ge)
 	if card.get("fetch", false):
 		_fetch_attack()
 	var drawn_at := hand.size()
-	var draw_count := int(card.get("draw", 0))
+	var draw_count := int(card.get("draw", 0)) + int(bonus.get("draw", 0))
+	if combo_active and run_state.has_relic("ember_talon") and not _starter_triggers.has("claw"):
+		_starter_triggers.claw = true
+		draw_count += 1
+		run_state.trigger_relic("ember_talon")
 	if switched:
 		draw_count += int(card.get("relay_draw", 0))
 	if draw_count > 0:
@@ -1976,14 +2000,11 @@ func _commit_end_turn() -> void:
 	_guardian_state.erase("reserve")
 	Blessings.end_turn(self)
 
-	# Player end-of-turn Pack strikes, Metallicize & Bleed
+	# Player end-of-turn Pack strikes, Metallicize
 	if player_view.get_status("pack") > 0:
 		_trigger_pack_attacks(1)
 	if player_view.get_status("metallicize") > 0:
 		player_view.gain_block(player_view.get_status("metallicize"))
-	if player_view.get_status("bleed") > 0:
-		_receive_party_damage(player_view.get_status("bleed"), true, "Bleed")
-		player_view.add_status("bleed", -1)
 	_resolve_soar()
 	_resolve_shell()
 
@@ -2119,14 +2140,9 @@ func _run_enemy_turns() -> void:
 			if generation != _combat_generation:
 				return
 
-		# Enemy end-of-turn Metallicize & Bleed
+		# Enemy end-of-turn Metallicize
 		if not e.dead and e.get_status("metallicize") > 0:
 			e.gain_block(e.get_status("metallicize"))
-		if not e.dead and e.get_status("bleed") > 0:
-			var eb := e.get_status("bleed")
-			e.receive_damage(eb, true)
-			e.add_status("bleed", -1)
-			_check_combat_end()
 		if not e.dead:
 			e.decay_debuffs()
 			e.pick_next_intent()
@@ -2237,38 +2253,92 @@ func _check_combat_end() -> void:
 		combat_over = true
 		for member in teammates:
 			member.combat_over = true
-			member._finish_victory()
-		_finish_victory()
-		if _animate_solo() and player_view._rig._anim_state == "attack":
-			await get_tree().create_timer(player_view._rig._anim_duration - player_view._rig._anim_time).timeout
-			if generation != _combat_generation:
-				return
-			player_view.play_roar_anim()
-		AudioManager.set_act_music(run_state.act_index)
-		_show_turn_banner("VICTORY!")
-		await get_tree().create_timer(0.9).timeout
+		await _victory_sequence(generation)
 		if generation == _combat_generation:
+			victory_active = false
 			combat_won.emit(encounter_kind, run_state.recruit_cub(_cub_reward_hp))
 
-func _finish_victory() -> void:
-	# Post-combat relics
-	if run_state.has_relic("ivory_heart"):
-		run_state.hp = player_view.hp
-		var healed := run_state.gain_max_hp(1)
-		player_view.max_hp = run_state.max_hp
-		player_view.heal_hp(healed)
-	Blessings.victory(self)
-	if run_state.has_relic("savage_fang"):
-		player_view.heal_hp(6)
-		run_state.trigger_relic("savage_fang")
-	if run_state.has_relic("crimson_vial"):
-		player_view.heal_hp(3)
-		run_state.trigger_relic("crimson_vial")
-	if run_state.has_relic("hunters_compass"):
-		run_state.add_gold(15)
-		run_state.trigger_relic("hunters_compass")
+func _victory_wait(seconds: float, generation: int) -> void:
+	while seconds > 0.0 and not _skip_victory and generation == _combat_generation:
+		await get_tree().process_frame
+		seconds -= get_process_delta_time()
+
+func _victory_sequence(generation: int) -> void:
+	victory_active = true
+	# Count from the final visible strike, even on multi-hit attacks.
+	var pause := 0.5
+	if _animate_solo():
+		pause += player_view._rig.time_to_last_contact()
+	await _victory_wait(pause, generation)
+	if generation != _combat_generation: return
+	AudioManager.set_act_music(run_state.act_index)
+	if not _skip_victory:
+		player_view.play_roar_anim()
+		_show_turn_banner("VICTORY!")
+		if network: network.announce_victory()
+
+	# Each seat sees its own effects, one at a time. Only the host applies rewards.
+	var party: Array[CombatScreen] = [self]
+	party.append_array(teammates)
+	var queues := []
+	var longest := 0
+	for member in party:
+		var ids := member._victory_relics()
+		queues.append(ids)
+		longest = maxi(longest, ids.size())
+	for step in longest:
+		for i in party.size():
+			if step < queues[i].size():
+				party[i]._apply_victory_relic(queues[i][step])
+		if step + 1 < longest:
+			await _victory_wait(0.4, generation)
+			if generation != _combat_generation: return
+	# Let the banner and last pulse finish in parallel.
+	await _victory_wait(0.85 if longest <= 1 else 0.55, generation)
+
+func _victory_relics() -> Array[String]:
 	run_state.hp = player_view.hp
 	run_state.state_changed.emit()
+	var ids: Array[String] = []
+	if run_state.has_relic("ivory_heart"): ids.append("ivory_heart")
+	ids.append_array(Blessings.victory_relics(self))
+	for id in ["savage_fang", "crimson_vial", "hunters_compass"]:
+		if run_state.has_relic(id): ids.append(id)
+	return ids
+
+func _apply_victory_relic(id: String) -> void:
+	run_state.trigger_relic(id)
+	match id:
+		"ivory_heart": _award_max_hp(1, GameData.RELICS[id].name)
+		"savage_fang": player_view.heal_hp(6)
+		"crimson_vial": player_view.heal_hp(3)
+		"hunters_compass": run_state.add_gold(15)
+		_: Blessings.apply_victory_relic(self, id)
+	run_state.hp = player_view.hp
+	run_state.state_changed.emit()
+
+func _award_max_hp(amount: int, source: String, strike: FighterRig = null, beat := 0) -> void:
+	run_state.hp = player_view.hp
+	run_state.gain_max_hp(amount)
+	player_view.max_hp = run_state.max_hp
+	player_view.hp = run_state.hp
+	player_view.update_ui()
+	var label := "%s  +%d Max HP" % [source, amount]
+	if strike:
+		strike.at_contact(beat, _show_reward.bind(label))
+	else:
+		_show_reward(label)
+
+func _show_reward(label: String) -> void:
+	if secondary:
+		reward_text.emit(label)
+	else:
+		player_view.spawn_floating_text(label, UITheme.COL_GOLD)
+
+# Immediate resolution for the offline simulator and focused rule checks.
+func _finish_victory() -> void:
+	for id in _victory_relics():
+		_apply_victory_relic(id)
 
 func _enemy_at(pointer: Vector2) -> FighterView:
 	for enemy in enemies:
@@ -2480,6 +2550,13 @@ func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible or input_blocked:
+		return
+	if victory_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if network and not network.hosting:
+			network.request_victory_skip()
+		else:
+			_skip_victory = true
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouse:
 		_pointer_position = get_canvas_transform().affine_inverse() * event.position

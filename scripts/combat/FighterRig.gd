@@ -165,6 +165,11 @@ func cancel_contacts() -> void:
 func at_contact(hit: int, callback: Callable) -> void:
 	_contacts.append({"time": motion.impact_time(hit), "callback": callback})
 
+func time_to_last_contact() -> float:
+	if _anim_state != "attack" or _contacts.is_empty():
+		return 0.0
+	return maxf(0.0, _contacts.back().time - _anim_time)
+
 func finish_contacts(until := INF) -> void:
 	while not _contacts.is_empty() and _contacts.front().time <= until + 0.000001:
 		var cue: Callable = _contacts.pop_front().callback

@@ -65,7 +65,7 @@ func _check():
 						errors.append("Unexpected bonus on " + id)
 					match card.bonus_if:
 						"rapid": cs.attacks_played_this_turn = 1
-						"bleed", "poison", "weak": enemy.add_status(card.bonus_if, 2)
+						"poison", "weak": enemy.add_status(card.bonus_if, 2)
 						_: cs.player_view.add_status(card.bonus_if, 2)
 					if not cs._bonus_ready(card, enemy):
 						errors.append("Missing bonus on " + id)

@@ -303,6 +303,7 @@ func _build_sounds() -> void:
 	_streams["poison"] = _make_poison_bubble()
 	_streams["heal"] = _make_chord_shimmer([523.25, 659.25, 783.99, 1046.5], 0.42)
 	_streams["gold"] = _make_coin_clink()
+	_streams["relic"] = _make_chord_shimmer([988.0, 1480.0], 0.16)
 	_streams["potion"] = _make_potion_glug()
 	_streams["upgrade"] = _make_chord_shimmer([523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98], 1.16)
 

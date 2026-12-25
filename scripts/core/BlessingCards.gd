@@ -36,7 +36,7 @@ static func register(cards: Dictionary) -> void:
 		["Garden of Eternity",3,"power",{"summon":FLOWERS,"blessing_text":"Each turn, grow a free flower. At most 2 healing flowers per fight."}],
 		["Ancient Seed",1,"skill",{"block":6}],
 		["Coal Cuirass",1,"power",{"blessing_text":"Whenever you Exhaust a card, gain 4 Block and hit all enemies for 4."}],
-		["Cinder Rain",2,"attack",{"target":"all_enemies","damage":5,"hits":3,"debuffs":{"bleed":4}}],
+		["Cinder Rain",2,"attack",{"target":"all_enemies","damage":5,"hits":3,"debuffs":{"vulnerable":2}}],
 		["First Light",0,"skill",{"draw":2,"gain_energy":2,"exhaust":true}],
 		["Daybreak Dive",2,"attack",{"damage":8,"hits":3,"blessing_text":"On a kill, recover 2 Energy."}],
 		["The Great Forge",3,"skill",{"summon":WEAPONS,"exhaust":true,"blessing_text":"Create 3 free weapons to use this turn."}],

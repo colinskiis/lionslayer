@@ -4,9 +4,9 @@ extends SceneTree
 const PythonDeck = preload("res://scripts/core/PythonCards.gd")
 const BUILDS := {
 	"tiger": {
-		"Bleed": ["bleed_slash", "blood_scent", "hemorrhage", "king_slayer", "primal_wrath"],
+		"Combo": ["bleed_slash", "hemorrhage", "king_slayer", "primal_wrath"],
 		"Strength": ["predator_stance", "apex_fury", "apex_predator", "crimson_frenzy", "ferocious_swipe"],
-		"Vulnerable": ["blood_scent", "maul", "hunters_mark", "intimidate", "reckless_charge"],
+		"Vulnerable": [ "maul", "hunters_mark", "intimidate", "reckless_charge"],
 	},
 	"chimp": {
 		"Climb": ["canopy_leap", "treetop_ambush", "high_branch", "vine_swing", "branch_kick", "canopy_rain", "bramble_perch", "apex_canopy", "acrobatics"],
@@ -20,7 +20,7 @@ const BUILDS := {
 	},
 	"shark": {
 		"Submerge": ["undertow", "reef_surge", "breach_strike", "silent_depths", "predator_surge", "maelstrom", "leviathan_form"],
-		"Bleed": ["blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws"],
+		"Frenzy": ["serrated_bite", "blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws"],
 		"Armor & Thorns": ["kelp_armor", "abyssal_hide", "silent_depths", "leviathan_form", "ancient_totem", "stone_skin", "fortify"],
 	},
 	"wolf": {
@@ -256,7 +256,7 @@ func _card_value(card: Dictionary) -> float:
 	value += float(card.get("climb", 0)) * 4.8
 	value += 0.5 * float(card.get("relay_damage", 0))
 	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
-	value += 1.35 * int(debuffs.get("poison", 0)) + 1.25 * int(debuffs.get("bleed", 0))
+	value += 1.35 * int(debuffs.get("poison", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
 	value += int(debuffs.get("scent", 0)) * (3.5 if area else 2.4)
 	if card.get("fetch", false):
@@ -279,7 +279,7 @@ func _card_value(card: Dictionary) -> float:
 		value += mini(generators, 4) * int(buffs.feather_guard)
 	var special: String = card.get("special", "")
 	match special:
-		"double_if_vulnerable", "bleed_burst", "multiply_poison":
+		"double_if_vulnerable", "multiply_poison":
 			value += 8.0 if card.id in theme_cards else 4.0
 		"shell_bash", "impact":
 			value += 6.0
@@ -621,7 +621,7 @@ func _record_statuses(counts: Dictionary) -> void:
 	for status in ["climb", "submerge", "soar", "pack", "metallicize", "thorns", "strength"]:
 		if combat.player_view.get_status(status) > 0:
 			counts[status] = int(counts.get(status, 0)) + 1
-	for status in ["poison", "bleed", "vulnerable", "weak"]:
+	for status in ["poison", "vulnerable", "weak"]:
 		for enemy in combat._living_enemies():
 			if enemy.get_status(status) > 0:
 				counts[status] = int(counts.get(status, 0)) + 1
@@ -791,7 +791,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	var defense_weight := 1.16 + (0.22 if run.hp <= 40 else 0.0)
 	if threat >= run.hp:
 		defense_weight += 0.8
-	var possible_block := maxf(0.0, combat._calc_card_block(card))
+	var possible_block := maxf(0.0, combat._calc_card_block(card, target))
 	var switched: bool = combat._is_partner_switch(card)
 	if switched and run.has_relic("trail_bond"):
 		possible_block += 5.0 if int(run.relic_counters.get("trail_bond", 0)) == 0 else 1.0
@@ -821,13 +821,14 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if card.has("damage"):
 			var hit: int = combat._calc_hit_damage(card, enemy)
 			var armor: int = 0 if card.id == "crown_sunder" else enemy.block
-			direct = maxi(0, hit * int(card.get("hits", 1)) - armor)
+			var hits := int(card.get("hits", 1))
+			var first := 5 if combat._first_bite(card, enemy) else 0
+			direct = maxi(0, (hit - first) * hits + first - armor)
 			if enemy.get_status("thorns") > 0 and direct < enemy.hp:
 				damage_value -= 0.9 * enemy.get_status("thorns") * int(card.get("hits", 1))
 			damage_value += 0.88 * mini(direct, enemy.hp) + 0.2 * mini(hit, enemy.block)
 			damage_value += 2.0 * float(direct) / maxf(1.0, enemy.hp)
 		var poison: int = enemy.get_status("poison")
-		var bleed: int = enemy.get_status("bleed")
 		if direct >= enemy.hp:
 			if enemy.get_reserve_hp() == 0:
 				killed += 1
@@ -841,9 +842,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 			added_poison += player.get_status("venom") * int(card.get("hits",1))
 		if special == "multiply_poison":
 			added_poison += poison * (int(card.get("special_val", 2)) - 1)
-		var added_bleed := int(debuffs.get("bleed", 0))
-		var dot_value := minf(maxf(0, enemy.hp - direct - poison - bleed),
-			float(added_poison + added_bleed) * clampf(turns_left, 1.0, 2.9))
+		var dot_value := minf(maxf(0, enemy.hp - direct - poison),
+			float(added_poison) * clampf(turns_left, 1.0, 2.9))
 		damage_value += dot_value * 0.73
 		if poison < enemy.hp and direct + poison + added_poison >= enemy.hp:
 			damage_value += 6.0 + minf(threat, _enemy_attack(enemy)) * 0.90
@@ -853,8 +853,6 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 			damage_value += minf(turns_left, float(debuffs.weak)) * 1.1
 		if debuffs.has("vulnerable") and enemy.get_status("vulnerable") == 0:
 			damage_value += mini(3, int(debuffs.vulnerable)) * (1.6 + 0.4 * combat.energy)
-		if added_bleed > 0 and run.has_relic("serrated_tooth"):
-			possible_block += 1.0
 
 	if killed > 0 and killed == alive.size():
 		return 200.0 - float(card.cost)
@@ -946,7 +944,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 	if run.hero_id == "python":
 		value += gain * minf(2.4, turns)
 		if card.get("cleanse", false):
-			value += 2.0 * (player.get_status("poison") + player.get_status("bleed"))
+			value += 2.0 * player.get_status("poison")
 			for effect in ["weak", "frail", "vulnerable"]:
 				if player.get_status(effect) > 0:
 					value += 4.0
@@ -971,8 +969,8 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 			extra += int(follow.get("damage", 0)) * hits / 2
 		match run.hero_id:
 			"tiger":
-				if special == "bleed_burst":
-					extra += 2 * int(debuffs.get("bleed", 0))
+				if card.type == "attack" and follow.has("combo"):
+					extra += int(follow.combo.get("damage", 0))
 				if special == "double_if_vulnerable" and debuffs.has("vulnerable"):
 					extra += 8
 			"chimp":
@@ -984,7 +982,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				extra += int(buffs.get("soar", 0)) * (hits * 2 + (4 if special == "soar_burst" else 0))
 			"shark":
 				if buffs.has("submerge") and player.get_status("submerge") == 0:
-					extra += 3 * hits + (8 if special == "double_if_submerged" else 0)
+					extra += 8 if special == "double_if_submerged" else 0
 			"wolf":
 				if special in ["alpha_pack_burst","pack_burst","trigger_pack","double_pack"]:
 					extra += 3 * int(buffs.get("pack", 0))

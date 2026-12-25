@@ -18,6 +18,9 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	# Three players exercise Explorer and the shared Emperor weakness together.
 	var host_level := 0 if count == 3 else 2
 	main._title_screen._select_level(host_level if host and not again else 1)
+	if test_balance and count == 2 and not host:
+		var unlock = root.get_node("Compendium")
+		for id in unlock.SHARK_UNLOCK_HEROES: unlock.act1_boss_beaten_heroes[id] = true
 	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
 		if test_balance and slot == 3: comp.slayer_victory = true
@@ -67,6 +70,8 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		if room_dir != "":
 			assert(net.room_code.length() == 12)
 	var wanted := ["tiger", "chimp", "duo", "armadillo"][slot] as String
+	if test_balance and count == 2 and not host:
+		wanted = "shark"
 	if test_balance and slot == 3:
 		wanted = "python"
 	if test_balance and count == 3 and slot == 2:
@@ -133,6 +138,11 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		assert(blessing._continue_btn.visible)
 		if slot == 1:
 			run.add_relic("cursed_fang")
+			if not test_balance: run.add_relic("ivory_heart")
+		if test_balance and count == 2:
+			run.deck.clear()
+			for id in (["bleed_slash", "bleed_slash"] if host else ["serrated_bite", "serrated_bite"]):
+				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 		if test_balance and slot == 3:
 			run.deck.clear()
 			run.add_relic("opal_husk")
@@ -176,6 +186,10 @@ func _test() -> void:
 	net = main.coop
 	screen = net.local
 	await _connect_pair(false)
+	var before_max = run.max_hp
+	var pulses := []
+	run.relic_triggered.connect(func(id):
+		if id == "ivory_heart": pulses.append(id))
 	if count == 3:
 		assert(run.knows_path() and not run.mystery_chests.is_empty())
 		print("SHARED PATH PASS")
@@ -223,6 +237,7 @@ func _test() -> void:
 		assert(not screen.hand.any(func(card): return card.id == "solar_flare"))
 		assert(run.deck[-2].id == "young_sapling" and run.deck[-2].block == 14)
 		print("GENERATED CARDS PASS")
+	var asked_skip := false
 	var saw_party_status := false
 	var turn := 0
 	if host:
@@ -230,6 +245,12 @@ func _test() -> void:
 			await process_frame
 	while net.fighting:
 		await process_frame
+		if count == 3 and slot == 1 and screen.victory_active and not asked_skip and screen._banner_label.text == "VICTORY!":
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			screen._input(click)
+			asked_skip = true
 		if net.status.visible and (is_instance_valid(net.ally) or is_instance_valid(net.ally_rows)):
 			saw_party_status = true
 		for node in screen.get_children():
@@ -261,11 +282,18 @@ func _test() -> void:
 					member._on_end_turn_pressed()
 					assert(not member.is_player_turn)
 				print("IMMEDIATE COMMIT PASS")
+	if count == 3 and slot == 1:
+		assert(asked_skip)
+		print("GUEST SKIP PASS")
 	assert(saw_party_status)
 	print("PARTY STATUS PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
 	assert(main._reward_screen.offer.cards.size() == (1 if slot == 1 else 3))
+	assert(pulses.size() == (1 if slot == 1 else 0))
+	if slot == 1:
+		assert(run.max_hp == before_max + 1)
+		print("GUEST VICTORY RELIC PASS")
 	var hp = run.hp
 	main._reward_screen.finished.emit(false)
 	while not net.voting_open:
@@ -317,15 +345,17 @@ func _test() -> void:
 	await create_timer(0.4).timeout
 	main._return_to_title()
 	await create_timer(0.4).timeout
-	await _connect_pair(false, false, count >= 3)
+	await _connect_pair(false, false, true)
 	net.vote(run.get_available_next_node_ids()[0])
 	while not net.fighting: await process_frame
-	if count == 3:
+	if count == 2:
+		await _check_predators()
+	elif count == 3:
 		await _check_party_balance()
 	elif count == 4:
 		await _check_python_guest()
 	if host:
-		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == "chimp").front()
+		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == ("shark" if count == 2 else "chimp")).front()
 		victim._receive_party_damage(10000, true, "Defeat test")
 		victim._check_combat_end()
 	while not main._end_modal.visible:
@@ -341,6 +371,33 @@ func _test() -> void:
 			player.stop()
 	await create_timer(0.2).timeout
 	quit()
+
+func _check_predators() -> void:
+	while not screen.is_player_turn or net.pending: await process_frame
+	var enemy = screen.enemies[0]
+	if host:
+		enemy.max_hp = 200
+		enemy.hp = 100
+		enemy.block = 0
+		enemy.statuses.clear()
+		net._publish()
+		while not screen.teammates[0].turn_ready: await process_frame
+		assert(enemy.hp == 63)
+		# Two Shark attacks cannot prime the Tiger's Combo.
+		for damage in [7, 14]:
+			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
+			screen._play_card(screen.hand[0], enemy)
+		assert(enemy.hp == 42)
+		print("TIGER COMBO PASS")
+	else:
+		while enemy.max_hp != 200: await process_frame
+		for damage in [21, 16]:
+			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
+			screen._play_card(screen.hand[0], enemy)
+			while net.pending: await process_frame
+		assert(enemy.hp == 63)
+		print("SHARK GUEST PASS")
+		screen._on_end_turn_pressed()
 
 # A real guest plays all three Python mechanics. The host checks the shared
 # enemy and the guest state before allowing the scripted team defeat.
@@ -413,6 +470,7 @@ func _verify_transitions() -> void:
 					net.vote(nid)
 					await create_timer(0.04).timeout
 			main._combat_screen:
+				if host and screen.victory_active: screen._skip_victory = true
 				if host and not screen.combat_over:
 					for enemy in screen._living_enemies():
 						enemy.receive_damage(10000, true)

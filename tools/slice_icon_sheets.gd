@@ -36,7 +36,7 @@ func _run() -> void:
 	]
 	var s3_map := [
 		["potions", "healing_brew"], ["potions", "fear_potion"], ["statuses", "vulnerable"], ["statuses", "weak"],
-		["statuses", "frail"], ["statuses", "strength"], ["statuses", "dexterity"], ["statuses", "bleed"],
+		["statuses", "frail"], ["statuses", "strength"], ["statuses", "dexterity"], null, # Retired status slot. Keep the sheet aligned.
 		["statuses", "poison"], ["statuses", "thorns"], ["statuses", "metallicize"], ["statuses", "ritual"],
 		["statuses", "artifact"], ["statuses", "regen"], ["statuses", "noxious"], ["statuses", "thousand_cuts"],
 	]
@@ -97,6 +97,7 @@ func _process_sheet(path: String, cols: int, rows: int, mapping: Array) -> void:
 	var ch: int = sh / rows if sheet_img != null else 64
 
 	for i in range(mapping.size()):
+		if mapping[i] == null: continue
 		var cat: String = mapping[i][0]
 		var id: String = mapping[i][1]
 		var out_path := OUT_BASE + cat + "/" + id + ".png"

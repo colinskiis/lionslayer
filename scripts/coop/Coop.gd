@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-20"
+const BEACON := "LionSlayer-LAN-21"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -619,6 +619,8 @@ func _receive(kind: String, data: Array) -> void:
 				return
 			guest.ready = true
 			_try_map()
+		elif kind == "skip_victory" and fighting and local.victory_active:
+			local._skip_victory = true
 		elif kind == "action" and fighting and data.size() == 5:
 			_apply_action(data, guest)
 		return
@@ -694,6 +696,18 @@ func _receive(kind: String, data: Array) -> void:
 					_fight(data[1], node.type)
 				else:
 					main._on_map_node_selected(node)
+		"relic":
+			if fighting and data.size() == 1:
+				RunState.trigger_relic(data[0])
+		"reward_text":
+			if fighting and data.size() == 1:
+				local._show_reward(data[0])
+		"victory":
+			if fighting:
+				local.victory_active = true
+				local.player_view.play_roar_anim()
+				local._show_turn_banner("VICTORY!")
+				AudioManager.set_act_music(RunState.act_index)
 		"state":
 			if fighting:
 				_sync(data)
@@ -718,11 +732,14 @@ func begin(continuing: bool) -> void:
 			party_ids.append(g.hero)
 		for id in guests:
 			_send("begin", [key, level, party_size, party_ids, guests[id].slot], id)
-		for guest in guests.values():
+		for id in guests:
+			var guest: Dictionary = guests[id]
 			var remote := CombatScreen.new()
 			remote.secondary = true
 			remote.run_state = preload("res://scripts/core/RunState.gd").new()
 			remote.add_child(remote.run_state)
+			remote.run_state.relic_triggered.connect(_relay_relic.bind(id))
+			remote.reward_text.connect(_relay_reward.bind(id))
 			remote.leader = local
 			local.teammates.append(remote)
 			guest.screen = remote
@@ -917,7 +934,23 @@ func _fight(ids: Array, kind: String, saved_guide := -1) -> void:
 	main._show_screen(local)
 	local.start_combat(ids, kind)
 
+func _relay_relic(relic_id: String, id: int) -> void:
+	if fighting and hosting:
+		_send("relic", [relic_id], id)
+
+func _relay_reward(label: String, id: int) -> void:
+	if fighting and hosting:
+		_send("reward_text", [label], id)
+
+func announce_victory() -> void:
+	_publish()
+	_send("victory", [])
+
+func request_victory_skip() -> void:
+	_send("skip_victory", [])
+
 func finish_fight(won: bool) -> void:
+	local.victory_active = false
 	if hosting:
 		_publish()
 		_send("result", [won])
@@ -1063,6 +1096,8 @@ func _sync(data: Array) -> void:
 		if data[2].attacks_played_this_turn > local.attacks_played_this_turn:
 			local.player_view.play_attack_lunge(1.0)
 		AudioManager.play("card_play")
+	var before_hp := local.player_view.hp
+	var before_max := local.player_view.max_hp
 	_restore(RunState, RUN_FIELDS, data[1])
 	for id in data[8]:
 		if not RunState.has_relic(id):
@@ -1076,16 +1111,22 @@ func _sync(data: Array) -> void:
 		if card.has("token_icon"):
 			Compendium.mark_card(card.id)
 	_sync_fighter(local.player_view, data[3])
+	# Max HP carries its own source label, including the heal it grants.
+	if local.turn_number > 0 and local.player_view.max_hp == before_max and local.player_view.hp > before_hp:
+		local.player_view.spawn_floating_text("+%d HP" % (local.player_view.hp - before_hp), UITheme.COL_EMERALD)
 	for i in local.enemies.size():
 		_sync_fighter(local.enemies[i], data[4][i])
 	_show_party(data[5], data[6])
 	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
 		_restore(local, HAND, data[2])
-		if new_turn:
+		if local.combat_over:
+			if local.player_view.dead or not local._living_enemies().is_empty():
+				local._show_turn_banner("DEFEATED")
+			else:
+				local.victory_active = true
+		elif new_turn:
 			local._animate_card_draw(local.hand.duplicate())
 			local._show_turn_banner("YOUR TURN")
-		elif local.combat_over:
-			local._show_turn_banner("DEFEATED" if local.player_view.dead or not local._living_enemies().is_empty() else "VICTORY!")
 		elif not local.is_player_turn and not local.turn_ready:
 			local._show_turn_banner("TURN ENDED")
 	else:
