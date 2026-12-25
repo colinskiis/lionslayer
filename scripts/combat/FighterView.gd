@@ -50,7 +50,7 @@ const STATUS_INFO := {
 	"destiny":{"gift":"destiny_thread","desc":"Your next Attack resolves three times."},
 	"free_power":{"label":"Second Sight","gift":"second_sight","desc":"Your next Power costs 0 Energy."},
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
-	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. Constrict spends it for damage and 1 Block per stack. Shed spends it for Block and clears debuffs."},
+	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. At 3 or more, Constrict spends 3 for +12 damage and Shed spends 3 for +12 Block."},
 	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
@@ -62,6 +62,7 @@ const STATUS_INFO := {
 	"ritual": {"icon": "🔥", "color": Color(0.95, 0.78, 0.22), "desc": "Gains X Strength at the start of each turn."},
 	"artifact": {"icon": "✨", "color": Color(0.88, 0.84, 0.45), "desc": "Negates the next X debuffs."},
 	"regen": {"icon": "❤", "color": Color(0.95, 0.45, 0.62), "desc": "Heals X HP at start of turn, then decreases by 1."},
+	"venom": {"icon_id": "poison", "color": Color("5cefa9"), "desc": "Your Attack hits apply X Poison each."},
 	"noxious": {"icon": "☁", "color": Color(0.35, 0.88, 0.48), "desc": "Applies X Poison to all enemies at start of turn."},
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": KeywordTooltip.KEYWORD_DEFS.Climb.desc},
@@ -613,6 +614,8 @@ func update_ui() -> void:
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
 		if k == "slither":
 			lbl.text = "Slither %d/%d" % [val, MAX_SLITHER]
+		if k == "venom":
+			lbl.text = "Venom %d" % val
 		if k == "crystal":
 			lbl.text = "%d/3 · %d dmg" % [val, 11 + get_status("resonance")]
 		lbl.add_theme_font_size_override("font_size", 12)
@@ -655,7 +658,7 @@ func play_attack_lunge(_dir_x: float) -> void:
 		_rig.play_attack()
 
 func play_shed() -> void:
-	spawn_floating_text("Shed Skin!", Color("abffeb"))
+	spawn_floating_text("Shed!", Color("abffeb"))
 	# Fire Molt spends Slither and attacks with the same card.
 	if _rig and _rig._anim_state != "attack":
 		_rig.play_roar()

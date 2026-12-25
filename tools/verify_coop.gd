@@ -20,6 +20,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	main._title_screen._select_level(host_level if host and not again else 1)
 	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
+		if test_balance and slot == 3: comp.slayer_victory = true
 		var required = comp.DUO_UNLOCK_HEROES if slot == 2 else comp.ARMADILLO_UNLOCK_HEROES
 		for id in required:
 			comp.act3_boss_beaten_heroes[id] = true
@@ -66,7 +67,9 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		if room_dir != "":
 			assert(net.room_code.length() == 12)
 	var wanted := ["tiger", "chimp", "duo", "armadillo"][slot] as String
-	if test_balance and slot == 2:
+	if test_balance and slot == 3:
+		wanted = "python"
+	if test_balance and count == 3 and slot == 2:
 		wanted = "eagle"
 	if not again:
 		while not net.lobby.visible or net.party_size < count:
@@ -130,7 +133,14 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		assert(blessing._continue_btn.visible)
 		if slot == 1:
 			run.add_relic("cursed_fang")
-		if test_balance and not host:
+		if test_balance and slot == 3:
+			run.deck.clear()
+			run.add_relic("opal_husk")
+			for id in ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]:
+				var card = root.get_node("GameData").make_card_instance(id)
+				card.opening = id != "python_vines"
+				run.add_card_to_deck(card)
+		if test_balance and count == 3 and not host:
 			# Give both guests predictable opening hands before the host imports them.
 			run.deck.clear()
 			if slot == 1:
@@ -307,11 +317,13 @@ func _test() -> void:
 	await create_timer(0.4).timeout
 	main._return_to_title()
 	await create_timer(0.4).timeout
-	await _connect_pair(false, false, count == 3)
+	await _connect_pair(false, false, count >= 3)
 	net.vote(run.get_available_next_node_ids()[0])
 	while not net.fighting: await process_frame
 	if count == 3:
 		await _check_party_balance()
+	elif count == 4:
+		await _check_python_guest()
 	if host:
 		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == "chimp").front()
 		victim._receive_party_damage(10000, true, "Defeat test")
@@ -329,6 +341,31 @@ func _test() -> void:
 			player.stop()
 	await create_timer(0.2).timeout
 	quit()
+
+# A real guest plays all three Python mechanics. The host checks the shared
+# enemy and the guest state before allowing the scripted team defeat.
+func _check_python_guest() -> void:
+	if slot == 3:
+		while not screen.is_player_turn or net.pending: await process_frame
+		var player = screen.player_view
+		assert(player.get_status("slither") == 1 and screen.hand.size() == 5)
+		var ids = ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]
+		for i in ids.size():
+			var card = screen.hand.filter(func(c): return c.id == ids[i]).front()
+			if i == 2: assert(screen._calc_card_block(card) == 15)
+			if i == 3: assert(screen._calc_card_damage(card,screen.enemies[0]) == 21)
+			screen._play_card(card,screen.enemies[0] if card.target == "enemy" else null)
+			while net.pending: await process_frame
+			assert(player.get_status("slither") == [4,6,3,0,0,0][i])
+		assert(player.block == 21 and screen.enemies[0].get_status("poison") == 6)
+		screen._on_end_turn_pressed()
+	if host:
+		var snake = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
+		while not snake.turn_ready: await process_frame
+		assert(snake.player_view.block == 21 and snake.player_view.get_status("slither") == 0)
+		assert(snake.player_view.get_status("venom") == 2 and screen.player_view.get_status("venom") == 0)
+		assert(screen.enemies[0].get_status("poison") == 6)
+		print("PYTHON GUEST PASS")
 
 func _check_party_balance() -> void:
 	for turn in range(1, 5):

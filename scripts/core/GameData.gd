@@ -221,9 +221,9 @@ func _init_heroes() -> void:
 			"max_hp": 74, "energy": 3, "gold": 99,
 			"starter_relic": "river_knot", "sprite": ART_HERO + "hero_python.png",
 			"accent": Color("52e6a1"),
-			"description": "Build up to 6 Slither across turns. Spend it on Constrict for damage and 1 Block per stack, or Shed Skin for Block and a fresh start without debuffs.",
+			"description": "Bank up to 6 Slither. Spend 3 to Constrict for +12 damage or Shed for +12 Block. Venom cards build Poison instead.",
 			"starter_deck": [
-				"python_snap", "python_snap", "python_snap", "python_poised",
+				"python_snap", "python_snap", "python_veil", "python_poised",
 				"python_curl", "python_curl", "python_curl",
 				"python_glide", "python_shed", "python_constrict",
 			],
@@ -1333,6 +1333,11 @@ func _bonus_text(card: Dictionary) -> String:
 		"weak", "poison", "bleed": return "+%d damage if the enemy has %s." % [amount, condition.capitalize()]
 		_: return "+%d damage if you have %s." % [amount, condition.capitalize()]
 
+func _block_text(card: Dictionary, amount: String, preview_blk: int) -> String:
+	if preview_blk < 0 and card.has("block_per_constrict"):
+		return "Gain %s Block + %d per Constrict card in your deck." % [amount, card.block_per_constrict]
+	return "Gain %s Block." % amount
+
 func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
@@ -1353,7 +1358,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 			parts.append("Deal %s damage %d times%s." % [dmg_str, hits, (" to " + target_str) if target_str != "" else ""])
 		else:
 			parts.append("Deal %s damage%s." % [dmg_str, (" to " + target_str) if target_str != "" else ""])
-	if card.has("block") or (card.has("constrict") and preview_blk > 0):
+	if card.has("block"):
 		var base_blk := int(card.get("block", 0))
 		var blk := preview_blk if preview_blk >= 0 else base_blk
 		var blk_str := str(blk)
@@ -1361,7 +1366,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 			blk_str = "[color=#4dff79][b]%d[/b][/color]" % blk
 		elif preview_blk >= 0 and blk < base_blk:
 			blk_str = "[color=#ff524d][b]%d[/b][/color]" % blk
-		parts.append("Gain %s Block." % blk_str)
+		parts.append(_block_text(card, blk_str, preview_blk))
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
@@ -1376,6 +1381,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 			match k:
 				"ritual":
 					parts.append("At start of turn, gain %d Strength." % val)
+				"venom":
+					parts.append("Each Attack hit applies %d Poison." % val)
 				"noxious":
 					parts.append("At start of turn, apply %d Poison to ALL." % val)
 				"thousand_cuts":
@@ -1475,9 +1482,9 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 			parts.append("Deal %d damage %d times%s." % [dmg, hits, (" to " + target_str) if target_str != "" else ""])
 		else:
 			parts.append("Deal %d damage%s." % [dmg, (" to " + target_str) if target_str != "" else ""])
-	if card.has("block") or (card.has("constrict") and preview_blk > 0):
+	if card.has("block"):
 		var blk := preview_blk if preview_blk >= 0 else int(card["block"])
-		parts.append("Gain %d Block." % blk)
+		parts.append(_block_text(card, str(blk), preview_blk))
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
@@ -1492,6 +1499,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 			match k:
 				"ritual":
 					parts.append("At start of turn, gain %d Strength." % val)
+				"venom":
+					parts.append("Each Attack hit applies %d Poison." % val)
 				"noxious":
 					parts.append("At start of turn, apply %d Poison to ALL." % val)
 				"thousand_cuts":
@@ -1580,9 +1589,11 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 func _describe_tricks(card: Dictionary, preview_blk: int, preview_dmg: int) -> Array[String]:
 	var parts: Array[String] = []
 	if card.has("constrict"):
-		parts.append("Constrict. Spend all Slither (+%d damage and 1 Block each)." % card.constrict if preview_blk < 0 else "Constrict spends all Slither.")
+		parts.append("Constrict.")
 	if card.has("shed"):
-		parts.append("Shed. Spend all Slither (+%d Block each)." % card.shed if preview_blk < 0 else "Shed spends all Slither to cleanse.")
+		parts.append("Shed.")
+	if card.get("cleanse", false):
+		parts.append("Remove all debuffs.")
 	if card.has("raise_cap"):
 		parts.append("Raise both Ant caps by %d this combat." % card.raise_cap)
 	if card.get("guard_ants", false):
@@ -1951,7 +1962,7 @@ func _init_encounters() -> void:
 func _init_relics() -> void:
 	const LIVING_DECK_HP := 3
 	var list := [
-		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither each turn. Spend 6 Slither at once to gain 1 Strength and 1 Dexterity for this combat.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither at the start of each turn. Keep up to 6 between turns.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Python only. Draw 1 card each time you spend Slither to Shed.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "ember_talon", "name": "Raking Claw", "rarity": "uncommon", "desc": "Tiger only. Your first Attack each turn applies 2 Bleed to its targets.", "hero": "tiger", "color": Color("65e4b4")},
 		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Chimp only. Gain 5 Block on your first Climb card each turn.", "hero": "chimp", "color": Color("65e4b4")},
@@ -2407,13 +2418,15 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.get("slash", false):
 		tags.append("Slash")
 	if card.has("build"):
-		tags.append(card.build)
+		tags.append(card.build + " build" if card.get("hero") == "python" else card.build)
 	if card.has("partner"):
 		tags.append(str(card.partner).capitalize())
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
 	var description := get_card_description(card).to_lower()
 	for keyword in ["Slither", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Bleed", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+		if keyword == "Constrict" and not card.has("constrict"):
+			continue
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)
 	return tags

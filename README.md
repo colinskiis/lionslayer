@@ -153,7 +153,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 ## Features
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
-  - **Rivercoil (Python)** — Build Slither for Constrict or Shed Skin.
+  - **Rivercoil (Python)** — Spend Slither on Constrict or Shed, or stack Poison with Venom.
   - **Bengal Ravager (Tiger)** — Strength, Bleed, heavy strikes
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
@@ -168,7 +168,15 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 
 ### Rivercoil the Python
 
-Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither each turn. Bank up to 6 between turns. Spending all 6 at once with Constrict or Shed grants 1 Strength and 1 Dexterity for the rest of combat. This bonus stacks and applies after the card resolves. Every Constrict attack spends all Slither and grants 1 Block per stack spent, once per card regardless of target count. The starting Constrict also grants 4 base Block and deals 3 extra damage per stack. Shed Skin spends it for 3 extra Block per stack and clears Weak, Vulnerable, Frail, Poison and Bleed when you spend at least 1. Both cards work at zero stacks for their base effect. Hand previews include the bonus. Other cards have different rates.
+Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither at the start of each turn. You keep up to 6 between turns. At 3 or more, playing a card with the **Constrict** or **Shed** keyword automatically spends 3. Below 3, the card still works and you keep your Slither. Your hand shows the current damage and Block totals.
+
+Python has ten reward cards in each build. Mix them freely.
+
+- **Constrict** adds 12 damage to each target for one payment. Golden Spiral protects you without spending Slither. It grants 4 Block (9 upgraded) plus 2 for every card with the Constrict keyword in your permanent deck. Each copy counts.
+- **Shed** adds 12 Block. Opal Husk draws a card when you spend Slither this way. To clear debuffs, play Shed Skin or Fresh Start. Neither needs Slither.
+- **Venom** uses Poison and repeated hits. Venom Drop applies Weak as well as Poison. Vine Runner grants 6 Block once before its three hits. With Emerald Moon in play, each hit applies 2 Poison. Distill doubles the target’s Poison.
+
+In co-op, each player keeps their own Slither and powers. Poison belongs to the enemy, so Distill can double Poison applied by a teammate.
 
 Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards. The Tiger gets Raking Claw, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone, along with six new finds. Wild Honeycomb and Porcupine Quills aid survival. Sparrow Whistle and Copper Buckle draw cards. Spotted Fang poisons enemies and Rainbow Scarab rewards five-card turns.
 

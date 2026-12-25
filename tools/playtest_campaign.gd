@@ -1,6 +1,7 @@
 extends SceneTree
 
 # Launched by tools/run_playtest.py, which isolates saves and skips presentation delays.
+const PythonDeck = preload("res://scripts/core/PythonCards.gd")
 const BUILDS := {
 	"tiger": {
 		"Bleed": ["bleed_slash", "blood_scent", "hemorrhage", "king_slayer", "primal_wrath"],
@@ -39,7 +40,7 @@ const BUILDS := {
 		"Scent Hunt": ["rake_and_run", "ember_ambush"],
 		"Fetch": [],
 	},
-	"python": {"Constrict": [], "Slither": [], "Shed": []},
+	"python": {"Constrict": [], "Shed": [], "Venom": []},
 	"armadillo": {
 		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
 	},
@@ -248,7 +249,8 @@ func _card_value(card: Dictionary) -> float:
 	var debuffs: Dictionary = card.get("debuffs", {})
 	var area: bool = card.get("target") == "all_enemies"
 	var damage := float(card.get("damage", 0)) * int(card.get("hits", 1))
-	var value := damage * (1.25 if area else 0.73) + float(card.get("block", 0)) * 0.85
+	var block := int(card.get("block", 0)) + PythonDeck.spiral_block(card, run.deck)
+	var value := damage * (1.25 if area else 0.73) + block * 0.85
 	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
 	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
 	value += float(card.get("climb", 0)) * 4.8
@@ -265,7 +267,7 @@ func _card_value(card: Dictionary) -> float:
 		"slither": 2.6, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
-		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
+		"thousand_cuts": 5.2, "noxious": 6.0, "venom": 8.5, "regen": 2.5, "artifact": 1.0,
 	}
 	for status in buffs:
 		value += float(buff_values.get(status, 0.0)) * int(buffs[status])
@@ -291,8 +293,11 @@ func _card_value(card: Dictionary) -> float:
 			value += 4.0
 		"climb_counter":
 			value += 2.5
-	# Rate the usual payoff, not a full six-stack bank on every play.
-	value += 2.1 * int(card.get("constrict", 0)) + 1.7 * int(card.get("shed", 0))
+	# Only count a fraction of the bonus when drafting a spender.
+	if card.has("constrict") or card.has("shed"):
+		value += PythonDeck.BONUS * 0.45
+	if card.get("cleanse", false): value += 3.0
+	if card.get("bonus_if") == "poison": value += 0.5 * int(card.bonus_damage)
 	if run.hero_id == "anteater":
 		value += 2.5 * (int(card.get("hatch", 0)) + int(card.get("black_hatch", 0)))
 		value += 2.0 * int(card.get("raise_cap", 0))
@@ -312,7 +317,7 @@ func _draft_value(card: Dictionary) -> float:
 		for owned in run.deck:
 			balance += int(owned.get("buffs", {}).get("slither", 0))
 			if owned.has("constrict") or owned.has("shed"):
-				balance -= 2
+				balance -= PythonDeck.SPEND
 		if balance <= 0 and card.get("buffs", {}).has("slither"):
 			value += 4.0
 		elif balance > 2 and (card.has("constrict") or card.has("shed")):
@@ -832,6 +837,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 			damage_value += 1.6 if not debuffs.is_empty() else 0.0
 			continue
 		var added_poison := int(debuffs.get("poison", 0))
+		if card.type == "attack":
+			added_poison += player.get_status("venom") * int(card.get("hits",1))
 		if special == "multiply_poison":
 			added_poison += poison * (int(card.get("special_val", 2)) - 1)
 		var added_bleed := int(debuffs.get("bleed", 0))
@@ -896,7 +903,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	var scaling := {
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
-		"thousand_cuts": 1.75, "noxious": 2.0, "regen": 0.65, "artifact": 0.70,
+		"thousand_cuts": 1.75, "noxious": 2.0, "venom": 3.0, "regen": 0.65, "artifact": 0.70,
 	}
 	for status in buffs:
 		value += float(scaling.get(status, 0.0)) * int(buffs[status]) * turns_left
@@ -938,15 +945,15 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 	var gain := mini(6 - bank, int(buffs.get("slither", 0)))
 	if run.hero_id == "python":
 		value += gain * minf(2.4, turns)
-		if card.has("shed") and bank > 0:
+		if card.get("cleanse", false):
 			value += 2.0 * (player.get_status("poison") + player.get_status("bleed"))
 			for effect in ["weak", "frail", "vulnerable"]:
 				if player.get_status(effect) > 0:
 					value += 4.0
-			if run.has_relic("opal_husk"):
+		if bank >= PythonDeck.SPEND and (card.has("constrict") or card.has("shed")):
+			value -= minf(turns, 1.5) * PythonDeck.SPEND
+			if card.has("shed") and run.has_relic("opal_husk"):
 				value += 2.5
-		if card.has("constrict") or card.has("shed"):
-			value -= minf(turns, 1.5) * bank
 	if run.hero_id == "duo" and combat._is_partner_switch(card):
 		if run.has_relic("tandem_bell") and not combat._starter_triggers.has("bell"):
 			remaining += 1
@@ -994,8 +1001,12 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				if special == "shell_bash":
 					extra += 2 * mini(10 - player.get_status("plating"), int(buffs.get("plating", 0)))
 			"python":
-				extra += gain * int(follow.get("constrict", 0))
-				if follow.has("shed"):
-					extra += mini(int(threat), gain * int(follow.shed))
+				if bank < PythonDeck.SPEND and bank + gain >= PythonDeck.SPEND:
+					if follow.has("constrict"): extra += PythonDeck.BONUS
+					if follow.has("shed"): extra += mini(int(threat), PythonDeck.BONUS)
+				extra += hits * int(buffs.get("venom", 0))
+				if debuffs.has("poison"):
+					if special == "multiply_poison": extra += int(debuffs.poison)
+					if follow.get("bonus_if") == "poison": extra += int(follow.bonus_damage)
 		best = maxf(best, extra)
 	return value + .72 * best

@@ -24,9 +24,11 @@ const KEYWORD_DEFS := {
 	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
-	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed spend all of it."},
-	"Constrict": {"color": Color("ffd16f"), "desc": "Spend all Slither for extra damage and 1 Block per stack. Hand totals include this Block once, even against multiple enemies."},
-	"Shed": {"color": Color("a3ffea"), "desc": "Spend all Slither for extra Block. Spending at least 1 also clears Weak, Vulnerable, Frail, Bleed and Poison."},
+	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail, Bleed and Poison. No Slither required."},
+	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed each use 3 if available."},
+	"Constrict": {"color": Color("ffd16f"), "desc": "If you have 3 Slither, spend 3 for +12 damage per enemy. Your hand shows the total."},
+	"Constrict card": {"color": Color("ffd16f"), "desc": "Count each copy with the Constrict keyword in your permanent deck. Golden Spiral spends no Slither."},
+	"Shed": {"color": Color("a3ffea"), "desc": "If you have 3 Slither, spend 3 for +12 Block. Your hand shows the total."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
@@ -56,6 +58,8 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var width := 412 if AudioManager.reading_size >= 16 else 322
 	var found: Array[String] = []
 	for kw in KEYWORD_DEFS.keys():
+		if kw == "Constrict" and not card.has("constrict"):
+			continue
 		if desc.contains(kw):
 			found.append(kw)
 

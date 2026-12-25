@@ -187,6 +187,36 @@ static func run_all(bot):
 	assert(s.checkpoint() == together and f.enemies[0] == f.teammates[2].enemies[0])
 	tests.append("four-seat joint turn, shared enemies and private hands")
 
+	var chimp = f.teammates[0]
+	var python = f.teammates[2]
+	var enemy = f.enemies[0]
+	f.hand = bot._cards(["tiger_strike"])
+	chimp.hand = bot._cards(["toxic_spit"])
+	python.hand = bot._cards(["python_moon","python_vines","python_reflect"])
+	python._play_card(python.hand[0], null)
+	chimp._play_card(chimp.hand[0], enemy)
+	f._play_card(f.hand[0], enemy)
+	assert(enemy.get_status("poison") == 5)
+	var poisoned = s.checkpoint()
+	python._play_card(python.hand[0], enemy)
+	assert(enemy.get_status("poison") == 11)
+	python._play_card(python.hand[0], enemy)
+	assert(enemy.get_status("poison") == 22)
+	s.resume(poisoned)
+	assert(s.checkpoint() == poisoned and python.player_view.get_status("venom") == 2)
+	tests.append("Venom stays private, Distill uses shared Poison, both survive restore")
+	python.hand = bot._cards(["python_vortex"])
+	python.run_state.deck.append_array(bot._cards(["python_drop","python_sand"]))
+	var spiral = python.hand[0]
+	var shield = python._calc_card_block(spiral)
+	assert(shield == 4 + 2 * python.run_state.deck.filter(func(c): return c.has("constrict")).size())
+	var hp_guard = python.player_view.block
+	python._play_card(spiral, enemy)
+	assert(python.player_view.block == hp_guard + shield and f.player_view.block == 0)
+	s.resume(poisoned)
+	assert(s.checkpoint() == poisoned)
+	tests.append("Golden Spiral counts only its owner's deck and protects only that hero")
+
 	bot.config.allies = ["armadillo","anteater","python"]
 	bot._scenario("tiger",["boss_lion_emperor"],[],[])
 	var shell = f.teammates[0]
@@ -197,19 +227,19 @@ static func run_all(bot):
 	assert(colony.max_hp == initial_hp + 3 and r.living_deck_gain() == 0)
 	var snake = f.teammates[2]
 	shell.hand = bot._cards(["armadillo_burning_arc"])
-	snake.hand = bot._cards(["python_constrict"])
+	snake.hand = bot._cards(["python_constrict","python_veil"])
 	snake._buff_player("slither", 5)
 	var setup = s.checkpoint()
 	shell._play_card(shell.hand[0],null)
 	snake._play_card(snake.hand[0],f.enemies[0])
 	assert(shell.player_view.get_status("plating") == 4)
-	assert(snake.player_view.get_status("strength") == 1)
-	assert(snake.player_view.get_status("dexterity") == 1)
+	assert(snake.player_view.get_status("slither") == 3 and snake.player_view.block == 0)
+	snake._play_card(snake.hand[0],null)
+	assert(snake.player_view.get_status("slither") == 0 and snake.player_view.block == 15)
 	for member in s.party():
 		if member != shell: assert(member.player_view.get_status("plating") == 0)
-		if member != snake:
-			assert(member.player_view.get_status("strength") == 0)
-			assert(member.player_view.get_status("dexterity") == 0)
+		assert(member.player_view.get_status("strength") == 0 and member.player_view.get_status("dexterity") == 0)
+		if member != snake: assert(member.player_view.get_status("slither") == 0)
 	s.resume(setup)
 	assert(s.checkpoint() == setup)
 	tests.append("co-op Impact, Living Deck and River Knot belong to the acting hero")

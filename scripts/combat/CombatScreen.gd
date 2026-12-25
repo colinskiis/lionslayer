@@ -1,6 +1,7 @@
 class_name CombatScreen
 extends Control
 
+const Rivercoil = preload("res://scripts/core/PythonCards.gd")
 const Blessings = preload("res://scripts/combat/BlessingCombat.gd")
 
 # On the host, the second hand uses its own run and the same enemy nodes.
@@ -806,8 +807,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null) -> int:
 		dmg *= 2.0
 	if run_state.slash_active():
 		dmg += int(card.get("slash_damage", 0))
-	if card.has("constrict"):
-		dmg += int(card.constrict) * player_view.get_status("slither")
+	if card.has("constrict") and _slither_ready():
+		dmg += Rivercoil.BONUS
 	if _is_partner_switch(card):
 		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
@@ -851,21 +852,18 @@ func _calc_hit_damage(card: Dictionary, target: FighterView) -> int:
 			damage += floori(damage * 0.15)
 	return damage
 
-# Constrict grants its separate Block once after hitting all targets.
-func _calc_card_block(card: Dictionary) -> int:
-	var base := _base_card_block(card)
-	if card.has("constrict"):
-		return maxi(0, base) + player_view.get_status("slither")
-	return base
+func _slither_ready() -> bool:
+	return player_view.get_status("slither") >= Rivercoil.SPEND
 
-func _base_card_block(card: Dictionary) -> int:
+func _calc_card_block(card: Dictionary) -> int:
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	blk += Rivercoil.spiral_block(card, run_state.deck)
 	if run_state.slash_active():
 		blk += int(card.get("slash_block", 0))
-	if card.has("shed"):
-		blk += int(card.shed) * player_view.get_status("slither")
+	if card.has("shed") and _slither_ready():
+		blk += Rivercoil.BONUS
 	if card.get("special") == "bank":
 		blk += player_view.get_status("momentum")
 	if _is_partner_switch(card):
@@ -969,7 +967,7 @@ func _refresh_all_ui() -> void:
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
 	if card.has("constrict") or card.has("shed"):
-		return player_view.get_status("slither") > 0
+		return _slither_ready()
 	if card.get("fetch", false) and _fetch_index() >= 0:
 		return true
 	match card.get("special"):
@@ -1586,22 +1584,13 @@ func _play_card(card: Dictionary, target: FighterView) -> void:
 		_refresh_all_ui()
 
 func _spend_slither(shed: bool) -> void:
-	var stacks := player_view.get_status("slither")
-	if stacks == 0:
+	if not _slither_ready():
 		return
-	player_view.add_status("slither", -stacks)
-	_entries.append("%s · Spent %d Slither" % ["Shed Skin" if shed else "Constrict", stacks])
-	# Reward a full spend after every target has taken the previewed damage.
-	if stacks == FighterView.MAX_SLITHER and run_state.has_relic("river_knot"):
-		_buff_player("strength", 1)
-		_buff_player("dexterity", 1)
-		run_state.trigger_relic("river_knot")
+	player_view.add_status("slither", -Rivercoil.SPEND)
+	_entries.append("%s · Spent %d Slither" % ["Shed" if shed else "Constrict", Rivercoil.SPEND])
 	if not shed:
-		player_view.gain_block(stacks)
 		player_view.spawn_floating_text("Constrict!", Color("ffcc5d"))
 		return
-	for debuff in ["weak", "frail", "vulnerable", "poison", "bleed"]:
-		player_view.add_status(debuff, -player_view.get_status(debuff))
 	player_view.play_shed()
 	AudioManager.play("buff")
 	if run_state.has_relic("opal_husk"):
@@ -1636,7 +1625,7 @@ func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kille
 	# The return cut starts by the jaw, above the low end of the downward rake.
 	var center := enemy._rig.get_global_rect().get_center() + Vector2(-21, -16 if upward else 19)
 	CombatVFX.hero_hit(self, center, upward, strong, damage == 0, swing.bite, swing.effect, swing.accent)
-	if swing.poisons and not killed:
+	if (swing.poisons or player_view.get_status("venom") > 0) and not killed:
 		CombatVFX.spawn_on(self, center, "poison", Color(0.32, 0.95, 0.36))
 	if swing.bleeds and not killed:
 		CombatVFX.spawn_on(self, center, "bleed", Color("e62b36"))
@@ -1716,7 +1705,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 
 	# Block
 	if card.has("block"):
-		var blk := _base_card_block(card)
+		var blk := _calc_card_block(card)
 		player_view.gain_block(blk)
 		AudioManager.play("block")
 	if card.get("id") == "wind_feather":
@@ -1773,6 +1762,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 					if dmg >= 12:
 						_shake_arena(7.0)
 					AudioManager.play("slash" if dmg < 14 else "heavy_hit")
+				if is_attack and not t.dead and player_view.get_status("venom") > 0:
+					_apply_debuff(t, "poison", player_view.get_status("venom"))
 				# Enemy Thorns retaliation
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
@@ -1799,6 +1790,10 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	if not repeated:
 		_march_ants(card)
 
+	if card.get("cleanse", false):
+		for status in Rivercoil.CLEANSE:
+			player_view.add_status(status, -player_view.get_status(status))
+		player_view.play_shed()
 	# Resolve all hits and Block against the same Slither amount, then spend once.
 	if card.has("constrict") or card.has("shed"):
 		_spend_slither(card.has("shed"))
