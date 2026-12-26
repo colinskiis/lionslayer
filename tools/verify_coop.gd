@@ -56,6 +56,7 @@ func _prepare_opener(test_balance: bool) -> void:
 				run.add_card_to_deck(root.get_node("GameData").make_card_instance("canopy_leap"))
 		else:
 			run.add_relic("sky_ring")
+			run.add_relic("iron_bracer")
 			for id in ["wind_feather", "eagle_strike", "eagle_strike"]:
 				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 
@@ -451,6 +452,8 @@ func _check_party_balance() -> void:
 			await process_frame
 		assert(run.base_energy == (4 if slot == 1 else 3) and screen.energy == run.base_energy)
 		var player = screen.player_view
+		if slot == 2:
+			assert(player.get_status("metallicize") == 3 and player.block == 3)
 		assert(not screen._starter_triggers.has("glide") and not screen._starter_triggers.has("climbs"))
 		if slot == 1 and turn == 1:
 			for n in range(1, 4):

@@ -58,7 +58,7 @@ const STATUS_INFO := {
 	"dexterity": {"icon": "🪶", "color": Color(0.28, 0.85, 0.65), "desc": "Increases Block gained from cards by X."},
 	"poison": {"icon": "☠", "color": Color(0.32, 0.92, 0.34), "desc": "Takes X damage at start of turn, then decreases by 1."},
 	"thorns": {"icon": "🌵", "color": Color(0.42, 0.78, 0.35), "desc": "Deals X damage back whenever hit by an Attack."},
-	"metallicize": {"icon": "⚙", "color": Color(0.68, 0.76, 0.88), "desc": "Gains X Block at the end of turn."},
+	"metallicize": {"icon": "⚙", "color": Color(0.68, 0.76, 0.88), "desc": "Gains X Block at the start of each turn."},
 	"ritual": {"icon": "🔥", "color": Color(0.95, 0.78, 0.22), "desc": "Gains X Strength at the start of each turn."},
 	"artifact": {"icon": "✨", "color": Color(0.88, 0.84, 0.45), "desc": "Negates the next X debuffs."},
 	"regen": {"icon": "❤", "color": Color(0.95, 0.45, 0.62), "desc": "Heals X HP at start of turn, then decreases by 1."},

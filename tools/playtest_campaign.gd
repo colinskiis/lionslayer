@@ -639,7 +639,7 @@ func _unblocked_threat() -> float:
 	for enemy in combat._living_enemies():
 		incoming += _enemy_attack(enemy)
 	var player = combat.player_view
-	var exposed := maxf(0.0, incoming - run.cub_hp - player.block - player.get_status("metallicize"))
+	var exposed := maxf(0.0, incoming - run.cub_hp - player.block)
 	exposed = maxf(0.0, exposed - player.get_status("plating") - mini(5, player.get_status("soar")))
 	return exposed * (1.0 - 0.01 * player.climb_dodge_pct) if run.cub_hp == 0 else exposed
 

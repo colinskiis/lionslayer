@@ -266,6 +266,7 @@ func _run_checks() -> void:
 		await _check_hero_after_defeat(main, errors)
 		await _check_art_update(main, rs, gd, errors)
 		await _check_gifts(main, rs, gd, errors)
+		await _check_metallicize(main, rs, gd, errors)
 		await _check_event_cards(main, rs, gd, errors)
 
 		# Restore previous profiles & Compendium save cleanly
@@ -766,6 +767,35 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 		errors.append("Fetch bonus carried to the next turn")
 	cs.stop_combat()
 
+func _check_metallicize(main, rs, gd, errors: Array[String]) -> void:
+	main._on_hero_chosen("tiger")
+	var cs = main._combat_screen
+	main._show_screen(cs)
+	rs.relics.clear()
+	rs.add_relic("iron_bracer")
+	cs.start_combat(["lioness_scout"], "combat")
+	var player = cs.player_view
+	var enemy = cs.enemies[0]
+	if player.block != 3:
+		errors.append("Iron Bracer should grant Block on the opening turn")
+	var card = gd.make_card_instance("blood_frenzy")
+	cs.hand.append(card)
+	cs._play_card(card, null)
+	cs._commit_end_turn()
+	if player.get_status("metallicize") != 7 or player.block != 3:
+		errors.append("Bloodplate should grant Metallicize without extra Block this turn")
+	enemy.current_intent = {"type":"defend_buff", "block":20, "buffs":{"metallicize":4}, "label":"Gorge Armor"}
+	await cs._run_enemy_turns()
+	if player.block != 7 or enemy.block != 20:
+		errors.append("Only Metallicize present at turn start should grant Block")
+	rs.add_relic("mangrove_roots")
+	cs._commit_end_turn()
+	enemy.current_intent = {"type":"defend", "block":5, "label":"Guard"}
+	await cs._run_enemy_turns()
+	if player.block != 12 or enemy.block != 9:
+		errors.append("Metallicize should stack with retained Block and enemy defense")
+	cs.stop_combat()
+
 func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 	var screen = main._blessing_screen
 	var gifts = load("res://scripts/core/GuardianGifts.gd")
@@ -777,7 +807,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		screen.open_blessing()
 		var boss = gd.ENEMIES[gd.ENCOUNTERS[gd.ACTS[act].boss_encounter][0]]
 		if act == 0:
-			if screen._hdr_label.text != "KAZI" or screen._title_label.text != "the Ancient Tusker" or screen.guardian_for(act).sprite != gd.ART_HERO + "npc_ancient_tusker.png":
+			if screen._hdr_label.text != "KAZI" or screen._title_label.text != "the Ancient Tusker" or screen.guardian_for(act).sprite != gd.ART_HERO + "npc_ancient_tusker_hd.png":
 				errors.append("Kazi must give the first blessing")
 			if boss.id != "boss_sun_mane":
 				errors.append("The Sun-Mane Warden must remain the Act I boss")
@@ -807,6 +837,9 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 					errors.append("Exclusive relic offered elsewhere: " + id)
 				seen[id] = true
 			screen.open_blessing({"guide":index})
+			var portrait: Texture2D = screen._npc_rig._tex
+			if not portrait or portrait.get_height() < 2 * screen._npc_rig.custom_minimum_size.y:
+				errors.append("Undersized blessing portrait at 2×: " + giver)
 			var rolled = screen.offers.duplicate(true)
 			screen.open_blessing(screen.resume_info())
 			if rolled != screen.offers or rolled.size() != 3 or not rolled.all(func(g): return not g.has("relic") or g.relic in ids):
@@ -911,9 +944,17 @@ func _check_spirit_relics(main, rs, gd, errors: Array[String]) -> void:
 	main._show_screen(cs)
 	var shop = main._shop_screen._relic_pool()
 	rs.relics.clear()
+	# The treasure picker displays 104 logical pixels per icon, doubled on Retina.
+	for id in gd.RELICS:
+		var art := UITheme.icon("relics", id)
+		if not art:
+			errors.append("Missing relic art: " + id)
+			continue
+		if gd.RELICS[id].rarity in ["starter", "common", "uncommon", "rare"] and mini(art.get_width(), art.get_height()) < 208:
+			errors.append("Low resolution relic art: " + id)
 	for id in UITheme.SPIRIT_RELICS:
-		if not UITheme.icon("relics", id) or (id in shop) != (gd.RELICS[id].rarity != "guardian"):
-			errors.append("Relic art or shop pool: " + id)
+		if (id in shop) != (gd.RELICS[id].rarity != "guardian"):
+			errors.append("Relic shop pool: " + id)
 		rs.add_relic(id)
 	rs.take_damage(10)
 	cs.start_combat(["boss_lion_emperor"], "boss")
@@ -927,7 +968,7 @@ func _check_spirit_relics(main, rs, gd, errors: Array[String]) -> void:
 		cs._start_player_turn()
 		if turn == 2 and (enemy.get_status("vulnerable") != 2 or player.get_status("metallicize") != 2 or player.get_status("thorns") != 3 or player.block != 5 or rs.hp != 72 or cs.hand.size() != 6 or cs.energy != 5):
 			errors.append("Spirit turn 2 bonuses")
-		if turn == 3 and (enemy.get_status("weak") != 2 or player.block != 15 or rs.hp != 76 or cs.hand.size() != 7 or cs.energy != 5):
+		if turn == 3 and (enemy.get_status("weak") != 2 or player.block != 17 or rs.hp != 76 or cs.hand.size() != 7 or cs.energy != 5):
 			errors.append("Spirit turn 3 bonuses")
 	if player.get_status("strength") != 7 or cs.energy != 4 or cs.hand.size() != 7:
 		errors.append("Repeating spirit bonuses")

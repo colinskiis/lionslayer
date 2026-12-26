@@ -130,6 +130,17 @@ static func load_tex(path: String) -> Texture2D:
 		_icon_cache[path] = tex
 	return tex
 
+const TREASURE_RELICS := [
+	"acacia_bark", "cheetah_claw", "amber_shard", "cracked_fang",
+	"thorny_collar", "swift_anklet", "hunters_compass", "crimson_vial",
+	"venom_gland", "lion_tooth", "iron_bracer", "ancestral_mask",
+	"herbal_pouch", "war_drum", "bone_talisman", "golden_mane",
+]
+const STARTER_RELICS := [
+	"savage_fang", "jungle_charm", "storm_plume",
+	"serrated_tooth", "lunar_fang", "sunscale",
+]
+
 const WILD_RELICS := [
 	"river_knot", "opal_husk", "ember_talon", "vine_knot",
 	"sky_ring", "reef_fin", "moon_paw", "amber_ant",
@@ -187,6 +198,18 @@ const EDIT_ICONS := [
 ]
 
 static func icon(category: String, id: String) -> Texture2D:
+	if category == "relics" and id in TREASURE_RELICS:
+		var atlas := preload("res://assets/art/icons/relics/treasure_relics.png")
+		var index := TREASURE_RELICS.find(id)
+		# Centre the 310px tiles between the painted gutters.
+		var x: int = [8, 318, 625, 944][index % 4]
+		var y: int = [4, 316, 630, 943][floori(index / 4.0)]
+		return _atlas_icon(id, atlas, Rect2(x, y, 310, 310))
+	if category == "relics" and id in STARTER_RELICS:
+		var atlas := preload("res://assets/art/icons/relics/starter_relics.png")
+		var index := STARTER_RELICS.find(id)
+		var cell := atlas.get_size() / Vector2(3, 2)
+		return _atlas_icon(id, atlas, Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell))
 	if category == "relics" and gift_cards.has(id):
 		return blessing_art(gift_cards[id])
 	if category == "relics" and id in EDIT_ICONS:
@@ -233,6 +256,8 @@ static func menu_button() -> Button:
 static func make_icon(category: String, id: String, px: int = 20) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = icon(category, id)
+	if category == "relics" and (id in TREASURE_RELICS or id in STARTER_RELICS):
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if category == "relics" and gift_cards.has(id):
 		var art := tr.texture as AtlasTexture
 		var mat := ShaderMaterial.new()

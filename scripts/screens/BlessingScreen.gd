@@ -63,6 +63,7 @@ func _build_ui() -> void:
 	glow.tween_property(aura, "modulate:a", 1.0, 2.6)
 
 	_npc_rig = FighterRig.new()
+	_npc_rig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_npc_rig.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_npc_rig.pivot_offset = Vector2(GUARDIAN_SIZE.x / 2, 0)
 	_npc_rig.offset_left = -GUARDIAN_SIZE.x / 2
@@ -279,7 +280,7 @@ static func guardian_for(act_idx: int, index := 0) -> Dictionary:
 	return {
 		"giver": guide[0].get_slice(",", 0),
 		"title": guide[0].get_slice(", ", 1),
-		"bg": act.bg, "sprite": GameData.ART_HERO + guide[1] + ".png", "color": act.accent,
+		"bg": act.bg, "sprite": GameData.ART_HERO + guide[1] + "_hd.png", "color": act.accent,
 		"dialogue": "“" + guide[2] % GameData.HEROES[RunState.hero_id].name + "”",
 	}
 
@@ -310,8 +311,11 @@ func open_blessing(saved: Dictionary = {}) -> void:
 	_hdr_label.text = g.giver.to_upper()
 	_title_label.text = g.title
 	_hdr_label.add_theme_color_override("font_color", g["color"].lightened(0.28))
-	var npc_tex := UITheme.load_tex(str(g["sprite"]))
-	_npc_rig.setup(npc_tex, GUARDIAN_SIZE.x, GUARDIAN_SIZE.y, false)
+	# Let the previous large portrait leave memory when the rig changes guardians.
+	var npc_tex := load(g.sprite) as Texture2D
+	# Leave room for Kazi’s tusks and Safi’s lantern above the dialogue.
+	var portrait_height := 456.0 if g.giver in ["Kazi", "Safi"] else GUARDIAN_SIZE.y
+	_npc_rig.setup(npc_tex, GUARDIAN_SIZE.x, portrait_height, false)
 	_npc_rig.play_roar()
 
 	_dialogue_label.text = str(g["dialogue"])

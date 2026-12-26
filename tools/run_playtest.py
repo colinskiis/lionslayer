@@ -95,9 +95,9 @@ def prepare(project):
         "_set_atmosphere",
     )))
     edit(project, "scripts/ui/UITheme.gd", lambda src: re.sub(
-        r"static func load_tex\(path: String\) -> Texture2D:.*?const WILD_RELICS",
-        "static var blank := PlaceholderTexture2D.new()\nstatic func load_tex(path: String) -> Texture2D:\n\tblank.size = Vector2(1200, 1200)\n\treturn blank\n\nconst WILD_RELICS",
-        src, flags=re.S))
+        r"^(static func load_tex\(path: String\) -> Texture2D:\n)(?:\t[^\n]*\n|\n)+",
+        "static var blank := PlaceholderTexture2D.new()\n\\1\tblank.size = Vector2(1200, 1200)\n\treturn blank\n\n",
+        src, flags=re.MULTILINE))
     edit(project, "scripts/core/AudioManager.gd",
          lambda src: strip_presentation(src, ("play", "set_act_music", "_ready")))
     edit(project, "scripts/screens/MapScreen.gd",

@@ -622,6 +622,7 @@ func _start_player_turn() -> void:
 		if player_view.get_status("climb") > 0:
 			player_view.climb_dodge_pct = FighterView.climb_chance(0)
 		player_view.block = mini(5, player_view.block) if run_state.has_relic("mangrove_roots") else 0
+	player_view.gain_block(player_view.get_status("metallicize"))
 	var gained := max_energy - energy
 	energy = max_energy
 	for relic in TURN_RELICS:
@@ -2027,11 +2028,8 @@ func _commit_end_turn() -> void:
 	_guardian_state.erase("reserve")
 	Blessings.end_turn(self)
 
-	# Player end-of-turn Pack strikes, Metallicize
 	if player_view.get_status("pack") > 0:
 		_trigger_pack_attacks(1)
-	if player_view.get_status("metallicize") > 0:
-		player_view.gain_block(player_view.get_status("metallicize"))
 	_resolve_soar()
 	_resolve_shell()
 
@@ -2144,6 +2142,7 @@ func _run_enemy_turns() -> void:
 		if e.block > 0:
 			e.block = 0
 			e.update_ui()
+		e.gain_block(e.get_status("metallicize"))
 		var intent: Dictionary = e.current_intent
 		var mtype: String = str(intent.get("type", "attack"))
 		_entries.append(e.display_name + " · " + str(intent.get("label", mtype)))
@@ -2167,9 +2166,6 @@ func _run_enemy_turns() -> void:
 			if generation != _combat_generation:
 				return
 
-		# Enemy end-of-turn Metallicize
-		if not e.dead and e.get_status("metallicize") > 0:
-			e.gain_block(e.get_status("metallicize"))
 		if not e.dead:
 			e.decay_debuffs()
 			e.pick_next_intent()

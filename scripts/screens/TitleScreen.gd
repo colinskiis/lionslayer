@@ -187,6 +187,7 @@ func _build_ui() -> void:
 	info_col.add_child(rel_row)
 
 	_relic_icon = TextureRect.new()
+	_relic_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_relic_icon.custom_minimum_size = Vector2(44, 44)
 	_relic_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_relic_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

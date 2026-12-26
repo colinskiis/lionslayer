@@ -13,7 +13,7 @@ const KEYWORD_DEFS := {
 	"Dexterity": {"color": Color(0.28, 0.88, 0.66), "desc": "Increases Block gained from cards by X."},
 	"Poison": {"color": Color(0.36, 0.94, 0.36), "desc": "Takes X damage (piercing Block) at start of turn, then decreases by 1."},
 	"Thorns": {"color": Color(0.45, 0.82, 0.38), "desc": "Deals X damage back whenever hit by an Attack."},
-	"Metallicize": {"color": Color(0.70, 0.78, 0.90), "desc": "Gains X Block at the end of each turn."},
+	"Metallicize": {"color": Color(0.70, 0.78, 0.90), "desc": "Gains X Block at the start of each turn."},
 	"Ritual": {"color": Color(0.96, 0.80, 0.24), "desc": "Gains X Strength at the start of each turn."},
 	"Artifact": {"color": Color(0.90, 0.86, 0.48), "desc": "Negates the next X debuffs applied."},
 	"Regen": {"color": Color(0.96, 0.48, 0.64), "desc": "Heals X HP at the start of turn, then decreases by 1."},
