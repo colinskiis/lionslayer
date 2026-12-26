@@ -204,10 +204,8 @@ func _choose_blessing() -> void:
 			screen._card_pick_row.get_child(0).pressed.emit()
 		else:
 			_pick_card(screen._card_pick_row, "blessing", -INF)
-	if not screen._continue_btn.visible:
+	if not screen.completed or game._current_screen != game._map_screen:
 		failure = "Blessing choice unfinished"
-		return
-	screen._continue_btn.pressed.emit()
 
 func _choose_room() -> void:
 	var best := {}
@@ -285,9 +283,9 @@ func _card_value(card: Dictionary) -> float:
 			value += 6.0
 		"soar_burst", "double_if_submerged":
 			value += 7.0
-		"energy_if_pack", "energy_if_soar", "energy_if_submerged":
+		"energy_if_pack", "energy_after_attack", "energy_if_soar", "energy_if_submerged":
 			value += 4.0
-		"pack_burst", "alpha_pack_burst", "trigger_pack", "double_pack":
+		"pack_burst", "alpha_pack_burst", "trigger_pack":
 			value += 10.0
 		"heal_from_exhaust":
 			value += 4.0
@@ -301,7 +299,7 @@ func _card_value(card: Dictionary) -> float:
 	if run.hero_id == "anteater":
 		value += 2.5 * (int(card.get("hatch", 0)) + int(card.get("black_hatch", 0)))
 		value += 2.0 * int(card.get("raise_cap", 0))
-		if card.get("recall_ants", false) or card.get("double_ants", false):
+		if card.get("double_ants", false):
 			value += 4.0
 	value -= float(card.get("cost", 0)) * 4.4
 	value -= float(card.get("health_cost", 0)) * 0.95
@@ -798,7 +796,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	var climbs := int(combat._starter_triggers.get("climbs",0))
 	if card.has("climb") and run.has_relic("vine_knot") and climbs == 0:
 		possible_block += 5.0
-	if run.hero_id == "anteater" and (card.type in ["skill","power"] or card.get("guard_ants", false) or card.get("recall_ants", false)):
+	if run.hero_id == "anteater" and (card.type in ["skill","power"] or card.get("guard_ants", false)):
 		possible_block += combat._guardian_state.black_ants
 	if card.id == "wind_feather":
 		possible_block += player.get_status("feather_guard")
@@ -876,7 +874,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	var refunded: bool = (
 		(special == "energy_if_soar" and player.get_status("soar") > 0)
 		or (special == "energy_if_submerged" and player.get_status("submerge") > 0)
-		or (special == "energy_if_pack" and player.get_status("pack") > 0)
+		or combat._wolf_refund(card)
 	)
 	if refunded:
 		energy_after += 1
@@ -885,8 +883,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += float(card.get("add_cards", []).size()) * 4.2
 	if player.get_status("thousand_cuts") > 0:
 		value += float(alive.size() * player.get_status("thousand_cuts"))
-	if special == "trigger_pack" or special == "double_pack":
-		value += 2.3 * player.get_status("pack") * (int(card.get("special_val", 1)) if special == "trigger_pack" else turns_left)
+	if special == "trigger_pack":
+		value += 2.3 * player.get_status("pack") * int(card.get("special_val", 1))
 	value -= 0.7 * combat._soar_cost(card) * maxf(0.0, turns_left - 1.0)
 	if special == "climb_counter" and player.get_status("climb_counter") == 0:
 		value += minf(turns_left, 3.0)
@@ -982,12 +980,12 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				if buffs.has("submerge") and player.get_status("submerge") == 0:
 					extra += 8 if special == "double_if_submerged" else 0
 			"wolf":
-				if special in ["alpha_pack_burst","pack_burst","trigger_pack","double_pack"]:
+				if special in ["alpha_pack_burst","pack_burst","trigger_pack"]:
 					extra += 3 * int(buffs.get("pack", 0))
 			"anteater":
 				var colony: Dictionary = combat._guardian_state
-				if colony.red_ants_out and card.type in ["skill","power"]:
-					extra += hits * mini(colony.ant_cap, colony.red_ants + 1)
+				if card.has("hatch"):
+					extra += hits * mini(colony.ant_cap - colony.red_ants, int(card.hatch))
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
 					extra += int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))

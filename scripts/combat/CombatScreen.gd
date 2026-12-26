@@ -40,6 +40,7 @@ var last_partner: String = ""
 var _starter_triggers := {}
 var _guardian_state := {}
 const BASE_ANT_CAP := 5
+var _partner_label := Label.new()
 var _red_label := Label.new()
 var _black_label := Label.new()
 var _climb_counter_used: bool = false
@@ -218,6 +219,11 @@ func _build_layout() -> void:
 		colony.add_child(label)
 	_red_label.add_theme_color_override("font_color", Color("ff907b"))
 	_black_label.add_theme_color_override("font_color", Color("c0deff"))
+	_partner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_partner_label.add_theme_font_size_override("font_size", 14)
+	_partner_label.add_theme_constant_override("outline_size", 4)
+	_partner_label.hide()
+	colony.add_child(_partner_label)
 	left_col.add_child(colony)
 	left_col.add_child(log_button)
 	left_col.add_child(orb_center)
@@ -317,7 +323,6 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 		_guardian_state.ant_cap = BASE_ANT_CAP
 		_guardian_state.red_ants = 2
 		_guardian_state.black_ants = 2
-		_guardian_state.red_ants_out = false
 	max_energy = run_state.base_energy
 
 	var act := run_state.get_current_act()
@@ -745,11 +750,9 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 		"poison", "weak": return target != null and target.get_status(condition) > 0
 		_: return player_view.get_status(condition) > 0
 
-# Colony position belongs to this hand, so co-op partners have independent trails.
+# Resolve each card with the colony it started with. Recruits join afterwards.
 func _ant_bonus(card: Dictionary) -> int:
 	if not _guardian_state.has("red_ants") or card.get("type") != "attack":
-		return 0
-	if _guardian_state.red_ants_out and not card.get("trail_strike", false):
 		return 0
 	return int(_guardian_state.red_ants) * (2 if card.get("double_ants", false) else 1)
 
@@ -758,28 +761,18 @@ func _march_ants(card: Dictionary) -> void:
 		return
 	var red: int = _guardian_state.red_ants
 	var black: int = _guardian_state.black_ants
-	var recall: bool = card.type in ["skill", "power"] or card.get("recall_ants", false)
 	if card.type == "attack":
 		var bonus := _ant_bonus(card)
 		if bonus > 0:
 			CombatVFX.march(self, player_view.get_impact_center(), red, false)
 			_entries.append("Red Ants · +%d damage per hit" % bonus)
-		_guardian_state.red_ants_out = true
-	if recall or card.get("guard_ants", false):
+	if card.type in ["skill", "power"] or card.get("guard_ants", false):
 		CombatVFX.march(self, player_view.get_impact_center(), black, true)
 		player_view.gain_block(black)
 		_entries.append("Black Ants · +%d Block" % black)
 
-	# New recruits join after the hits and guard, alongside normal colony growth.
 	var add_red := int(card.get("hatch", 0))
 	var add_black := int(card.get("black_hatch", 0))
-	if recall and _guardian_state.red_ants_out:
-		_guardian_state.red_ants_out = false
-		add_red += 1
-		_entries.append("Red Ants return")
-	if card.type in ["skill", "power"] and not _starter_triggers.has("black_ants"):
-		_starter_triggers.black_ants = true
-		add_black += 1
 	var cap: int = _guardian_state.ant_cap + int(card.get("raise_cap", 0))
 	_guardian_state.ant_cap = cap
 	_guardian_state.red_ants = mini(cap, red + add_red)
@@ -793,6 +786,8 @@ func _in_frenzy_range(enemy: FighterView) -> bool:
 # Slots, rather than nodes or species, survive a network snapshot and distinguish twins.
 # The two histories are private to this hand. Combo clears each turn, Tooth each fight.
 func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
+	if card.has("combo") and card.target == "self":
+		return card.combo if attacks_played_this_turn > 0 else {}
 	if card.has("frenzy") and card.target == "self":
 		return card.frenzy if enemies.any(_in_frenzy_range) else {}
 	if target == null or target.dead:
@@ -809,7 +804,7 @@ func _first_bite(card: Dictionary, target: FighterView) -> bool:
 func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dictionary = {}) -> int:
 	if not card.has("damage"):
 		return -1
-	var soar_bonus := player_view.get_status("soar") * (1 if card.get("id") == "wind_feather" else 2)
+	var soar_bonus := player_view.get_status("soar") * 2
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
 	dmg += int(bonus.get("damage", 0))
 	if bonus.get("double", false):
@@ -922,12 +917,16 @@ func _refresh_all_ui() -> void:
 					artifact -= 1
 				elif debuff == "vulnerable":
 					p_vuln = true
+	_partner_label.visible = run_state.hero_id == "duo" and not last_partner.is_empty()
+	if _partner_label.visible:
+		_partner_label.text = "Last · " + last_partner.capitalize()
+		_partner_label.add_theme_color_override("font_color", Color("8cdbff") if last_partner == "dog" else Color("ffb482"))
 	_red_label.visible = _guardian_state.has("red_ants")
 	_black_label.visible = _red_label.visible
 	if _red_label.visible:
 		var red: int = _guardian_state.red_ants
 		var cap: int = _guardian_state.ant_cap
-		_red_label.text = "Red %d/%d · %s" % [red, cap, "Away" if _guardian_state.red_ants_out else "Ready"]
+		_red_label.text = "Red %d/%d · Damage" % [red, cap]
 		_black_label.text = "Black %d/%d · Block" % [_guardian_state.black_ants, cap]
 	_refresh_energy()
 	_draw_btn.set_count(draw_pile.size())
@@ -1001,7 +1000,9 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 	if card.has("bonus_if"):
 		return living.any(func(enemy): return _bonus_ready(card, enemy))
 	var sp := str(card.get("special", ""))
-	if sp in ["pack_burst", "alpha_pack_burst", "energy_if_pack", "double_pack", "trigger_pack"] and player_view.get_status("pack") > 0:
+	if sp in ["energy_if_pack", "energy_after_attack"]:
+		return _wolf_refund(card)
+	if sp in ["pack_burst", "alpha_pack_burst", "trigger_pack"] and player_view.get_status("pack") > 0:
 		return true
 	if sp in ["double_if_submerged", "energy_if_submerged"] and player_view.get_status("submerge") > 0:
 		return true
@@ -1109,21 +1110,47 @@ func _update_arc_hover_spread() -> void:
 		tw.tween_property(cw, "rotation", target_rot, 0.11)
 		tw.tween_property(cw, "scale", target_scale, 0.11)
 
+func _wolf_refund(card: Dictionary) -> bool:
+	match card.get("special"):
+		"energy_if_pack": return player_view.get_status("pack") >= 4
+		"energy_after_attack": return attacks_played_this_turn > 0
+	return false
+
 func _soar_cost(card: Dictionary) -> int:
 	var stacks := player_view.get_status("soar")
 	if stacks <= 0 or card.get("type") != "attack":
 		return 0
 	if card.get("special") == "soar_burst":
 		return stacks
-	return 1 if card.get("id") == "wind_feather" or _starter_triggers.has("glide") else 0
+	return 1
 
 func _turn_hint(card: Dictionary) -> String:
+	if card.get("hero") == "duo":
+		var hints := PackedStringArray()
+		if card.get("fetch", false):
+			var index := _fetch_index()
+			if index < 0:
+				hints.append("No Attack to Fetch.")
+			else:
+				var refund := "" if _fetched_this_turn() else " · +1 Energy"
+				hints.append("Fetch → " + GameData.get_card_display_name(discard_pile[index]) + refund)
+		if _is_partner_switch(card):
+			if run_state.has_relic("trail_bond"):
+				var switches := int(run_state.relic_counters.get("trail_bond", 0))
+				hints.append("Switch · +%d Block" % (5 if switches == 0 else 1) + (" · 1 Scent to all" if switches == 1 else ""))
+			if run_state.has_relic("tandem_bell") and not _starter_triggers.has("bell"):
+				hints.append("Tandem Bell · +1 Energy")
+			if card.has("relay_draw"): hints.append("Draw %d extra." % card.relay_draw)
+		return "\n".join(hints)
+	if card.get("special") == "trigger_pack":
+		var hits := player_view.get_status("pack") * int(card.get("special_val", 1))
+		return "Pack · %d hits for %d total damage." % [hits, 3 * hits]
 	if card.has("climb"):
 		var plays := int(_starter_triggers.get("climbs", 0)) + 1
 		return "Dodge after play · %d%%" % FighterView.climb_chance(plays)
 	if card.get("type") == "attack" and player_view.get_status("soar") > 0:
 		var cost := _soar_cost(card)
-		return "Spends %d Soar." % cost if cost else "Keeps your Soar."
+		return "Spends %d Soar." % cost
 	return ""
 
 func _on_card_hovered(widget: CardWidget, hovered: bool) -> void:
@@ -1820,7 +1847,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			energy += 1
 			run_state.trigger_relic("stampede_horn")
 
-	# All hits and targets use the colony's position before the card.
+	# Recruit and guard once per card played.
 	if not repeated:
 		_march_ants(card)
 
@@ -1836,7 +1863,6 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		var spent := player_view.get_status("momentum")
 		if spent > 0:
 			player_view.add_status("momentum", -spent)
-			_buff_player("plating", mini(3, spent))
 
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
@@ -1845,21 +1871,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		energy += 1
 		_animate_energy_change(1)
 	# Spend once after all hits and any energy refund, before gaining new Soar.
-	# Feathers spend a stack without using the turn's free regular attack.
-	if is_attack and not repeated and player_view.get_status("soar") > 0:
-		var soar_cost := _soar_cost(card)
-		if soar_cost > 0:
-			player_view.add_status("soar", -soar_cost)
-		else:
-			_starter_triggers.glide = true
+	if is_attack and not repeated:
+		player_view.add_status("soar", -_soar_cost(card))
 	if card.get("special") == "energy_if_submerged" and player_view.get_status("submerge") > 0:
 		energy += 1
 		_animate_energy_change(1)
-	if card.get("special") == "energy_if_pack" and player_view.get_status("pack") > 0:
+	if _wolf_refund(card):
 		energy += 1
 		_animate_energy_change(1)
-	if card.get("special") == "double_pack" and player_view.get_status("pack") > 0:
-		player_view.add_status("pack", player_view.get_status("pack"))
 	if card.get("special") == "trigger_pack":
 		_trigger_pack_attacks(int(card.get("special_val", 1)))
 	if card.get("special") == "multiply_poison" and target != null and not target.dead:

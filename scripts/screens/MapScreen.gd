@@ -198,7 +198,7 @@ func refresh_map(is_peek: bool = false) -> void:
 	var act := RunState.get_current_act()
 	_bg_rect.texture = UITheme.load_tex(act["bg"])
 	_title_label.text = act["name"] + ("  (Viewing Map)" if is_peek else "")
-	_sub_label.text = act["subtitle"] + "   ·   " + RunState.LEVELS[RunState.difficulty]
+	_sub_label.visible = RunState.knows_path()
 
 	var chest := false
 	if RunState.knows_path():

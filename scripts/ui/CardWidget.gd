@@ -241,6 +241,10 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 	var ctype: String = ctype_raw.to_upper()
 	_type_label.text = (str(card_data.giver).to_upper() + " · " if card_data.has("giver") else "") + ctype
 	_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
+	if card_data.get("hero") == "duo":
+		var partner: String = card_data.get("partner", "shared")
+		_type_label.text = partner.to_upper() + " · " + ctype
+		_type_label.add_theme_color_override("font_color", Color("8cdbff") if partner == "dog" else (Color("ffb482") if partner == "cat" else UITheme.COL_GOLD))
 	if card_data.has("starlit"):
 		_type_label.text = "★  " + ctype + "  ★"
 		_type_label.add_theme_color_override("font_color",UITheme.COL_GOLD)
@@ -306,6 +310,8 @@ func _apply_frame_glow(hovered: bool) -> void:
 	if _frame_style == null:
 		return
 	var bg_col := UITheme.hero_card_tint(str(card_data.get("hero", "neutral")))
+	if card_data.has("partner"):
+		bg_col = Color("183951") if card_data.partner == "dog" else Color("542a21")
 	var border_col := UITheme.rarity_color(str(card_data.get("rarity", "common")))
 	if not playable:
 		bg_col = bg_col.darkened(0.34)

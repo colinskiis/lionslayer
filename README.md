@@ -62,7 +62,7 @@ Each hero’s energy frame dims when you have no energy left.
 
 ## Game menu
 
-Open **Menu** in the upper right to change settings, view Run History, browse the Compendium or read Comics. While choosing a profile you can open Settings or quit.
+Open **Menu** in the upper right to change settings, view Run History, browse the Compendium or read Comics. While choosing a profile you can open Settings or quit. In **Compendium → Cards**, turn on **Show undiscovered cards** to see every card and hover to compare upgrades. This leaves discovery progress unchanged.
 
 **Quit Game** closes the app. During a run, confirm **Save & Quit** to save first. To stay in the game and switch heroes or profiles, choose **Return to Title → Save & Return**. If you leave during combat, the encounter restarts when you resume.
 
@@ -130,7 +130,7 @@ While Slash has lessons left and is awake, each solo mystery has a one-in-four c
 
 ## Act gifts and treasure
 
-Each act opens at full HP. Kazi always welcomes you to Act I. Each later act randomly selects one of its three visitors for the whole party. Each hero chooses from three personal offers drawn from that visitor’s eight exclusive blessings. The three choices include at least two kinds of reward.
+Each act opens at full HP. Kazi always welcomes you to Act I. Each later act randomly selects one of its three visitors for the whole party. Each hero chooses from three personal offers drawn from that visitor’s eight exclusive blessings. The three choices include at least two kinds of reward. Every blessing leaves a relic in your bar. Hover over it to see the giver, act and any cards changed. When you finish choosing, the map opens automatically. In co-op, the party can move once everyone has chosen.
 
 | Act | Blessing givers |
 | --- | --- |
@@ -141,7 +141,7 @@ Each act opens at full HP. Kazi always welcomes you to Act I. Each later act ran
 | V · Pride Citadel | Eli, Zuri, Nala |
 
 - **Relics** can grant a persistent effect or a pair of related gifts. Recurring Energy bargains respect the Slayer and Legend cap.
-- **Legendary cards** have a preview before you commit. Only the main card joins your deck. Generated cards disappear after the fight and never grant Anteater permanent HP. See the Blessings filter in the Compendium.
+- **Legendary cards** come from relics. Preview the card before you take the relic. It grants the card once. Only the main card joins your deck. Generated cards disappear after the fight and never grant Anteater permanent HP. See the Blessings filter in the Compendium.
 - **Deck changes** let you choose individual cards. For a sacrifice, select the card to destroy first and the one to improve second. The change takes effect when you confirm or choose a replacement.
 - **Trials** track progress on the relic bar. **Boons and bargains** range from a single revival to a weakness for the Emperor. Different weaknesses stack for the party. Safi’s Hidden Path marks alternate next-row rooms in green. The party can take one such shortcut per act. The map shows whether the next mystery visit will uncover a chest.
 - The Sun-Mane Warden remains the first boss. Defeating a boss in Acts I–IV offers one ordinary relic alongside the card and gold rewards.
@@ -166,12 +166,12 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
   - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Frenzy
-  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** spectral allies
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Red Ants add 1 damage each per hit, then march out. Skills, Powers and recall attacks bring them home with one new Red Ant and grant 1 Block per Black Ant. The first Skill or Power each turn also recruits a Black Ant. Red Rally and Fire Line recruit Red Ants. Black Watch and Jaw Guard recruit Black Ants. Split Patrol recruits both. Royal Nursery raises both caps by two for the fight and recruits both colors. New recruits join after damage and Block. Tunnel Rush and Living Bridge can use the trail while the colony is away. Homeward Hook and Queen’s March bring the Ants back after attacking. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
-  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks. Lose 1 Momentum at turn end. Impact spends it all for 3 extra damage per stack and grants 1 Plating per stack, up to 3 Plating per use. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
+  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Each Red Ant adds 1 damage to every hit. Each Black Ant grants 1 Block per Skill or Power. Ants stay active until combat ends. Only cards and relics recruit more. Split Patrol and Queen’s March recruit both colors. Royal Nursery also raises both caps by two for the fight. Recruits join after damage and Block. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
+  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks. Lose 1 Momentum at turn end. Impact spends all Momentum for 3 extra damage per stack. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. Trail Bond grants 5 Block on the first Dog/Cat switch each turn and 1 on later switches. The second switch marks all enemies with 1 Scent.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of blessings and full HP restoration.
-- **543 Cards** including generated cards and evolutions, 109 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- **543 Cards** including generated cards and evolutions, 155 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
 - There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
 
 ### Rivercoil the Python
@@ -192,9 +192,11 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 
 * **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. After combat, you can take or skip one card instead of choosing from three.
 * **Climb** grants 25%, 50% or 75% dodge per hit for playing one, two or three Climb cards this turn. If Climb carries over, dodge starts at 25% and the first play refreshes it. Canopy Knot adds 5 Block on the first Climb play each turn.
-* **Soar** adds 2 damage per hit per stack. Each turn, your first regular Attack with Soar keeps it. Further regular Attacks spend 1 stack per card after all hits. Wind Feathers add 1 damage per stack and always spend 1 if available, leaving the free regular Attack available. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
+* **Soar** adds 2 damage per hit per stack. Each Attack, including a Wind Feather, spends 1 Soar after all hits unless the card says otherwise. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
 
 ### Bramble & Ember
+
+Dog cards are blue and Cat cards are amber. The last partner appears above the battle log. Hover over a card to preview switch bonuses or the Attack Fetch will return.
 
 * **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage to every hit of an Attack. The enemy loses one stack after the entire Attack. Apply Scent before a multi-hit card or spend a turn setting up Run Them Down.
 * **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring or Moonlit Relay after the retrieval for 6 extra damage per hit. Shared cards keep your current partner.
@@ -211,6 +213,6 @@ The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Li
 
 ## Tiger and Shark
 
-Tiger's Combo activates if you already played an Attack against that enemy this turn. A teammate's Attack and extra hits from the same card don't count. Savage Fang heals 6 HP after each victory.
+Tiger’s targeted Combo cards check whether you attacked that enemy this turn. Barbed Grip, Track the Wound and Red Harvest need no target and gain their Combo bonus if you attacked this turn. A teammate's Attack and extra hits from the same card don't count. Savage Fang heals 6 HP after each victory.
 
 Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Frenzy attacks check each target for half HP or less when you play the card. Blood Current, Taste of Iron and Coral Cut need no target. They gain their Frenzy bonus once if any living enemy has half its HP or less. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.

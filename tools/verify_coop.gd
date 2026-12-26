@@ -14,6 +14,51 @@ var session := 0
 func _initialize() -> void:
 	call_deferred("_test")
 
+func _prepare_opener(test_balance: bool) -> void:
+	var gifts = load("res://scripts/core/GuardianGifts.gd")
+	if not host:
+		# Force an edited card, a growing card and a generator into the
+		# guest opener to exercise the real LAN action and save paths.
+		var seed = root.get_node("GameData").make_card_instance("ancient_seed")
+		gifts.Cards.etch(seed,"block",5)
+		seed.growth = 4
+		seed.opening = true
+		run.add_card_to_deck(seed)
+		var stars = root.get_node("GameData").make_card_instance("constellation")
+		stars.opening = true
+		run.add_card_to_deck(stars)
+		if count == 3 and slot == 1:
+			run.add_relic("hidden_path")
+			run.add_relic("reed_trial")
+			run.set_relic_counter("reed_trial",1)
+			run.add_relic("kings_weakness")
+			run.set_relic_counter("kings_weakness",1)
+	if slot == 1:
+		run.add_relic("cursed_fang")
+		if not test_balance: run.add_relic("ivory_heart")
+	if test_balance and count == 2:
+		run.deck.clear()
+		for id in (["bleed_slash", "bleed_slash"] if host else ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut", "serrated_bite", "serrated_bite"]):
+			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
+	if test_balance and slot == 3:
+		run.deck.clear()
+		run.add_relic("opal_husk")
+		for id in ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]:
+			var card = root.get_node("GameData").make_card_instance(id)
+			card.opening = id != "python_vines"
+			run.add_card_to_deck(card)
+	if test_balance and count == 3 and not host:
+		# Give both guests predictable opening hands before the host imports them.
+		run.deck.clear()
+		if slot == 1:
+			run.add_relic("vine_knot")
+			for i in 3:
+				run.add_card_to_deck(root.get_node("GameData").make_card_instance("canopy_leap"))
+		else:
+			run.add_relic("sky_ring")
+			for id in ["wind_feather", "eagle_strike", "eagle_strike"]:
+				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
+
 func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	# Three players exercise Explorer and the shared Emperor weakness together.
 	var host_level := 0 if count == 3 else 2
@@ -107,10 +152,14 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		assert(blessing.guardian_for(run.act_index, blessing.guide_index).giver == "Kazi")
 		assert(gifts.matches_giver(blessing.offers, "Kazi"))
 		var option = gifts.catalog("Kazi").filter(func(o): return o.id == ("ivory_wall" if host else "light")).front()
+		# Inject deterministic fixtures after the choice, before automatic map sync.
+		blessing.finished.disconnect(main._open_map)
+		blessing.finished.connect(_prepare_opener.bind(test_balance), CONNECT_ONE_SHOT)
+		blessing.finished.connect(main._open_map)
 		blessing._apply_blessing(option)
 		if host:
 			blessing.preview.accept.pressed.emit()
-			assert(run.deck.back().id == "ivory_wall")
+			assert(run.has_relic("gift_ivory_wall"))
 		else:
 			var initial = run.deck.size()
 			var picker = blessing.picker
@@ -118,50 +167,8 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 				if picker.eligible(run.deck[i]): picker._toggle(i)
 				if picker.selected.size() == 2: break
 			picker._confirm.pressed.emit()
-			assert(run.deck.size() == initial-2)
-			# Force an edited card, a growing card and a generator into the
-			# guest opener to exercise the real LAN action and save paths.
-			var seed = root.get_node("GameData").make_card_instance("ancient_seed")
-			gifts.Cards.etch(seed,"block",5)
-			seed.growth = 4
-			seed.opening = true
-			run.add_card_to_deck(seed)
-			var stars = root.get_node("GameData").make_card_instance("constellation")
-			stars.opening = true
-			run.add_card_to_deck(stars)
-			if count == 3 and slot == 1:
-				run.add_relic("hidden_path")
-				run.add_relic("reed_trial")
-				run.set_relic_counter("reed_trial",1)
-				run.add_relic("kings_weakness")
-				run.set_relic_counter("kings_weakness",1)
-		assert(blessing._continue_btn.visible)
-		if slot == 1:
-			run.add_relic("cursed_fang")
-			if not test_balance: run.add_relic("ivory_heart")
-		if test_balance and count == 2:
-			run.deck.clear()
-			for id in (["bleed_slash", "bleed_slash"] if host else ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut", "serrated_bite", "serrated_bite"]):
-				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
-		if test_balance and slot == 3:
-			run.deck.clear()
-			run.add_relic("opal_husk")
-			for id in ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]:
-				var card = root.get_node("GameData").make_card_instance(id)
-				card.opening = id != "python_vines"
-				run.add_card_to_deck(card)
-		if test_balance and count == 3 and not host:
-			# Give both guests predictable opening hands before the host imports them.
-			run.deck.clear()
-			if slot == 1:
-				run.add_relic("vine_knot")
-				for i in 3:
-					run.add_card_to_deck(root.get_node("GameData").make_card_instance("canopy_leap"))
-			else:
-				run.add_relic("sky_ring")
-				for id in ["wind_feather", "eagle_strike", "eagle_strike"]:
-					run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
-		blessing._continue_btn.pressed.emit()
+			assert(run.has_relic("travel_light"))
+		assert(blessing.completed and main._current_screen == main._map_screen)
 	while not net.restoring.is_empty(): await process_frame
 	assert(run.hero_id == wanted and net.party_ids[net.my_slot] == wanted)
 	assert(net.party_names.size() == count and net.party_names[net.my_slot] == "Hunter %d" % (slot+1))
@@ -455,13 +462,13 @@ func _check_party_balance() -> void:
 			for i in 3:
 				var id = "wind_feather" if i == 0 else "eagle_strike"
 				var card = screen.hand.filter(func(c): return c.id == id).front()
-				assert(screen._soar_cost(card) == [1, 0, 1][i])
+				assert(screen._soar_cost(card) == 1)
 				screen._play_card(card, screen.enemies[0])
 				while net.pending: await process_frame
-				assert(player.get_status("soar") == [2, 2, 1][i])
+				assert(player.get_status("soar") == [2, 1, 0][i])
 		else:
 			assert(player.climb_dodge_pct == (25 if slot == 1 and turn == 2 else 0))
-			assert(player.get_status("soar") == (1 if slot == 2 else 0))
+			assert(player.get_status("soar") == 0)
 		if host:
 			while not screen.teammates.all(func(m): return m.turn_ready): await process_frame
 			if turn == 4: break
@@ -511,8 +518,7 @@ func _verify_transitions() -> void:
 				blessing._apply_blessing(selected)
 				if selected.has("card"): blessing.preview.accept.pressed.emit()
 				if selected.id == "kings_weakness": blessing._card_pick_row.get_child(0).pressed.emit()
-				assert(blessing._continue_btn.visible)
-				blessing._continue_btn.pressed.emit()
+				assert(blessing.completed and main._current_screen == main._map_screen)
 			main._reward_screen:
 				main._reward_screen.finished.emit(main._reward_screen._was_boss)
 			main._rest_screen:

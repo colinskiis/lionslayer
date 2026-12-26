@@ -6,7 +6,7 @@ const ART_BG := "res://assets/art/backgrounds/"
 const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
-const IMPACT_TEXT := "Spend all Momentum for +3 damage and 1 Plating per stack (max 3 Plating)."
+const IMPACT_TEXT := "Spend all Momentum for +3 damage each."
 
 var HEROES: Dictionary = {}
 var CARDS: Dictionary = {}
@@ -28,7 +28,7 @@ func _ready() -> void:
 	_init_relics()
 	_init_slash()
 	preload("res://scripts/core/BlessingCards.gd").register(CARDS)
-	preload("res://scripts/core/GuardianGifts.gd").register(RELICS)
+	preload("res://scripts/core/GuardianGifts.gd").register(RELICS, CARDS)
 	_init_potions()
 	_init_events()
 
@@ -880,7 +880,7 @@ func _init_cards() -> void:
 		{
 			"id": "moon_scent", "name": "Moon Scent", "hero": "wolf", "type": "skill", "rarity": "uncommon",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_scheme.png",
-			"draw": 2, "special": "energy_if_pack",
+			"draw": 2, "special": "energy_after_attack",
 			"upgrade": {"draw": 3}
 		},
 		{
@@ -904,7 +904,7 @@ func _init_cards() -> void:
 		{
 			"id": "pack_overrun", "name": "Pack Overrun", "hero": "wolf", "type": "skill", "rarity": "rare",
 			"cost": 2, "target": "self", "art": ART_CARD + "card_roar.png",
-			"special": "double_pack", "exhaust": true,
+			"buffs": {"pack": 4}, "exhaust": true,
 			"upgrade": {"cost": 1}
 		},
 
@@ -952,7 +952,7 @@ func _init_cards() -> void:
 		{
 			"id": "pincer_trap", "name": "Pincer Trap", "hero": "anteater", "type": "attack", "rarity": "uncommon",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_pincer_trap.png",
-			"damage": 7, "trail_strike": true, "debuffs": {"weak": 2}, "upgrade": {"damage": 10},
+			"damage": 7, "debuffs": {"weak": 2}, "upgrade": {"damage": 10},
 		},
 		{
 			"id": "twin_talons", "name": "Twin Talons", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -982,7 +982,7 @@ func _init_cards() -> void:
 		{
 			"id": "fire_line", "name": "Fire Line", "hero": "anteater", "type": "attack", "rarity": "uncommon",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_fire_line.png",
-			"damage": 7, "hatch": 1, "trail_strike": true, "upgrade": {"damage": 10},
+			"damage": 7, "hatch": 1, "upgrade": {"damage": 10},
 		},
 		{
 			"id": "jaw_guard", "name": "Jaw Guard", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1002,12 +1002,12 @@ func _init_cards() -> void:
 		{
 			"id": "homeward_hook", "name": "Homeward Hook", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_homeward_hook.png",
-			"damage": 5, "recall_ants": true, "upgrade": {"damage": 8},
+			"damage": 5, "guard_ants": true, "upgrade": {"damage": 8},
 		},
 		{
 			"id": "tunnel_rush", "name": "Tunnel Rush", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tunnel_rush.png",
-			"damage": 3, "trail_strike": true, "upgrade": {"damage": 5},
+			"damage": 3, "upgrade": {"damage": 5},
 		},
 		{
 			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1017,12 +1017,12 @@ func _init_cards() -> void:
 		{
 			"id": "living_bridge", "name": "Living Bridge", "hero": "anteater", "type": "attack", "rarity": "uncommon",
 			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_living_bridge.png",
-			"damage": 5, "trail_strike": true, "upgrade": {"damage": 8},
+			"damage": 5, "upgrade": {"damage": 8},
 		},
 		{
 			"id": "queen_march", "name": "Queen’s March", "hero": "anteater", "type": "attack", "rarity": "rare",
 			"cost": 2, "target": "enemy", "art": ART_CARD + "moundwarden_queen_march.png",
-			"damage": 7, "hits": 2, "recall_ants": true, "upgrade": {"damage": 10},
+			"damage": 7, "hits": 2, "hatch": 1, "black_hatch": 1, "upgrade": {"damage": 10},
 		},
 		{
 			"id": "split_the_mound", "name": "Split the Mound", "hero": "anteater", "type": "attack", "rarity": "common",
@@ -1382,7 +1382,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
-		parts.append("[color=#4dff9e]Climb[/color] %d." % card.climb)
+		parts.append("[color=#4dff9e]Climb[/color] for %d turn%s." % [card.climb, "" if card.climb == 1 else "s"])
 	if card.has("debuffs"):
 		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
 		for k in card["debuffs"].keys():
@@ -1437,16 +1437,16 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 			"energy_if_submerged":
 				parts.append("If you are Submerged, gain 1 Energy.")
 			"pack_burst":
-				parts.append("Deal extra damage equal to 2x your Pack.")
+				parts.append("+2 damage per Pack.")
 			"alpha_pack_burst":
-				parts.append("Deal extra damage equal to 3x your Pack.")
+				parts.append("+3 damage per Pack.")
 			"trigger_pack":
 				var tv := int(card.get("special_val", 1))
 				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
 			"energy_if_pack":
-				parts.append("If you have Pack, gain 1 Energy.")
-			"double_pack":
-				parts.append("Double your Pack.")
+				parts.append("With 4+ Pack, gain 1 Energy.")
+			"energy_after_attack":
+				parts.append("If you attacked this turn, gain 1 Energy.")
 			"climb_counter":
 				parts.append("First Climb dodge each turn hits back for 4. No stacking.")
 			"heal_from_exhaust":
@@ -1460,6 +1460,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if conditional_active and preview_blk >= 0 and card.get("frenzy", {}).has("block"):
 		# The displayed Block total already includes the bonus.
 		parts.append("Frenzy included.")
+	elif conditional_active and preview_blk >= 0 and card.get("combo", {}).has("block"):
+		parts.append("Combo included.")
 	elif card.has("combo") or card.has("frenzy") or card.has("fatal_hp"):
 		parts.append(_predator_text(card))
 	if card.has("bonus_if"):
@@ -1474,7 +1476,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if not gift_text.is_empty():
 		parts.append(gift_text)
 	parts.append_array(_describe_tricks(card, preview_blk, preview_dmg))
-	parts.append_array(_describe_partner(card))
+	parts.append_array(_describe_partner(card, true, conditional_active))
 	if card.has("slash_damage") and preview_dmg < 0:
 		parts.append("+%d damage with Slash awake." % card.slash_damage)
 	if card.has("slash_block") and preview_blk < 0:
@@ -1503,7 +1505,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
-		parts.append("Climb %d." % card.climb)
+		parts.append("Climb for %d turn%s." % [card.climb, "" if card.climb == 1 else "s"])
 	if card.has("debuffs"):
 		var tgt := "ALL enemies" if card.get("target") == "all_enemies" else "target"
 		for k in card["debuffs"].keys():
@@ -1558,16 +1560,16 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 			"energy_if_submerged":
 				parts.append("If you are Submerged, gain 1 Energy.")
 			"pack_burst":
-				parts.append("Deal extra damage equal to 2x your Pack.")
+				parts.append("+2 damage per Pack.")
 			"alpha_pack_burst":
-				parts.append("Deal extra damage equal to 3x your Pack.")
+				parts.append("+3 damage per Pack.")
 			"trigger_pack":
 				var tv := int(card.get("special_val", 1))
 				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
 			"energy_if_pack":
-				parts.append("If you have Pack, gain 1 Energy.")
-			"double_pack":
-				parts.append("Double your Pack.")
+				parts.append("With 4+ Pack, gain 1 Energy.")
+			"energy_after_attack":
+				parts.append("If you attacked this turn, gain 1 Energy.")
 			"climb_counter":
 				parts.append("For this combat, your first Climb dodge each turn deals 4 damage to the attacker. Does not stack.")
 			"heal_from_exhaust":
@@ -1619,10 +1621,6 @@ func _describe_tricks(card: Dictionary, preview_blk: int, preview_dmg: int) -> A
 		parts.append("Red Ants +%d." % card.hatch)
 	elif card.has("black_hatch"):
 		parts.append("Black Ants +%d." % card.black_hatch)
-	if card.get("recall_ants", false):
-		parts.append("Recall Red Ants and trigger Black Ants.")
-	if card.get("trail_strike", false):
-		parts.append("Red Ants also hit while away.")
 	if card.get("double_ants", false):
 		parts.append("Double the Red Ants bonus.")
 	if card.get("fetch", false):
@@ -1634,16 +1632,19 @@ func _describe_tricks(card: Dictionary, preview_blk: int, preview_dmg: int) -> A
 		"echo_strike": parts.append("+1 damage per hit for each prior Crystal burst.")
 	return parts
 
-func _describe_partner(card: Dictionary) -> Array[String]:
+func _describe_partner(card: Dictionary, in_frame := false, active := false) -> Array[String]:
 	var parts: Array[String] = []
 	if card.get("hero") != "duo":
 		return parts
 	var partner: String = card.get("partner", "")
 	if partner.is_empty():
-		parts.append("Shared card.")
+		if not in_frame: parts.append("Shared card.")
 		return parts
-	parts.append("%s card." % partner.capitalize())
+	if not in_frame: parts.append("%s card." % partner.capitalize())
 	var previous := "Cat" if partner == "dog" else "Dog"
+	if active and (card.has("relay_damage") or card.has("relay_block")):
+		parts.append("%s bonus included." % previous)
+		return parts
 	if card.has("relay_damage"):
 		parts.append("After %s: +%d damage per hit." % [previous, int(card["relay_damage"])])
 	if card.has("relay_block"):

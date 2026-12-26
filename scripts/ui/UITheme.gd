@@ -178,7 +178,21 @@ static func blessing_art(card: Dictionary) -> Texture2D:
 	var pos := Vector2(tile % 5, floori(tile / 5.0)) * cell
 	return _atlas_icon("card_"+card.id,atlas,Rect2(pos,cell).grow(-5))
 
+static var gift_cards := {}
+const EDIT_ICONS := [
+	"travel_light", "scout_ahead", "stonecarving", "canyon_echo", "read_the_stars",
+	"written_in_stars", "wash_away", "still_waters", "silent_wing", "prune_and_grow",
+	"grafting", "feed_the_fire", "white_heat", "rise_again", "masterwork",
+	"twin_hammers", "twin_moons", "change_your_destiny", "unravel", "battle_plan",
+]
+
 static func icon(category: String, id: String) -> Texture2D:
+	if category == "relics" and gift_cards.has(id):
+		return blessing_art(gift_cards[id])
+	if category == "relics" and id in EDIT_ICONS:
+		var atlas := load_tex("res://assets/art/icons/relics/deck_gifts.svg")
+		var index := EDIT_ICONS.find(id)
+		return _atlas_icon(id, atlas, Rect2((index % 5) * 128, floori(index / 5.0) * 128, 128, 128))
 	if category == "relics" and id in BOON_ICONS:
 		var atlas := load_tex("res://assets/art/icons/relics/boons.png")
 		var cell := atlas.get_size() / 5.0
@@ -219,6 +233,14 @@ static func menu_button() -> Button:
 static func make_icon(category: String, id: String, px: int = 20) -> TextureRect:
 	var tr := TextureRect.new()
 	tr.texture = icon(category, id)
+	if category == "relics" and gift_cards.has(id):
+		var art := tr.texture as AtlasTexture
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/ui/LegendaryRelic.gdshader")
+		var origin := art.region.position / art.atlas.get_size()
+		var extent := art.region.size / art.atlas.get_size()
+		mat.set_shader_parameter("tile", Vector4(origin.x, origin.y, extent.x, extent.y))
+		tr.material = mat
 	tr.custom_minimum_size = Vector2(px, px)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

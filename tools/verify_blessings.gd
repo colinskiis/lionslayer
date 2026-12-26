@@ -79,10 +79,17 @@ func _run() -> void:
 					check(rs.relic_counters.get("kings_weakness")==1,opt.id)
 				else:
 					check(rs.has_relic(opt.id),opt.id)
-				check(screen._continue_btn.visible and not screen._choices_box.visible,"Unfinished " + opt.id)
+				check(screen.completed and not screen._choices_box.visible,"Unfinished " + opt.id)
+				check(main._current_screen == main._map_screen, "No automatic map transition " + opt.id)
+				var rid = opt.relic if opt.has("relic") else opt.bonus
+				check(rs.has_relic(rid) and UITheme.icon("relics", rid) != null, "Missing relic " + rid)
+				if opt.has("edit"):
+					check(rs.report.blessings.has(rid), "Missing edit record " + rid)
 				var cards = rs.deck.duplicate(true)
 				rs.save_run({"screen":"map"})
 				rs.load_saved_run()
+				check(rs.has_relic(rid), "Lost relic " + rid)
+				rs.add_relic(rid)
 				check(cards == rs.deck,"Changed on reload " + opt.id)
 				await process_frame
 	check(ids.size()==104,"Incomplete catalog")
@@ -97,6 +104,11 @@ func _run() -> void:
 		check(screen.offers.size()==3 and screen.offers.all(func(o): return safi.has(o)), "Wrong saved offer survived: " + foreign.id)
 	screen.open_blessing({"guide":0,"offers":safi.slice(5,8)})
 	check(screen.offers==safi.slice(5,8),"Valid deck and card choices changed")
+	var old = gifts.catalog("Baro").slice(5,8)
+	old[0].erase("bonus")
+	for o in old.slice(1): o.erase("relic")
+	screen.open_blessing({"guide":1,"offers":old})
+	check(screen.offers == gifts.catalog("Baro").slice(5,8), "Pre-relic saves keep the rolled choices")
 	_check_variable_edits()
 	_check_living_deck()
 	print("Checked 104 blessings, 13 givers, 9 heroes, deck saves and choice UI")
@@ -176,7 +188,7 @@ func _check_variable_edits() -> void:
 		for i in count: picker._toggle(i)
 		check(not picker._confirm.disabled, "Unravel count %d" % count)
 		picker._confirm.pressed.emit()
-		check(screen._continue_btn.visible and rs.deck.size() == 1 and rs.deck[0].id == "battle_trance",
+		check(screen.completed and rs.deck.size() == 1 and rs.deck[0].id == "battle_trance",
 			"Unravel did not remove %d selected cards" % count)
 
 	var moons = gifts.catalog("Eli").filter(func(o): return o.id == "orbit").front()
@@ -192,7 +204,7 @@ func _check_variable_edits() -> void:
 		check(picker.eligible(card) and not picker.eligible(gd.make_card_instance("slash_nap")), "Twin Moons eligibility")
 		picker._toggle(slot)
 		picker._confirm.pressed.emit()
-		check(screen._continue_btn.visible and rs.deck.size() == slot + 2, "Twin Moons duplicate " + id)
+		check(screen.completed and rs.deck.size() == slot + 2, "Twin Moons duplicate " + id)
 		for copy in rs.deck.slice(slot):
 			check(copy.id == id and copy.cost == expected and gifts.Cards.restore(gifts.Cards.pack(copy)) == copy,
 				"Twin Moons changed cost or save data for " + id)

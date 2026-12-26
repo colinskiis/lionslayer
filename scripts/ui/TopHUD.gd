@@ -286,6 +286,11 @@ func refresh() -> void:
 			var denom := 2 if rid == "lunar_fang" else 3
 			cnt_str = " (%d/%d)" % [int(RunState.relic_counters[rid]), denom]
 		badge.tooltip_text = "%s%s: %s" % [rdata["name"], cnt_str, rdata["desc"]]
+		if rdata.has("giver"):
+			badge.tooltip_text += "\n%s · Act %d" % [rdata.giver, rdata.guardian + 1]
+			var record: String = RunState.report.get("blessings", {}).get(rid, "")
+			if not record.is_empty():
+				badge.tooltip_text += "\n" + record.trim_prefix(rdata.name + " · ")
 		var counter: Label = badge.get_node("Counter")
 		counter.visible = has_cnt or goals.has(rid)
 		counter.text = cnt_str.strip_edges().trim_prefix("(").trim_suffix(")") if goals.has(rid) else str(int(RunState.relic_counters.get(rid, 0)))

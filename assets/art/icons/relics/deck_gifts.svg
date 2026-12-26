@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="512" viewBox="0 0 640 512">
+<defs>
+ <linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fff6ba"/><stop offset=".48" stop-color="#ffa22e"/><stop offset=".75" stop-color="#9c4110"/><stop offset="1" stop-color="#ffc454"/></linearGradient>
+ <linearGradient id="ice" x2=".6" y2="1"><stop stop-color="#ecfffd"/><stop offset=".45" stop-color="#77e4f0"/><stop offset="1" stop-color="#19509f"/></linearGradient>
+ <linearGradient id="fire" x2=".4" y2="1"><stop stop-color="#fff5a9"/><stop offset=".4" stop-color="#ff9833"/><stop offset=".8" stop-color="#d62c28"/><stop offset="1" stop-color="#792033"/></linearGradient>
+ <linearGradient id="leaf" x2=".2" y2="1"><stop stop-color="#ffffa5"/><stop offset=".5" stop-color="#73d583"/><stop offset="1" stop-color="#0c5651"/></linearGradient>
+</defs>
+<g fill="url(#gold)" stroke="#301522" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<!-- Feather, spyglass, carved tablet, echo horn, star compass -->
+<g><path d="M14 114L36 77Q21 29 112 11L98 47L74 54L92 56L74 78L50 83Z"/><path d="M35 88L89 32" fill="none" stroke="#fff1ac"/></g>
+<g transform="translate(128)"><path d="M11 94L27 113L68 80L78 90L116 53L76 9L37 47L46 58Z"/><path d="M45 46L77 80M22 89L34 103M62 23L104 64" fill="none"/><ellipse cx="94" cy="30" rx="14" ry="29" transform="rotate(-42 94 30)" fill="url(#ice)"/></g>
+<g transform="translate(256)"><path fill="url(#ice)" d="M14 94L27 31L67 10L110 34L115 98L75 117L39 113Z"/><path d="M66 26L93 52L66 97L39 52ZM66 26V97M41 52H92"/></g>
+<g transform="translate(384)"><path d="M10 63Q42 105 63 42L99 67Q57 150 10 63Z"/><ellipse cx="82" cy="55" rx="26" ry="14" transform="rotate(36 82 55)" fill="#722538"/><path d="M65 27Q103 24 115 62M78 11Q112 12 122 39" fill="none" stroke="#ffdb7c" stroke-width="6"/></g>
+<g transform="translate(512)"><circle cx="64" cy="64" r="47" fill="#472453" stroke="#ffc962"/><path d="M64 6L78 49L120 64L78 79L64 122L51 79L8 64L51 49Z"/><circle cx="64" cy="64" r="12" fill="url(#ice)"/></g>
+<!-- Scroll, wave, lotus, wing, shears -->
+<g transform="translate(0 128)"><path d="M17 17H100Q121 21 111 42H92L78 110H16Q3 94 21 85L36 30H15Z"/><path d="M22 85H77M68 29L74 46L91 53L72 60L65 80L58 60L41 53L59 46Z" fill="#fff4b3"/></g>
+<g transform="translate(128 128)"><path d="M112 37Q48 -19 18 58T110 90Q36 89 78 48L93 59Z" fill="url(#ice)"/><path d="M27 80Q30 25 83 25" fill="none" stroke="#dcffff"/></g>
+<g transform="translate(256 128)"><path d="M64 106Q6 99 9 43Q34 48 64 80Q91 46 119 43Q118 97 64 106Z" fill="url(#ice)"/><path d="M64 103Q25 65 64 11Q103 65 64 103Z"/></g>
+<g transform="translate(384 128)"><path d="M15 32Q59 45 116 8Q116 42 73 54L108 46Q96 78 55 79L84 81Q58 118 13 99L30 75Z" fill="url(#ice)"/><path d="M15 32L42 69L14 101Z"/></g>
+<g transform="translate(512 128)"><path d="M39 87L107 10Q112 44 50 96ZM89 87L21 10Q16 44 78 96Z" fill="url(#leaf)"/><circle cx="34" cy="97" r="17"/><circle cx="94" cy="97" r="17"/><circle cx="64" cy="61" r="9"/></g>
+<!-- Sprout, brazier, hot blade, sunbird, faceted star -->
+<g transform="translate(0 256)"><path d="M58 112L57 63Q3 67 9 21Q59 14 64 54Q66 8 117 12Q123 58 71 63L70 112Z" fill="url(#leaf)"/><path d="M47 76H81V94H47Z"/></g>
+<g transform="translate(128 256)"><path d="M37 82Q12 61 43 27L51 47Q74 31 59 6Q119 37 91 82Z" fill="url(#fire)"/><path d="M14 69H114L83 95L94 112H34L45 95Z"/></g>
+<g transform="translate(256 256)"><path d="M31 76L79 15L116 9L109 45L51 96Z" fill="url(#fire)"/><path d="M13 65L26 57L70 101L60 114L43 93L21 117L9 104L32 82Z"/></g>
+<g transform="translate(384 256)"><path d="M64 116L44 77L13 52L5 13L53 49L64 26L82 41L73 49L123 13L114 52L84 77Z" fill="url(#fire)"/><path d="M64 91L53 66L64 54L75 66Z"/></g>
+<g transform="translate(512 256)"><path d="M9 46L35 13H94L119 46L64 115Z" fill="url(#ice)"/><path d="M10 46H118M35 13L64 115L94 13L64 46Z" fill="none"/><path d="M93 7L99 22L116 28L99 34L93 49L87 34L71 28L87 22Z"/></g>
+<!-- Paired hammers, moons, fate wheel, unraveled thread, banner -->
+<g transform="translate(0 384)"><path d="M20 102L80 40L68 27L88 8L121 43L103 62L91 51L32 116Z"/><path d="M108 102L48 40L60 27L40 8L7 43L25 62L37 51L96 116Z" fill="url(#ice)"/></g>
+<g transform="translate(128 384)"><path d="M70 9A55 55 0 1 0 94 111Q17 100 70 9Z"/><path fill="url(#ice)" d="M79 24A38 38 0 0 1 76 100Q122 57 79 24Z"/></g>
+<g transform="translate(256 384)"><path d="M64 6L81 26L108 20L104 47L123 64L104 81L108 108L81 102L64 122L47 102L20 108L24 81L5 64L24 47L20 20L47 26Z"/><circle cx="64" cy="64" r="34" fill="#48234e"/><path d="M46 81L64 39L82 81Z" fill="url(#ice)"/></g>
+<g transform="translate(384 384)"><path d="M13 28L81 9L85 25L72 30L88 85L101 81L105 97L37 117L32 101L46 96L30 43L18 44Z"/><path d="M29 46L78 32L92 78L43 93Z" fill="url(#fire)"/><path d="M45 74Q115 52 114 107" stroke="#ffc05e" fill="none"/></g>
+<g transform="translate(512 384)"><path d="M20 113V14H32V113Z"/><path d="M30 19Q67 41 113 16L98 49L115 75Q76 96 30 74Z" fill="url(#fire)"/><path d="M69 32L86 51L69 72L52 51Z"/></g>
+</g></svg>

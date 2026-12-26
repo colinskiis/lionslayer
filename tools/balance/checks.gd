@@ -232,7 +232,7 @@ static func run_all(bot):
 	var setup = s.checkpoint()
 	shell._play_card(shell.hand[0],null)
 	snake._play_card(snake.hand[0],f.enemies[0])
-	assert(shell.player_view.get_status("plating") == 4)
+	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 0)
 	assert(snake.player_view.get_status("slither") == 3 and snake.player_view.block == 0)
 	snake._play_card(snake.hand[0],null)
 	assert(snake.player_view.get_status("slither") == 0 and snake.player_view.block == 15)

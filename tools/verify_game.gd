@@ -141,6 +141,15 @@ func _run_checks() -> void:
 		main._menu._buttons.compendium.pressed.emit()
 		if not main._compendium_screen.visible or not main._combat_screen.input_blocked:
 			errors.append("Compendium failed to cover the active room")
+		var library = main._compendium_screen
+		var discovered = profiles.seen_cards.duplicate()
+		library._reveal.button_pressed = true
+		await process_frame
+		if library._grid.get_child_count() != gd.CARDS.size() or not library._grid.get_children().all(func(c): return c.has_signal("card_hovered")):
+			errors.append("Show undiscovered cards left hidden entries")
+		if profiles.seen_cards != discovered:
+			errors.append("Browsing undiscovered cards changed the profile")
+		library._reveal.button_pressed = false
 		for tab in ["cards", "enemies", "relics", "potions"]:
 			main._compendium_screen._current_tab = tab
 			main._compendium_screen._refresh()
@@ -215,6 +224,24 @@ func _run_checks() -> void:
 		if rs.deck.size() != 10 or rs.hp != 78 or not rs.has_relic("lunar_fang"):
 			errors.append("Wolf starter run mismatch")
 
+		var wolf = main._combat_screen
+		wolf.start_combat(["boss_lion_emperor"], "boss")
+		var moon = gd.make_card_instance("moon_scent")
+		var trail = gd.make_card_instance("wolf_trail_signs")
+		if wolf._wolf_refund(moon) or wolf._wolf_refund(trail):
+			errors.append("Starting Pack should not guarantee Energy")
+		wolf._resolve_card_effects(gd.make_card_instance("wolf_strike"), wolf.enemies[0])
+		if not wolf._wolf_refund(moon) or wolf._wolf_refund(trail):
+			errors.append("Moon Scent should reward a previous Attack")
+		wolf._resolve_card_effects(gd.make_card_instance("call_the_pack"), null)
+		wolf._resolve_card_effects(gd.make_card_instance("pack_overrun"), null)
+		if not wolf._wolf_refund(trail) or wolf.player_view.get_status("pack") != 8:
+			errors.append("Pack gain or Trail Signs threshold")
+		var hp_before = wolf.enemies[0].hp
+		wolf._resolve_card_effects(gd.make_card_instance("alpha_command", true), null)
+		if hp_before - wolf.enemies[0].hp != 48 or wolf.player_view.get_status("pack") != 8:
+			errors.append("Alpha Command should strike twice without consuming Pack")
+		wolf.stop_combat()
 		print("   Checking the Anteater unlock, Living Deck, and HP-cost cards...")
 		_check_anteater(main, gd, rs, comp, errors)
 		print("   Checking the Dog & Cat unlock and partner follow-ups...")
@@ -423,7 +450,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	target = cs.enemies[0]
 	var guard = cs.enemies[1]
 	var ids := ["scout_column", "tunnel_rush", "living_bridge", "homeward_hook", "soldier_swarm", "queen_march"]
-	var expected := [8, 6, 8, 5, 18, 7]
+	var expected := [8, 6, 8, 8, 16, 10]
 	for i in ids.size():
 		var card: Dictionary = gd.make_card_instance(ids[i])
 		if not gd.get_reward_card_pool("anteater").has(ids[i]) or gd.get_reward_card_pool("tiger").has(ids[i]):
@@ -440,32 +467,32 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 			errors.append("Ants damage mismatch for " + ids[i])
 		if card.target == "all_enemies" and other - guard.hp != preview:
 			errors.append("Ants did not reach all targets")
-	if cs._guardian_state.red_ants != 5 or cs._guardian_state.red_ants_out or cs.player_view.block != 4 or cs._guardian_state.black_ants != 2:
-		errors.append("Colony growth or recall Block mismatch")
+	if cs._guardian_state.red_ants != 4 or cs.player_view.block != 2 or cs._guardian_state.black_ants != 3:
+		errors.append("Colony recruitment or guard mismatch")
 	cs.start_combat(["boss_lion_emperor"], "boss")
-	if cs._guardian_state.red_ants != 2 or cs._guardian_state.red_ants_out:
+	if cs._guardian_state.red_ants != 2:
 		errors.append("Colony did not reset")
 	cs.hand.assign([rake, supper])
 	cs._play_card(rake, cs.enemies[0])
 	var before_return: int = cs.player_view.block
 	cs._play_card(supper, null)
-	if cs.player_view.block != before_return + supper.block + 2 or cs._guardian_state.red_ants != 3 or cs._guardian_state.red_ants_out:
-		errors.append("Skill did not bring Ants home")
+	if cs.player_view.block != before_return + supper.block + 2 or cs._guardian_state.red_ants != 2:
+		errors.append("Skill changed Red Ants or missed Black Ant Block")
 
-	if cs._guardian_state.black_ants != 3:
-		errors.append("First Skill should recruit a Black Ant")
+	if cs._guardian_state.black_ants != 2:
+		errors.append("A normal Skill recruited a Black Ant")
 	var defend = gd.make_card_instance("anteater_defend")
 	cs.hand.assign([defend])
 	cs.energy = 3
 	var previous_block: int = cs.player_view.block
 	cs._play_card(defend, null)
-	if cs.player_view.block != previous_block + defend.block + 3 or cs._guardian_state.black_ants != 3 or cs._guardian_state.red_ants != 3:
-		errors.append("Black Ants should defend independently without recruiting twice")
+	if cs.player_view.block != previous_block + defend.block + 2 or cs._guardian_state.black_ants != 2 or cs._guardian_state.red_ants != 2:
+		errors.append("Black Ants should defend without recruiting")
 	cs.start_combat(["lioness_scout"], "combat")
 	cs.hand.assign([defend])
 	cs._play_card(defend, null)
-	if cs.player_view.block != defend.block + 2 or cs._guardian_state.red_ants != 2 or cs._guardian_state.black_ants != 3:
-		errors.append("Defense before attacking should grow only Black Ants")
+	if cs.player_view.block != defend.block + 2 or cs._guardian_state.red_ants != 2 or cs._guardian_state.black_ants != 2:
+		errors.append("Defense before attacking should leave colony unchanged")
 	rs.add_relic("ivory_heart")
 	var old_hp: int = cs.player_view.hp
 	var old_max: int = rs.max_hp
@@ -500,7 +527,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 				cs._play_card(rake, target)
 			var initial: int = target.hp
 			var guard_hp: int = guard.hp
-			var bonus: int = 4 if id in ["tongue_snap", "colony_quake"] else 2
+			var bonus: int = 6 if id == "tongue_snap" else (4 if id == "colony_quake" else 2)
 			var expected_hit: int = card.damage + bonus
 			cs.hand.assign([card])
 			cs._play_card(card, null if card.target == "all_enemies" else target)
@@ -523,9 +550,9 @@ func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
 		var enemy = cs.enemies[0]
 		if state.ant_cap != 5 or state.red_ants != 2 or state.black_ants != 2:
 			errors.append("Colony carried over to a new combat")
-		var counts := [[3,3], [4,3], [4,4], [5,5], [5,5], [7,7] if plus else [6,6]]
-		var expected_damage := [11,13,9,0,0,0] if plus else [8,10,6,0,0,0]
-		var expected_block := [0,0,3,4,13 if plus else 10,5]
+		var counts := [[3,3], [4,3], [4,4], [5,4], [5,5], [7,7] if plus else [6,6]]
+		var expected_damage := [11,13,13,0,0,0] if plus else [8,10,10,0,0,0]
+		var expected_block := [0,0,3,4,12 if plus else 9,5]
 		for i in ids.size():
 			var card: Dictionary = gd.make_card_instance(ids[i], plus)
 			if ids[i] not in gd.get_reward_card_pool("anteater", card.rarity) or ids[i] in gd.get_reward_card_pool("tiger"):
@@ -537,8 +564,8 @@ func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
 			if card.type == "attack" and cs._calc_hit_damage(card, enemy) != expected_damage[i]:
 				errors.append("Wrong preview for " + ids[i])
 			cs._play_card(card, enemy if card.type == "attack" else null)
-			if [state.red_ants, state.black_ants] != counts[i] or state.red_ants_out != (i < 3):
-				errors.append("Wrong recruitment or recall for " + ids[i])
+			if [state.red_ants, state.black_ants] != counts[i]:
+				errors.append("Wrong recruitment for " + ids[i])
 			if hp - enemy.hp != expected_damage[i] or cs.player_view.block - block != expected_block[i]:
 				errors.append("Wrong attack or defense for " + ids[i])
 			if ids[i] == "red_rally" and cs.hand.size() != (2 if plus else 1):
@@ -586,10 +613,8 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._resolve_card_effects(roll, null)
 	if player.get_status("momentum") != 0 or cs.enemies.any(func(e): return e.hp != 80):
 		errors.append("Impact must spend Momentum once after hitting everyone")
-	if player.get_status("plating") != 4:
-		errors.append("Two Momentum should grant two Plating once across all targets")
-	if not gd.get_card_description(roll).contains("Plating") or not gd.get_card_description_bbcode(roll).contains("Plating"):
-		errors.append("Impact descriptions must explain the Plating gain")
+	if player.get_status("plating") != 2 or "Plating" in gd.get_card_description(roll):
+		errors.append("Impact should only spend Momentum for damage")
 	cs._buff_player("plating", 12)
 	cs._buff_player("momentum", 3)
 	player.block = 0
@@ -606,8 +631,8 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._buff_player("momentum", 4)
 	cs._resolve_card_effects(roll, null)
 	cs._resolve_card_effects(roll, null)
-	if cs.player_view.get_status("plating") != 5:
-		errors.append("Impact should grant at most three Plating and none when empty")
+	if cs.player_view.get_status("plating") != 2:
+		errors.append("Impact crossed into Plating")
 	cs.stop_combat()
 
 func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
@@ -719,6 +744,8 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	if cs.energy != 1 or cs._fetched_this_turn() or cs.hand.size() != 0:
 		errors.append("A failed Fetch granted a benefit")
 	cs.discard_pile.assign([pounce, leap, guard])
+	if not cs._turn_hint(fetch).contains(gd.get_card_display_name(leap)) or not cs._turn_hint(fetch).contains("+1 Energy"):
+		errors.append("Fetch did not preview the upgraded Attack and Energy")
 	cs.hand.assign([fetch])
 	cs._play_card(fetch, null)
 	if cs.energy != 1 or cs.hand.size() != 1 or not is_same(cs.hand[0], leap) or cs.discard_pile.has(leap):
@@ -801,7 +828,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		if chosen.relic in gifts.relic_ids("guardian", gd.RELICS[chosen.relic].giver):
 			errors.append("Owned gift offered again")
 		await process_frame
-	if seen.size() != 55 + gifts.BOONS.size() or gd.RELICS.values().any(func(r): return r.rarity == "guardian" and not seen.has(r.id)):
+	if seen.size() != 55 + gifts.BOONS.size() + UITheme.EDIT_ICONS.size() + gifts.Cards.PAIRS.size() * 2 or gd.RELICS.values().any(func(r): return r.rarity == "guardian" and not seen.has(r.id)):
 		errors.append("Missing blessing relic")
 	print("Checked 13 exclusive blessing pools")
 	main._on_hero_chosen("tiger")
@@ -1007,19 +1034,19 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("Soar should persist on even turns")
 	cs._resolve_card_effects(gd.make_card_instance("wind_feather"), cs.enemies[0])
 	var gale = gd.make_card_instance("hurricane_fury")
-	if hero.get_status("soar") != 6 or cs._soar_cost(gale) != 0:
-		errors.append("Feathers must spend one stack without using the free regular Attack")
-	cs._resolve_card_effects(gale, null)
 	if hero.get_status("soar") != 6 or cs._soar_cost(gale) != 1:
-		errors.append("The first regular Attack with Soar should keep all stacks")
+		errors.append("Feathers and regular attacks should both spend one Soar")
 	cs._resolve_card_effects(gale, null)
-	if hero.block != 14 or hero.get_status("soar") != 5:
+	if hero.get_status("soar") != 5 or cs._soar_cost(gale) != 1:
+		errors.append("First regular attack should spend one Soar")
+	cs._resolve_card_effects(gale, null)
+	if hero.block != 14 or hero.get_status("soar") != 4:
 		errors.append("Second area Attack should spend one Soar and not trigger Storm Plume")
 	cs._resolve_card_effects(gd.make_card_instance("feather_barrage"), cs.enemies[0])
-	if hero.get_status("soar") != 4:
+	if hero.get_status("soar") != 3:
 		errors.append("Multi-hit attacks must spend only one Soar")
 	var dive = gd.make_card_instance("dive_bomb")
-	if cs._soar_cost(dive) != 4 or cs._calc_hit_damage(dive, null) != 12 + 6 * 4:
+	if cs._soar_cost(dive) != 3 or cs._calc_hit_damage(dive, null) != 12 + 6 * 3:
 		errors.append("Dive Bomb should use every stack for its full bonus")
 	cs._resolve_card_effects(dive, cs.enemies[0])
 	if hero.get_status("soar") != 0:
@@ -1027,11 +1054,11 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	cs._start_player_turn()
 	var ridge = gd.make_card_instance("eagle_ridge_flight")
 	cs._resolve_card_effects(ridge, cs.enemies[0])
-	if hero.get_status("soar") != 1 or cs._soar_cost(ridge) != 0:
-		errors.append("Starting without Soar should preserve the first free Attack with Soar")
+	if hero.get_status("soar") != 1 or cs._soar_cost(ridge) != 1:
+		errors.append("Ridge Flight must grant its Soar after attacking")
 	cs._resolve_card_effects(ridge, cs.enemies[0])
 	cs._resolve_card_effects(ridge, cs.enemies[0])
-	if hero.get_status("soar") != 2 or cs._turn_hint(gale) != "Spends 1 Soar.":
+	if hero.get_status("soar") != 1 or cs._turn_hint(gale) != "Spends 1 Soar.":
 		errors.append("Ridge Flight should spend one existing stack before adding a stack")
 	cs._resolve_card_effects(gd.make_card_instance("eagle_solar_wheel"), null)
 	if hero.get_status("soar") != 0:
@@ -1381,8 +1408,8 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Campaign scaling mutated base enemies")
 		cs.start_combat(["boss_lion_emperor"], "boss")
 		cs.player_view.add_status("soar", 3)
-		if cs._calc_card_damage(gd.CARDS.wind_feather) != 7 or cs._calc_card_damage({"damage": 4}) != 10:
-			errors.append("Wind Feather should get half the normal Soar bonus")
+		if cs._calc_card_damage(gd.CARDS.wind_feather) != 10 or cs._calc_card_damage({"damage": 4}) != 10:
+			errors.append("Wind Feather should get the normal Soar bonus")
 		cs.stop_combat()
 		rs.add_relic("cursed_fang")
 		if rs.base_energy != 4 or rs.energy_capped() != (level > 0):

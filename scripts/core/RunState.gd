@@ -166,6 +166,9 @@ func add_relic(relic_id: String) -> void:
 	if relics.has(relic_id):
 		return
 	relics.append(relic_id)
+	var relic: Dictionary = GameData.RELICS[relic_id]
+	if relic.has("grants_card"):
+		add_card_to_deck(GameData.make_card_instance(relic.grants_card))
 	if relic_id == "herbal_pouch":
 		gain_max_hp(12)
 	elif relic_id == "sacred_bark_idol":

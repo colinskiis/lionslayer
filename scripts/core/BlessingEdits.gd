@@ -69,8 +69,9 @@ static func modify(id: String, card: Dictionary) -> void:
 		"hone","carve","flight","guard","prune","echo":
 			GameData.upgrade_card_instance(card)
 
-static func apply(opt: Dictionary, indices: Array, rare := "") -> String:
+static func apply(opt: Dictionary, indices: Array, rare := "") -> void:
 	var id: String = opt.edit
+	if RunState.has_relic(opt.bonus): return
 	var slots := indices.duplicate()
 	var names := PackedStringArray()
 	for i in slots:
@@ -98,6 +99,7 @@ static func apply(opt: Dictionary, indices: Array, rare := "") -> String:
 			modify(id,copy)
 			if id == "orbit": RunState.replace_card_in_deck(slots[0],copy)
 			RunState.add_card_to_deck(copy)
+			names[0] = GameData.get_card_display_name(copy)
 		_:
 			var sacrifice := -1
 			if id in ["feed","prune"]: sacrifice = slots.pop_front()
@@ -107,6 +109,6 @@ static func apply(opt: Dictionary, indices: Array, rare := "") -> String:
 				modify(id,card)
 				RunState.card_upgraded.emit(before,card.duplicate(true))
 			if sacrifice >= 0: RunState.remove_card_from_deck(sacrifice)
-	if opt.has("bonus"): RunState.add_relic(opt.bonus)
-	RunState.state_changed.emit()
-	return opt.name + "  ·  " + ", ".join(names)
+	if not RunState.report.has("blessings"): RunState.report.blessings = {}
+	RunState.report.blessings[opt.bonus] = opt.name + " · " + ", ".join(names)
+	RunState.add_relic(opt.bonus)

@@ -21,8 +21,8 @@ const KEYWORD_DEFS := {
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": UITheme.COL_TEXT, "desc": "Prevents damage until the start of your next turn."},
-	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "Play 1, 2 or 3 Climb cards this turn for 25%, 50% or 75% dodge per hit. If Climb lasts into your next turn, dodge resets to 25%."},
-	"Ants": {"color": Color("ffc562"), "desc": "Red Ants add 1 damage each per hit, then march out. Skills, Powers and recalls bring them back with one recruit and give 1 Block per Black Ant. The first Skill or Power each turn adds a Black Ant. Card recruits join after the action. Each color starts with a cap of 5."},
+	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "25% dodge per hit. Each extra Climb card this turn adds 25%, up to 75%. Extra dodge expires at turn end."},
+	"Ants": {"color": Color("ffc562"), "desc": "Each Red Ant adds 1 damage per hit. Each Black Ant gives 1 Block per Skill or Power. Only cards and relics grow the colony. Each color starts with a cap of 5."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison. No Slither required."},
@@ -33,10 +33,10 @@ const KEYWORD_DEFS := {
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
-	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit (1 for Wind Feather). Your first regular Attack with Soar each turn keeps it. Later Attacks and every Wind Feather spend 1. Dive Bomb, Cloudbreak and Solar Wheel spend all. Gain 1 Block per stack at turn end, up to 5."},
-	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 1 per Soar. Spend 1 Soar if available. Exhaust."},
+	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit. Each Attack spends 1 Soar unless it says otherwise. At turn end, gain 1 Block per stack, up to 5."},
+	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 2 per Soar. Spend 1 Soar if available. Exhaust."},
 	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
-	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Loyal spectral wolves: at the end of your turn, each stack of Pack deals 3 damage to a random enemy."},
+	"Pack": {"color": Color(0.74, 0.60, 1.0), "desc": "Each wolf deals 3 damage to a random enemy at turn end. Triggering Pack early keeps all wolves."},
 }
 
 var _vbox: VBoxContainer
@@ -55,6 +55,8 @@ func _ready() -> void:
 	add_child(_vbox)
 
 static func description_for(keyword: String, card: Dictionary) -> String:
+	if keyword == "Combo" and card.get("target") == "self":
+		return "Gain the bonus once if you played an Attack this turn."
 	if keyword == "Frenzy" and card.get("target") == "self":
 		return "Gain the bonus once if any living enemy has half HP or less."
 	return KEYWORD_DEFS[keyword].desc

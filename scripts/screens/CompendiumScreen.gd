@@ -9,6 +9,7 @@ var _card_filter: String = "all"
 var _tab_buttons: Dictionary = {}
 var _filter_row: HBoxContainer
 var _filter_buttons: Dictionary = {}
+var _reveal: CheckButton
 var _grid: GridContainer
 var _scroll: ScrollContainer
 var _keyword_tooltip: KeywordTooltip
@@ -72,9 +73,11 @@ func _build_ui() -> void:
 	title_row.add_child(title)
 	hdr.add_child(title_row)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(150, 10)
-	hdr.add_child(spacer)
+	_reveal = CheckButton.new()
+	_reveal.text = "Show undiscovered cards"
+	_reveal.add_theme_font_size_override("font_size", 14)
+	_reveal.toggled.connect(func(_on): _refresh())
+	hdr.add_child(_reveal)
 
 	# Category tabs
 	var tabs := HBoxContainer.new()
@@ -178,6 +181,7 @@ func _refresh() -> void:
 		UITheme.style_button(btn, UITheme.COL_GOLD if active else UITheme.COL_GOLD_DIM, Color(0.28, 0.19, 0.12, 0.98) if active else Color(0.14, 0.10, 0.11, 0.90))
 
 	_filter_row.visible = (_current_tab == "cards")
+	_reveal.visible = _filter_row.visible
 	for fid in _filter_buttons.keys():
 		var fb: Button = _filter_buttons[fid]
 		var act: bool = (str(fid) == _card_filter)
@@ -215,13 +219,13 @@ func _populate_cards() -> void:
 		var card: Dictionary = GameData.CARDS[cid]
 		if _card_filter != "all" and card["hero"] != _card_filter:
 			continue
-		if Compendium.is_card_seen(cid):
+		if _reveal.button_pressed or Compendium.is_card_seen(cid):
 			var cw := CardWidget.new()
 			cw.hover_lift = false
 			cw.setup(GameData.make_card_instance(cid, false), -1, -1, true)
 			cw.card_hovered.connect(func(w, hov):
 				if hov:
-					_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size)
+					_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 0, true)
 				else:
 					_keyword_tooltip.hide_tooltip()
 			)

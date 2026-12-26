@@ -182,8 +182,7 @@ func _apply(a: Dictionary) -> void:
 				else:
 					var w = b._card_pick_row.get_children().filter(func(c):return c.card_data.id==a.replacement).front()
 					w.card_clicked.emit(w)
-			assert(b._continue_btn.visible)
-			b._continue_btn.pressed.emit()
+			assert(b.completed and game._current_screen == game._map_screen)
 		"map": game._map_screen.node_selected.emit(run.visit_node(a.id))
 		"rest":
 			var rest = game._rest_screen

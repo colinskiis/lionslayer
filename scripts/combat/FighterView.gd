@@ -14,6 +14,7 @@ var hp: int = 50
 var max_hp: int = 50
 var block: int = 0
 var statuses: Dictionary = {} # status_name -> int stacks
+var _pack_sprites: Array[TextureRect] = []
 var climb_dodge_pct: int = 0
 var moves: Array = []
 var move_index: int = 0
@@ -75,7 +76,7 @@ const STATUS_INFO := {
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
 	"submerge": {"icon": "🌊", "color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
-	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": "At the end of your turn, each stack deals 3 damage to a random enemy."},
+	"pack": {"icon": "🐺", "color": Color(0.74, 0.60, 1.0), "desc": KeywordTooltip.KEYWORD_DEFS.Pack.desc},
 }
 
 func setup_player(hero_data: Dictionary, cur_hp: int, cur_max_hp: int, sprite_scale: float = 1.15, mirror_sprite: bool = false) -> void:
@@ -175,6 +176,24 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_target_ring.position = Vector2(-sprite_w * 0.17, frame_height - sprite_h * 1.17)
 	_target_ring.visible = false
 	sprite_wrap.add_child(_target_ring)
+
+	_pack_sprites.clear()
+	if is_player and fighter_id == "wolf":
+		# A small silhouette for the starting pair, then two more as the Pack grows.
+		for i in 3:
+			var spirit := TextureRect.new()
+			spirit.texture = UITheme.load_tex("res://assets/art/heroes/pack_spirit.svg")
+			spirit.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			spirit.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			spirit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			spirit.flip_h = mirror_sprite
+			var width := sprite_w * (0.65 - 0.06 * i)
+			spirit.size = Vector2(width, width * 0.6875)
+			spirit.position = Vector2(-0.21 * sprite_w, frame_height - spirit.size.y - sprite_h * (0.03 + 0.25 * i))
+			if mirror_sprite: spirit.position.x = sprite_w - width - spirit.position.x
+			spirit.modulate.a = 0.92 - 0.12 * i
+			sprite_wrap.add_child(spirit)
+			_pack_sprites.append(spirit)
 
 	_rig = FighterRig.new()
 	_rig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -577,6 +596,8 @@ func update_ui() -> void:
 	if _hp_bar == null:
 		return
 	_update_health()
+	for i in _pack_sprites.size():
+		_pack_sprites[i].visible = get_status("pack") >= [1, 4, 7][i]
 	for c in _status_row.get_children():
 		c.queue_free()
 	_status_row.visible = false

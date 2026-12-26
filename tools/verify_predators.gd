@@ -38,8 +38,14 @@ func _check() -> void:
 	fight._play_card(gouge, a)
 	check(hp - a.hp == 21, "A repeated attack primed its own Combo")
 	check(fight._calc_hit_damage(gouge, a) == 14 and fight._calc_hit_damage(gouge, b) == 7, "Combo target")
-	check(fight._calc_card_block(grip, a) == 12 and fight._calc_card_block(grip, b) == 6, "Barbed Grip target")
+	check(fight._calc_card_block(grip) == 12, "Barbed Grip Combo")
+	for id in ["tiger_barbed_grip", "tiger_track_the_wound", "tiger_red_harvest"]:
+		var skill = data.make_card_instance(id)
+		check(skill.target == "self" and not fight._predator_bonus(skill, null).is_empty(), "Untargeted Combo " + id)
+	fight._resolve_card_effects(grip, null)
+	check(fight.player_view.block == 12, "Barbed Grip should grant its bonus once")
 	fight._start_player_turn()
+	check(fight._calc_card_block(grip) == 6, "Untargeted Combo persisted")
 	check(fight._calc_hit_damage(gouge, a) == 7, "Combo persisted between turns")
 
 	run.start_new_run("shark")

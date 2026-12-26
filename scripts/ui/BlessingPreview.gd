@@ -51,16 +51,16 @@ func _ready() -> void:
 	actions.add_child(accept)
 	add_child(_tooltip)
 
-func open(cards: Array) -> void:
+func open(cards: Array, relic_name: String) -> void:
 	var main: Dictionary = cards.front()
-	_title.text = "%s  ·  %s" % [main.giver,main.name]
+	_title.text = "%s  ·  %s" % [main.giver,relic_name]
 	_subtitle.text = "Add this legendary card to your deck."
 	if main.id == "ancient_seed":
 		_subtitle.text = "Take the seed. It grows into its next form every five plays, even across fights."
 	elif main.has("summon"):
 		_subtitle.text = "Only %s joins your deck. It creates the other cards during combat." % main.name
 	var gain := RunState.living_deck_gain()
-	accept.text = "Take " + main.name + ("  ·  +%d Max HP" % gain if gain > 0 else "") + "  →"
+	accept.text = "Take " + relic_name + ("  ·  +%d Max HP" % gain if gain > 0 else "") + "  →"
 	_tooltip.hide_tooltip()
 	for child in _cards.get_children():
 		_cards.remove_child(child)

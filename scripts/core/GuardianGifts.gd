@@ -37,33 +37,33 @@ const POOLS := {
 	"Nala":[["horizon_lens","iron_gate","emperors_bane"],["prepare","guard"],"kings_weakness"]
 }
 
-# Title, rules, target count, optional relic granted when the edit is confirmed.
+# Title, rules, target count, relic granted when the edit is confirmed.
 const EDITS := {
-	"light":["Travel Light","Remove 2 starter cards of your choice.",2],
+	"light":["Travel Light","Remove 2 starter cards of your choice.",2,"travel_light"],
 	"carve":["Ivory Carving","Upgrade a card. Gain Ivory Heart (+1 Max HP and heal 1 per win).",1,"ivory_heart"],
 	"pack":["Pack at Dusk","Remove a starter. Gain Last Watch (draw 2 more every fourth turn).",1,"sands_of_time"],
-	"scout":["Scout Ahead","Choose a card to always draw in your opening hand.",1],
-	"stone":["Stonecarving","Permanently add 5 Block to a playable card.",1],
-	"echo":["Canyon Echo","Duplicate a Skill. Upgrade the copy if possible.",1],
-	"rewrite":["Read the Stars","Replace a card with your choice of 3 rare cards.",1],
-	"prophecy":["Written in Stars","Choose an Attack to also draw a card.",1],
-	"wash":["Wash Away","Remove a card. Gain 6 Max HP and heal 6.",1],
+	"scout":["Scout Ahead","Choose a card to always draw in your opening hand.",1,"scout_ahead"],
+	"stone":["Stonecarving","Permanently add 5 Block to a playable card.",1,"stonecarving"],
+	"echo":["Canyon Echo","Duplicate a Skill. Upgrade the copy if possible.",1,"canyon_echo"],
+	"rewrite":["Read the Stars","Replace a card with your choice of 3 rare cards.",1,"read_the_stars"],
+	"prophecy":["Written in Stars","Choose an Attack to also draw a card.",1,"written_in_stars"],
+	"wash":["Wash Away","Remove a card. Gain 6 Max HP and heal 6.",1,"wash_away"],
 	"tide":["High Tide","Give a Skill +4 Block. Torrent Stone grants 10 Block and 1 Energy on turn 3.",1,"torrent_stone"],
-	"purify":["Still Waters","Remove any 2 cards, including Curses.",2],
-	"poise":["Silent Wing","Reduce a Skill’s Energy cost by 1 permanently.",1],
-	"prune":["Prune and Grow","Remove one card, then upgrade a different card.",2],
-	"graft":["Grafting","Give a Skill 2 healing and Exhaust.",1],
-	"feed":["Feed the Fire","Destroy one card. Give a different Attack +6 damage per hit.",2],
-	"temper":["White Heat","An Attack costs 1 less and gains 4 damage per hit, but Exhausts.",1],
-	"rebirth":["Rise Again","Replace a card with one of 3 upgraded rare cards.",1],
+	"purify":["Still Waters","Remove any 2 cards, including Curses.",2,"still_waters"],
+	"poise":["Silent Wing","Reduce a Skill’s Energy cost by 1 permanently.",1,"silent_wing"],
+	"prune":["Prune and Grow","Remove one card, then upgrade a different card.",2,"prune_and_grow"],
+	"graft":["Grafting","Give a Skill 2 healing and Exhaust.",1,"grafting"],
+	"feed":["Feed the Fire","Destroy one card. Give a different Attack +6 damage per hit.",2,"feed_the_fire"],
+	"temper":["White Heat","An Attack costs 1 less and gains 4 damage per hit, but Exhausts.",1,"white_heat"],
+	"rebirth":["Rise Again","Replace a card with one of 3 upgraded rare cards.",1,"rise_again"],
 	"flight":["First Flight","Upgrade a card. Gain Sunbird Nectar (+1 Dexterity and 1 opening Energy).",1,"sun_nectar"],
-	"master":["Masterwork","Improve an upgraded card again. Enhance its damage, Block, cost or draw.",1],
-	"hone":["Twin Hammers","Upgrade 2 cards of your choice.",2],
-	"orbit":["Twin Moons","Duplicate any non-companion card. Both copies cost 1 less, down to 0.",1],
+	"master":["Masterwork","Improve an upgraded card again. Enhance its damage, Block, cost or draw.",1,"masterwork"],
+	"hone":["Twin Hammers","Upgrade 2 cards of your choice.",2,"twin_hammers"],
+	"orbit":["Twin Moons","Duplicate any non-companion card. Both copies cost 1 less, down to 0.",1,"twin_moons"],
 	"eclipse":["Darkest Hour","Remove a card. Gain Eclipse Seal (+3 Strength and +2 Dexterity against bosses).",1,"eclipse_seal"],
-	"destiny":["Change Your Destiny","Transform 3 chosen cards into different random upgraded cards.",3],
-	"unwind":["Unravel","Remove up to 3 Curses or starter cards. Choose at least 1.",3],
-	"prepare":["Battle Plan","Choose 2 cards to always draw in your opening hand.",2],
+	"destiny":["Change Your Destiny","Transform 3 chosen cards into different random upgraded cards.",3,"change_your_destiny"],
+	"unwind":["Unravel","Remove up to 3 Curses or starter cards. Choose at least 1.",3,"unravel"],
+	"prepare":["Battle Plan","Choose 2 cards to always draw in your opening hand.",2,"battle_plan"],
 	"guard":["Tower Guard","Upgrade a card. Watchtower Aegis grants 12 Block and 1 Artifact every fight.",1,"rhino_aegis"]
 }
 
@@ -83,8 +83,39 @@ const BOONS := {
 const TRIALS := {"quill_trial":3,"reed_trial":2,"lily_trial":3,"scale_trial":2,"sky_trial":2}
 const WEAKNESSES := ["Reduce Max HP by 15%","Reduce each hit by 4 damage","Start with 4 Vulnerable"]
 
-static func register(relics: Dictionary) -> void:
+# Each item in a pair grants the corresponding legendary in Cards.PAIRS.
+const LEGENDARY_RELICS := {
+	"Kazi":["Plains Drum","Ivory Shield"],
+	"Safi":["Foxfire Charm","Firefly Jar"],
+	"Baro":["Split Geode","Basalt Keystone"],
+	"Nuru":["Star Map","Moonlit Mirror"],
+	"Moyo":["Tide Pearl","Wellspring Flask"],
+	"Luma":["Reed Spear","Stillwater Bell"],
+	"Tamu":["Evergreen Wreath","Ancient Seedpod"],
+	"Kito":["Cinder Plate","Ember Brazier"],
+	"Asha":["Dawn Prism","Sunbird Pinion"],
+	"Roko":["Forge Bellows","Smith’s Anvil"],
+	"Eli":["Meteor Shard","Aurora Crown"],
+	"Zuri":["Fate Loom","Silken Veil"],
+	"Nala":["Lookout Lens","Broken Crown"]
+}
+
+static func register(relics: Dictionary, cards: Dictionary) -> void:
 	for giver in POOLS:
+		var template: Dictionary = relics[POOLS[giver][0][0]]
+		for edit in POOLS[giver][1]:
+			var effect: Array = EDITS[edit]
+			var rid: String = effect[3]
+			# Six gifts already grant an ongoing relic alongside the deck change.
+			if relics.has(rid): continue
+			relics[rid] = {"id":rid, "name":effect[0], "desc":"On pickup, " + effect[1].left(1).to_lower() + effect[1].substr(1),
+				"giver":giver, "guardian":template.guardian, "color":template.color, "rarity":"guardian", "edit":edit}
+		for i in Cards.PAIRS[giver].size():
+			var card_id: String = Cards.PAIRS[giver][i]
+			var rid := "gift_" + card_id
+			UITheme.gift_cards[rid] = cards[card_id]
+			relics[rid] = {"id":rid, "name":LEGENDARY_RELICS[giver][i], "desc":"On pickup, add %s to your deck." % cards[card_id].name,
+				"giver":giver, "guardian":template.guardian, "color":template.color, "rarity":"guardian", "grants_card":card_id}
 		var id: String = POOLS[giver][2]
 		if not BOONS.has(id): continue
 		var row: Array = BOONS[id]
@@ -111,16 +142,13 @@ static func catalog(giver: String) -> Array:
 		result.append(item)
 	for id in spec[1]:
 		var row: Array = EDITS[id]
-		var item := {"edit":id,"id":id,"kind":"Deck","name":row[0],"rules":row[1],"icon_cat":"ui","icon_id":"smith" if id in ["master","hone","temper","carve"] else "deck"}
-		if row.size() > 3:
-			item.bonus = row[3]
-			item.icon_cat = "relics"
-			item.icon_id = row[3]
-		result.append(item)
+		result.append({"edit":id,"id":id,"kind":"Deck","name":row[0],"rules":row[1],
+			"bonus":row[3],"icon_cat":"relics","icon_id":row[3]})
 	for id in Cards.PAIRS[giver]:
-		var card: Dictionary = GameData.CARDS[id]
-		var rules := "%d Energy · %s" % [card.cost,GameData.get_card_description(card)]
-		result.append({"card":id,"id":id,"kind":"Legendary","name":card.name,"rules":rules,"icon_cat":"ui","icon_id":"deck"})
+		var rid := "gift_" + str(id)
+		var relic: Dictionary = GameData.RELICS[rid]
+		result.append({"card":id,"id":id,"relic":rid,"kind":"Legendary","name":relic.name,
+			"rules":relic.desc,"icon_cat":"relics","icon_id":rid})
 	for opt in result:
 		opt.label = opt.name + "  ·  " + opt.rules
 		opt.tip = opt.label
@@ -134,6 +162,19 @@ static func eligible(opt: Dictionary, ids: Array) -> bool:
 	return true
 
 const Edits = preload("res://scripts/core/BlessingEdits.gd")
+
+# Upgrade pre-relic blessing saves in place, keeping the original replacement draw.
+static func restore_offers(saved: Array, giver: String) -> Array:
+	if saved.is_empty(): return []
+	var result := saved.duplicate(true)
+	for item in catalog(giver):
+		for opt in result:
+			if opt.get("id") != item.id or not opt.has("kind"): continue
+			var old_edit: bool = item.has("edit") and opt.get("edit") == item.id and not opt.has("bonus")
+			var old_card: bool = item.has("card") and opt.get("card") == item.id and not opt.has("relic")
+			if old_edit or old_card:
+				opt.merge(item, true)
+	return result
 
 # Preserve the saved roll (including rare card choices) only for its own giver.
 static func matches_giver(offers: Array, giver: String) -> bool:
@@ -151,6 +192,7 @@ static func matches_giver(offers: Array, giver: String) -> bool:
 			if expected.is_empty(): return false
 			for field in ["card", "edit", "relic", "bonus"]:
 				if opt.get(field) != expected.get(field): return false
+		if opt.has("bonus") and not RunState.can_offer_relic(opt.bonus, "blessing", giver): return false
 		if opt.has("relic") and not RunState.can_offer_relic(opt.relic, "blessing", giver):
 			return false
 	return true
