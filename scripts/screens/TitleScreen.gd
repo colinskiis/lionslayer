@@ -21,10 +21,8 @@ var _selected_hero: String = "tiger"
 var _bg_rect: TextureRect
 var _bg_fade_rect: TextureRect
 var _hero_name_lbl: Label
-var _hero_sub_lbl: Label
 var _hp_lbl: Label
 var _gold_lbl: Label
-var _energy_lbl: Label
 var _desc_lbl: Label
 var _relic_icon: TextureRect
 var _relic_name_lbl: Label
@@ -111,11 +109,6 @@ func _build_ui() -> void:
 	coop.pressed.connect(func(): coop_requested.emit())
 	left_box.add_child(coop)
 
-	var title_col := VBoxContainer.new()
-	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_col.add_theme_constant_override("separation", 0)
-	top_bar.add_child(title_col)
-
 	var title := Label.new()
 	title.text = "LION SLAYER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -123,16 +116,8 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.80, 0.28))
 	title.add_theme_color_override("font_outline_color", Color(0.12, 0.03, 0.02))
 	title.add_theme_constant_override("outline_size", 9)
-	title_col.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "Survive Five Acts and Overthrow the Lion Emperor"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color(0.92, 0.86, 0.78))
-	sub.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
-	sub.add_theme_constant_override("outline_size", 4)
-	title_col.add_child(sub)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(title)
 
 	var top_btns := HBoxContainer.new()
 	top_btns.custom_minimum_size = Vector2(264, 0)
@@ -163,14 +148,6 @@ func _build_ui() -> void:
 	_hero_name_lbl.add_theme_constant_override("outline_size", 7)
 	info_col.add_child(_hero_name_lbl)
 
-	_hero_sub_lbl = Label.new()
-	_hero_sub_lbl.add_theme_font_size_override("font_size", 18)
-	_hero_sub_lbl.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	_hero_sub_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.02))
-	_hero_sub_lbl.add_theme_constant_override("outline_size", 4)
-	info_col.add_child(_hero_sub_lbl)
-
-	# Inline stats strip (Heart HP • Gold • Energy)
 	var stats_row := HBoxContainer.new()
 	stats_row.add_theme_constant_override("separation", 18)
 	info_col.add_child(stats_row)
@@ -194,16 +171,6 @@ func _build_ui() -> void:
 	_gold_lbl.add_theme_constant_override("outline_size", 4)
 	gold_box.add_child(_gold_lbl)
 	stats_row.add_child(gold_box)
-
-	var en_box := HBoxContainer.new(); en_box.add_theme_constant_override("separation", 6)
-	en_box.add_child(UITheme.make_icon("ui", "energy", 22))
-	_energy_lbl = Label.new()
-	_energy_lbl.add_theme_font_size_override("font_size", 18)
-	_energy_lbl.add_theme_color_override("font_color", Color(0.95, 0.92, 0.78))
-	_energy_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
-	_energy_lbl.add_theme_constant_override("outline_size", 4)
-	en_box.add_child(_energy_lbl)
-	stats_row.add_child(en_box)
 
 	_desc_lbl = Label.new()
 	_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -442,10 +409,8 @@ func _select_hero(hid: String) -> void:
 	if unlocked:
 		_hero_name_lbl.text = str(h["name"]).to_upper()
 		_hero_name_lbl.add_theme_color_override("font_color", accent.lightened(0.18))
-		_hero_sub_lbl.text = "%s  •  %s" % [h["species"], h["title"]]
 		_hp_lbl.text = "%d / %d HP" % [int(h["max_hp"]), int(h["max_hp"])]
 		_gold_lbl.text = "%d Gold" % int(h["gold"])
-		_energy_lbl.text = "%d Energy" % int(h["energy"])
 		_desc_lbl.text = str(h["description"])
 		_relic_icon.texture = UITheme.icon("relics", h["starter_relic"])
 		_relic_icon.modulate = Color.WHITE
@@ -454,10 +419,8 @@ func _select_hero(hid: String) -> void:
 	else:
 		_hero_name_lbl.text = "???  (LOCKED)"
 		_hero_name_lbl.add_theme_color_override("font_color", Color(0.74, 0.78, 0.84))
-		_hero_sub_lbl.text = "Secret Hero  •  ???"
 		_hp_lbl.text = "?? / ?? HP"
 		_gold_lbl.text = "?? Gold"
-		_energy_lbl.text = "? Energy"
 		var requirement := _unlock_requirement(hid)
 		_desc_lbl.text = "%s\n\nProgress (%s)  •  %s" % [
 			requirement["description"], requirement["progress"], requirement["checklist"],

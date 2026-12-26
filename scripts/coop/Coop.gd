@@ -755,7 +755,7 @@ func begin(continuing: bool) -> void:
 	lobby.hide()
 	hide()
 	status.show()
-	status.text = "Co-op  ·  Choose a blessing"
+	status.text = "Co-op"
 	local.network = self
 	if continuing:
 		var slot := RunState.coop_slot
@@ -776,7 +776,7 @@ func begin(continuing: bool) -> void:
 		RunState.delete_saved_run()
 		RunState.coop_slot = slot
 		main._on_hero_chosen(hero, level)
-		status.text = RunState.LEVELS[level] + "  ·  Choose a blessing"
+		status.text = "Co-op  ·  " + RunState.LEVELS[level]
 
 func _fields(source: Object, keys: Array) -> Dictionary:
 	var output := {}

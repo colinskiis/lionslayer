@@ -777,7 +777,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		screen.open_blessing()
 		var boss = gd.ENEMIES[gd.ENCOUNTERS[gd.ACTS[act].boss_encounter][0]]
 		if act == 0:
-			if screen._hdr_label.text != "KAZI, THE ANCIENT TUSKER" or screen.guardian_for(act).sprite != gd.ART_HERO + "npc_ancient_tusker.png":
+			if screen._hdr_label.text != "KAZI" or screen._title_label.text != "the Ancient Tusker" or screen.guardian_for(act).sprite != gd.ART_HERO + "npc_ancient_tusker.png":
 				errors.append("Kazi must give the first blessing")
 			if boss.id != "boss_sun_mane":
 				errors.append("The Sun-Mane Warden must remain the Act I boss")
@@ -790,9 +790,9 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 			var names := []
 			for index in 3:
 				var guide = screen.guardian_for(act, index)
-				if guide.name in names or guide.sprite == boss.sprite or not ResourceLoader.exists(guide.sprite):
+				if guide.giver.to_upper() in names or guide.sprite == boss.sprite or not ResourceLoader.exists(guide.sprite):
 					errors.append("Invalid blessing giver in act %d" % act)
-				names.append(guide.name)
+				names.append(guide.giver.to_upper())
 			var title = screen._hdr_label.text
 			screen.open_blessing(screen.resume_info())
 			if title not in names or screen._hdr_label.text != title or screen.offers.size() != 3:

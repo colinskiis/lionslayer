@@ -31,6 +31,27 @@ func _run() -> void:
 	gifts = load("res://scripts/core/GuardianGifts.gd")
 	screen = main._blessing_screen
 	cs = main._combat_screen
+	# Preview both legendary offers in succession before committing to either.
+	var kazi = gifts.catalog("Kazi")
+	screen.open_blessing({"guide":0,"offers":[kazi[0],kazi[6],kazi[7]]})
+	var original_deck = rs.deck.duplicate(true)
+	var original_relics = rs.relics.duplicate()
+	for i in [1, 2]:
+		var button = screen._choices_box.get_child(i)
+		button.mouse_entered.emit()
+		await process_frame
+		var card = screen._hover_card
+		check(card.visible and card.card_data.get("id") == screen.offers[i].card, "Wrong legendary preview")
+		check(screen.get_global_rect().encloses(card.get_global_rect()), "Clipped legendary preview")
+		check(not screen._choices_box.get_global_rect().intersects(card.get_global_rect()), "Preview covers offers")
+		button.mouse_exited.emit()
+		check(not card.visible, "Preview stayed visible after mouse exit")
+		button.grab_focus()
+		check(card.visible, "Missing keyboard preview")
+		button.pressed.emit()
+		check(screen.preview.visible and not card.visible, "Preview overlapped confirmation")
+		screen.close_picker()
+	check(rs.deck == original_deck and rs.relics == original_relics, "Preview claimed a blessing")
 	var rosters := [
 		["Kazi"], ["Safi","Baro","Nuru"], ["Moyo","Luma","Tamu"],
 		["Kito","Asha","Roko"], ["Eli","Zuri","Nala"],
