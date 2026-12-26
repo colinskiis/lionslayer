@@ -139,6 +139,11 @@ func _checks() -> void:
 	assert(output.tests != null)
 
 var plan := []
+func _best_pick() -> int:
+	if config.policy == "solver" and not plan.is_empty() and plan.front().kind == "pick":
+		return plan.pop_front().index
+	return super()
+
 func _best_card_move() -> Dictionary:
 	if config.policy == "heuristic": return super()
 	if config.policy == "simple":
@@ -151,5 +156,8 @@ func _best_card_move() -> Dictionary:
 		plan = solution.best.line.duplicate()
 	var action = plan.pop_front()
 	if action.kind == "end": return {}
+	if action.kind == "fuse":
+		combat._fuse_pair(action.index)
+		return _best_card_move()
 	assert(combat.hand[action.index].id == action.card)
 	return {"card":combat.hand[action.index],"target":combat.enemies[action.target] if action.target >= 0 else null}

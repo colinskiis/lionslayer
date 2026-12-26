@@ -1,0 +1,197 @@
+extends SceneTree
+
+# Run through tools/verify.py with disposable profiles.
+var run
+var data
+var fight
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_check")
+
+func check(ok: bool, detail: String) -> void:
+	if not ok:
+		push_error(detail)
+		failures += 1
+
+func _check() -> void:
+	run = root.get_node("RunState")
+	if not run._run_save_path().begins_with("res://isolated_saves/"):
+		push_error("Run python3 tools/verify.py to isolate profiles.")
+		quit(2)
+		return
+	root.get_node("AudioManager").muted = true
+	data = root.get_node("GameData")
+	var main = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	main._on_profile_selected(0)
+	fight = main._combat_screen
+	main._show_screen(fight)
+	_check_discard()
+	_check_volley()
+	_check_fuse()
+	await _check_hunt()
+	_check_foresight()
+	_check_growth()
+	_survey()
+	fight.stop_combat()
+	main.queue_free()
+	await process_frame
+	root.get_node("AudioManager").stop_score()
+	await create_timer(0.4).timeout
+	print("Discard, spectral copies, fusion, foresight and growth · %d failures" % failures)
+	quit(int(failures > 0))
+
+func _start(hero: String, ids: Array) -> void:
+	run.start_new_run(hero)
+	run.relics.clear()
+	fight.start_combat(["boss_lion_emperor"], "boss")
+	fight.hand.clear()
+	fight.draw_pile.clear()
+	for id in ids: fight.hand.append(data.make_card_instance(id))
+	fight._refresh_all_ui()
+
+func _play(i := 0) -> void:
+	var c = fight.hand[i]
+	fight._play_card(c,fight.enemies[0] if c.target == "enemy" else null)
+
+func _check_discard() -> void:
+	_start("chimp", ["noxious_canopy","chimp_simmer","catalyst_brew","venom_dart"])
+	for i in 5: fight.draw_pile.append(data.make_card_instance("chimp_defend"))
+	_play()
+	_play()
+	check(fight.hand.size() == 6 and fight.Flow.pick(fight) == "discard_hand", "Draw before choosing discards")
+	fight._choose_card(0)
+	check(fight.energy == 2 and fight._choice_panel.visible, "First refund and second choice")
+	fight._choose_card(0)
+	check(fight.hand.size() == 5 and fight.energy == 2 and not fight._choice_panel.visible, "Second discard draws one")
+	check(fight._calc_hit_damage(data.make_card_instance("venom_flask"),fight.enemies[0]) == 11,"Discard scaling")
+	var brew = fight.discard_pile.pop_at(1)
+	check(brew.id == "catalyst_brew", "Discard order")
+	fight.Flow.discard(fight,brew)
+	check(fight.energy == 2, "One refund per physical card per turn")
+	fight.hand.append(data.make_card_instance("catalyst_brew"))
+	fight._commit_end_turn()
+	check(fight.energy == 2, "Cleanup must not trigger discard bonuses")
+
+func _check_volley() -> void:
+	_start("eagle", ["eagle_white_volley"])
+	fight.hand[0].cost = 0
+	_play()
+	for remaining in [3,2,1]:
+		check(fight.energy == remaining and fight.hand.size() == 1 and fight.hand[0].cost == 1, "Spectral copies cost one despite discounts")
+		_play()
+	check(fight.energy == 0 and not fight._can_play_card(fight.hand[0]),"Spectral chain must stop")
+	fight._commit_end_turn()
+	check(fight.hand.is_empty() and fight.exhaust_pile.size() == 4 and fight.discard_pile.size() == 1, "Only original Volley recycles")
+
+func _check_fuse() -> void:
+	for fuse in [true,false]:
+		_start("anteater", ["anteater_shale_coat","anteater_shale_coat"])
+		for i in 2: fight.draw_pile.append(data.make_card_instance("anteater_strike"))
+		check(fight._fuse_btn.visible,"Missing optional fusion")
+		if fuse:
+			fight._fuse_btn.pressed.emit()
+			check(fight.hand.size()==1 and not fight._fuse_btn.visible,"Fuse pair")
+			_play()
+			check(fight.player_view.block==10 and fight.hand.size()==2 and fight.exhaust_pile.is_empty(), "United Shield")
+			check(fight.discard_pile.size()==1 and fight.discard_pile[0].name=="United Shield", "Discard once without replicating")
+			fight._draw_cards(1)
+			check(fight.hand.size()==3 and not fight.hand.back().has("fuse"), "Redraw United Shield after reshuffle")
+			_play(2)
+			check(fight.player_view.block==20 and fight.hand.size()==2, "Replay without drawing itself")
+		else:
+			_play()
+			_play()
+			check(fight.player_view.block==10 and fight.hand.is_empty(), "Unfused shields")
+		check(fight.energy==3,"Fusion and shields are free")
+
+	for upgrades in [1,2]:
+		_start("anteater", ["anteater_shale_coat","anteater_shale_coat"])
+		for i in upgrades: data.upgrade_card_instance(fight.hand[i])
+		fight._refresh_all_ui()
+		var amount = 10 + 2 * upgrades
+		check(fight._fuse_btn.tooltip_text.contains("Gain %d Block" % amount), "Preview combined Block")
+		fight._fuse_btn.pressed.emit()
+		_play()
+		check(fight.player_view.block==amount and fight.hand.is_empty(), "Keep both upgrades when fusing")
+
+	_start("anteater",["anteater_shale_coat","tunnel_rush","anteater_moss_mantle"])
+	check(not fight._fuse_btn.visible, "Different Ants must not fuse")
+	fight.hand.append(data.make_card_instance("tunnel_rush",true))
+	fight.hand.append(data.make_card_instance("anteater_moss_mantle"))
+	fight._refresh_all_ui()
+	check(fight.Flow.pairs(fight).size()==2, "Offer both matching pairs")
+	fight._fuse_pair(0)
+	check(fight.hand.size()==5, "Reject nonmatching pair")
+	fight._fuse_btn.pressed.emit()
+	check(fight._fuse_menu.item_count==2, "Show both fusion options")
+	fight._fuse_menu.id_pressed.emit(2)
+	fight._fuse_menu.hide()
+	check(fight.hand[2].name=="Moss Queen" and not fight.hand[2].has("replicate"), "Choose a specific pair")
+	_play(2)
+	check(fight.energy==4 and fight.player_view.get_status("ants")==8, "Moss Queen recruits and grants Energy")
+	fight._fuse_btn.pressed.emit()
+	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==14, "Mixed Tunnel pair")
+	var before: int = fight.enemies[0].hp
+	_play(1)
+	check(before-fight.enemies[0].hp==14 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
+
+func _check_hunt() -> void:
+	_start("tiger",["tiger_dread_call","tiger_open_season","tiger_expose","tiger_blood_debt","tiger_red_arc"])
+	fight.energy = 7
+	for i in 5: fight.draw_pile.append(data.make_card_instance("tiger_strike"))
+	var enemy = fight.enemies[0]
+	enemy.current_intent = {"damage":21,"type":"attack","label":"Strike"}
+	_play()
+	_play()
+	check(enemy.announced_hit(false,false,true)==21, "Dread Call needs Vulnerable")
+	_play()
+	check(fight.draw_pile.size()==5, "Applying Vulnerable does not retroactively draw")
+	check(enemy.announced_hit(false,false,true)==10 and enemy.announced_hit(false,false)==21, "Dread Call preview only protects its owner")
+	_play()
+	check(fight.draw_pile.size()==4, "Open Season draws once for two hits")
+	_play()
+	check(fight.draw_pile.size()==3, "Open Season counts area attacks")
+	fight.player_view.add_status("hunt_guard", 1)
+	check(fight.player_view.get_status("hunt_guard")==1, "Dread Call does not stack")
+	var hp: int = fight.player_view.hp
+	await fight._resolve_intent(enemy, enemy.current_intent, "attack", fight._combat_generation)
+	check(hp-fight.player_view.hp==10, "Dread Call actual damage matches intent")
+
+func _check_foresight() -> void:
+	_start("eagle", ["keen_sight","gale_gust","eagle_tailwind"])
+	fight.draw_pile.append(data.make_card_instance("eagle_strike"))
+	_play()
+	_play()
+	fight._choose_card(1)
+	check(fight._draw_btn.face_card.id == "eagle_strike", "Face-up prepared card")
+	var hp: int = fight.enemies[0].hp
+	_play()
+	check(fight.energy == 0 and fight.enemies[0].hp < hp and fight._draw_btn.face_card.is_empty(), "Free play must remove the shown card")
+	_start("eagle", ["eagle_tailwind"])
+	fight.draw_pile.append(data.make_card_instance("eagle_tailwind"))
+	_play()
+	check(fight.draw_pile.size()==1 and fight.player_view.block==3, "No recursive free-play chain")
+
+func _check_growth() -> void:
+	_start("duo", ["duo_feather_flick","duo_bring_it_back"])
+	_play()
+	_play()
+	check(fight.hand[0].damage == 10 and data.CARDS.duo_feather_flick.damage == 7,"Fetched damage grows only in combat")
+
+# Descriptive measure only. Count each status and each rule, grouping its
+# parameters, with payment and lifecycle keywords excluded across all rarities.
+func _survey() -> void:
+	var unique := {}
+	for hero in data.HEROES:
+		for id in data.get_reward_card_pool(hero): unique[id] = true
+	var counts := {}
+	for id in unique:
+		var c = data.CARDS[id]
+		var n := 0
+		for group in ["buffs","debuffs","self_debuffs"]: n += c.get(group,{}).size()
+		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","frenzy","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","colony","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
+			if c.has(key): n += 1
+		counts[n] = int(counts.get(n,0))+1
+	print("Distinct base reward cards by effect count ",counts)

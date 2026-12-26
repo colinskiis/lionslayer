@@ -26,7 +26,7 @@ static func register(cards: Dictionary) -> void:
 
 const CARDS := [
 	# Starter cards
-	{"id":"python_snap", "name":"Snap", "rarity":"starter", "cost":1, "damage":7, "upgrade":{"damage":10}},
+	{"id":"python_snap", "name":"Snap", "rarity":"starter", "cost":1, "damage":6, "upgrade":{"damage":10}},
 	{"id":"python_curl", "name":"Curl Up", "rarity":"starter", "cost":1, "block":7, "buffs":{"slither":1}, "upgrade":{"block":10}},
 	{"id":"python_glide", "name":"Slither", "rarity":"starter", "cost":0, "buffs":{"slither":2}, "upgrade":{"buffs":{"slither":3}}},
 	{"id":"python_shed", "name":"Shed Skin", "rarity":"starter", "cost":0, "cleanse":true, "buffs":{"slither":1}, "upgrade":{"buffs":{"slither":2}}},
@@ -49,12 +49,12 @@ const CARDS := [
 	{"id":"python_bend", "name":"River Bend", "build":"Shed", "rarity":"common", "cost":1, "block":7, "buffs":{"slither":2}, "upgrade":{"block":10}},
 	{"id":"python_veil", "name":"Silver Veil", "build":"Shed", "rarity":"common", "cost":0, "block":3, "shed":true, "upgrade":{"block":6}},
 	{"id":"python_gilt", "name":"Gilded Hide", "build":"Shed", "rarity":"common", "cost":1, "block":9, "shed":true, "upgrade":{"block":13}},
-	{"id":"python_briar", "name":"Briar Coat", "build":"Shed", "rarity":"uncommon", "cost":1, "block":6, "buffs":{"thorns":3}, "upgrade":{"buffs":{"thorns":5}}},
+	{"id":"python_briar", "name":"Briar Coat", "build":"Shed", "rarity":"uncommon", "cost":1, "block":6, "buffs":{"thorns":2}, "upgrade":{"buffs":{"thorns":4}}},
 	{"id":"python_spring", "name":"Fresh Start", "build":"Shed", "rarity":"rare", "cost":1, "cleanse":true, "heal":9, "exhaust":true, "upgrade":{"heal":13}},
 	{"id":"python_decoy", "name":"Decoy", "build":"Shed", "rarity":"common", "cost":1, "block":5, "target":"all_enemies", "debuffs":{"weak":1}, "upgrade":{"block":9}},
 	{"id":"python_fire", "name":"Fire Molt", "build":"Shed", "rarity":"uncommon", "cost":1, "damage":9, "block":3, "shed":true, "upgrade":{"damage":13}},
 	{"id":"python_echo", "name":"Ghost Skin", "build":"Shed", "rarity":"uncommon", "cost":1, "block":6, "draw":2, "upgrade":{"cost":0}},
-	{"id":"python_shrine", "name":"River Shrine", "build":"Shed", "rarity":"rare", "power":true, "cost":1, "buffs":{"metallicize":5,"dexterity":1}, "upgrade":{"buffs":{"metallicize":7}}},
+	{"id":"python_shrine", "name":"River Shrine", "build":"Shed", "rarity":"rare", "power":true, "cost":1, "buffs":{"metallicize":3,"dexterity":1}, "upgrade":{"buffs":{"metallicize":5}}},
 	{"id":"python_aurora", "name":"New Dawn", "build":"Shed", "rarity":"rare", "cost":2, "block":15, "shed":true, "upgrade":{"cost":1}},
 
 	# Venom

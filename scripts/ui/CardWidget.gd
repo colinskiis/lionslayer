@@ -224,7 +224,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 	playable = can_play
 	conditional_active = is_conditional
 	var cost: int = int(card_data.get("cost", 0))
-	_cost_label.text = "-" if cost < 0 else str(cost)
+	_cost_label.text = "X" if card_data.has("x_damage") or card_data.has("x_block") else ("-" if cost < 0 else str(cost))
 	_cost_panel.visible = (cost >= 0)
 	_cost_label.add_theme_color_override("font_color", Color.WHITE if can_play else Color(1.0, 0.35, 0.32))
 
@@ -245,6 +245,10 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 		var partner: String = card_data.get("partner", "shared")
 		_type_label.text = partner.to_upper() + " · " + ctype
 		_type_label.add_theme_color_override("font_color", Color("8cdbff") if partner == "dog" else (Color("ffb482") if partner == "cat" else UITheme.COL_GOLD))
+	if card_data.has("spectral"):
+		_art_rect.modulate = Color("92d8ffb0")
+		_type_label.text = "SPECTRAL"
+		_type_label.add_theme_color_override("font_color",Color("a2e6ff"))
 	if card_data.has("starlit"):
 		_type_label.text = "★  " + ctype + "  ★"
 		_type_label.add_theme_color_override("font_color",UITheme.COL_GOLD)
@@ -267,7 +271,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
 	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk, conditional_active)
-	for word in ["Climb","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Frenzy","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+	for word in ["Climb","Ants","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Frenzy","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
 		if word in rules and ("]" + word + "[/color]") not in rules:
 			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
 			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])

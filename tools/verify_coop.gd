@@ -40,6 +40,16 @@ func _prepare_opener(test_balance: bool) -> void:
 		run.deck.clear()
 		for id in (["bleed_slash", "bleed_slash"] if host else ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut", "serrated_bite", "serrated_bite"]):
 			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
+	if test_balance and count == 4 and slot < 3:
+		if slot == 1: run.add_relic("second_sunrise")
+		run.deck.clear()
+		var openers := [
+			["armadillo_overlapping_scales", "armadillo_geode"],
+			["split_patrol", "tongue_snap", "feast_below", "anteater_defend", "anteater_defend"],
+			["rake_and_run", "bramble_guard", "darting_pounce"],
+		]
+		for id in openers[slot]:
+			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 	if test_balance and slot == 3:
 		run.deck.clear()
 		run.add_relic("opal_husk")
@@ -52,12 +62,13 @@ func _prepare_opener(test_balance: bool) -> void:
 		run.deck.clear()
 		if slot == 1:
 			run.add_relic("vine_knot")
-			for i in 3:
-				run.add_card_to_deck(root.get_node("GameData").make_card_instance("canopy_leap"))
+			for id in ["canopy_leap", "canopy_leap", "canopy_leap", "toxic_spit", "catalyst_brew"]:
+				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 		else:
 			run.add_relic("sky_ring")
 			run.add_relic("iron_bracer")
-			for id in ["wind_feather", "eagle_strike", "eagle_strike"]:
+			run.add_relic("watchful_eye")
+			for id in ["wind_feather", "eagle_strike", "eagle_strike", "gale_gust", "keen_sight"]:
 				run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 
 func _connect_pair(again: bool, room := false, test_balance := false) -> void:
@@ -67,6 +78,10 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	if test_balance and count == 2 and not host:
 		var unlock = root.get_node("Compendium")
 		for id in unlock.SHARK_UNLOCK_HEROES: unlock.act1_boss_beaten_heroes[id] = true
+	if test_balance and count == 4:
+		var unlock = root.get_node("Compendium")
+		for id in unlock.ARMADILLO_UNLOCK_HEROES: unlock.act3_boss_beaten_heroes[id] = true
+		for id in unlock.ANTEATER_UNLOCK_HEROES: unlock.act2_boss_beaten_heroes[id] = true
 	if slot in [2, 3]:
 		var comp = root.get_node("Compendium")
 		if test_balance and slot == 3: comp.slayer_victory = true
@@ -118,8 +133,8 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	var wanted := ["tiger", "chimp", "duo", "armadillo"][slot] as String
 	if test_balance and count == 2 and not host:
 		wanted = "shark"
-	if test_balance and slot == 3:
-		wanted = "python"
+	if test_balance and count == 4:
+		wanted = ["armadillo", "anteater", "duo", "python"][slot]
 	if test_balance and count == 3 and slot == 2:
 		wanted = "eagle"
 	if not again:
@@ -363,8 +378,9 @@ func _test() -> void:
 		await _check_party_balance()
 	elif count == 4:
 		await _check_python_guest()
+		await _check_shared_scent()
 	if host:
-		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == ("shark" if count == 2 else "chimp")).front()
+		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == ["shark", "chimp", "anteater"][count - 2]).front()
 		victim._receive_party_damage(10000, true, "Defeat test")
 		victim._check_combat_end()
 	while not main._end_modal.visible:
@@ -446,6 +462,101 @@ func _check_python_guest() -> void:
 		assert(screen.enemies[0].get_status("poison") == 6)
 		print("PYTHON GUEST PASS")
 
+func _play_named(id: String) -> void:
+	var card = screen.hand.filter(func(c): return c.id == id).front()
+	screen._play_card(card, screen.enemies[0] if card.target == "enemy" else null)
+	while net.pending: await process_frame
+
+# Python has finished. Use the same enemy for both guests, even after
+# Dog & Cat press End Turn. Only the host should clear the mark.
+func _check_shared_scent() -> void:
+	if slot == 3: return
+	while not screen.is_player_turn or net.pending: await process_frame
+	var enemy = screen.enemies[0]
+	if host:
+		assert(screen.player_view.block == 8)
+		enemy.max_hp = 500
+		enemy.hp = 500
+		enemy.block = 0
+		net._publish()
+		while not screen.teammates.all(func(m): return m.turn_ready): await process_frame
+		assert(enemy.hp == 500 - 7 - 17 - 11 - 16 and enemy.get_status("scent") == 2)
+		for member in screen.teammates:
+			assert(member.player_view.get_status("ants") == (1 if member.run_state.hero_id == "anteater" else 0))
+			assert(member.player_view.get_status("plating") == 0)
+		await _play_named("armadillo_overlapping_scales")
+		await _play_named("armadillo_geode")
+		assert(screen.player_view.get_status("plating") == 3 and screen.player_view.block == 21)
+		assert(enemy.hp == 429 and enemy.get_status("scent") == 2)
+		screen._on_end_turn_pressed()
+		while screen.turn_number == 1: await process_frame
+		assert(enemy.get_status("scent") == 0 and screen.player_view.get_status("plating") == 2)
+		assert(screen.energy == 1 and screen.player_view.block == 24 and enemy.hp == 429)
+		var ant = screen.teammates.filter(func(m): return m.run_state.hero_id == "anteater").front()
+		assert(ant.exhaust_pile.size() == 3 and ant.energy == 2)
+		print("SHARED SCENT, COLONY, COMPRESSION AND BONUS TURN PASS")
+		# Exercise multiple Fuse options, personal Tiger powers and repeatable spectral attacks on a guest.
+		ant.hand.clear()
+		for id in ["tunnel_rush","anteater_shale_coat","anteater_shale_coat","eagle_white_volley","tunnel_rush","tiger_open_season","tiger_dread_call"]:
+			ant.hand.append(root.get_node("GameData").make_card_instance(id))
+		ant.energy = 5
+		enemy.add_status("vulnerable",2)
+		for i in 5: ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
+		net._publish()
+		while not ant.turn_ready: await process_frame
+		assert(ant.energy == 0 and ant.player_view.block == 10)
+		assert(ant.hand.any(func(c): return c.has("spectral")))
+		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
+		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
+		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse"))
+		assert(ant.discard_pile.any(func(c): return c.name == "United Shield"))
+		print("GUEST FUSION AND SPECTRAL CHAIN PASS")
+	elif slot == 2:
+		while enemy.max_hp != 500: await process_frame
+		await _play_named("rake_and_run")
+		await _play_named("bramble_guard")
+		await _play_named("darting_pounce")
+		assert(screen.player_view.block == 11 and enemy.get_status("scent") == 2)
+		screen._on_end_turn_pressed()
+	else:
+		while enemy.hp != 476: await process_frame
+		assert(screen.player_view.get_status("ants") == 2 and enemy.get_status("scent") == 2)
+		await _play_named("split_patrol")
+		assert(screen.player_view.get_status("ants") == 4 and enemy.hp == 465)
+		await _play_named("tongue_snap")
+		assert(screen.player_view.get_status("ants") == 1 and enemy.hp == 449)
+		await _play_named("feast_below")
+		await _guest_pick("compress","anteater_defend")
+		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
+		screen._on_end_turn_pressed()
+		while net.pending or screen.turn_number != 2 or not screen._fuse_btn.visible: await process_frame
+		screen._fuse_pair(1)
+		while net.pending: await process_frame
+		assert(screen.hand[1].name=="United Shield" and screen._fuse_btn.visible)
+		screen._fuse_btn.pressed.emit()
+		while net.pending: await process_frame
+		assert(screen.hand.size() == 5 and not screen._fuse_btn.visible)
+		await _play_named("tiger_open_season")
+		await _play_named("tiger_dread_call")
+		await _play_named("tunnel_rush")
+		await _play_named("anteater_shale_coat")
+		assert(screen.player_view.block == 10 and screen.discard_pile.back().name == "United Shield")
+		await _play_named("eagle_white_volley")
+		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
+		await _play_named("eagle_white_volley")
+		assert(screen.energy == 0 and screen.hand.any(func(c):return c.get("spectral",false) and c.cost == 1))
+		screen._on_end_turn_pressed()
+
+func _guest_pick(kind: String, id: String) -> void:
+	assert(screen.Flow.pick(screen) == kind and screen._choice_panel.visible)
+	screen._on_end_turn_pressed()
+	assert(not screen.turn_ready and not net.pending)
+	var index = screen.hand.find_custom(func(c): return c.id == id)
+	assert(index >= 0)
+	screen._choose_card(index)
+	while net.pending: await process_frame
+	assert(screen.Flow.pick(screen) == "" and not screen._choice_panel.visible)
+
 func _check_party_balance() -> void:
 	for turn in range(1, 5):
 		while screen.turn_number != turn or not screen.is_player_turn or net.pending:
@@ -457,10 +568,12 @@ func _check_party_balance() -> void:
 		assert(not screen._starter_triggers.has("glide") and not screen._starter_triggers.has("climbs"))
 		if slot == 1 and turn == 1:
 			for n in range(1, 4):
-				screen._play_card(screen.hand[0], null)
-				while net.pending: await process_frame
+				await _play_named("canopy_leap")
 				assert(player.climb_dodge_pct == 25 * n and player.block == 6 * n + 5)
 				assert(screen._starter_triggers.climbs == n)
+			await _play_named("toxic_spit")
+			await _guest_pick("discard_hand","catalyst_brew")
+			assert(screen.energy == 1 and screen._starter_triggers.discarded == 1)
 		elif slot == 2 and turn == 1:
 			for i in 3:
 				var id = "wind_feather" if i == 0 else "eagle_strike"
@@ -469,6 +582,9 @@ func _check_party_balance() -> void:
 				screen._play_card(card, screen.enemies[0])
 				while net.pending: await process_frame
 				assert(player.get_status("soar") == [2, 1, 0][i])
+			await _play_named("gale_gust")
+			await _guest_pick("put_on_top","keen_sight")
+			assert(screen._draw_btn.face_card.id == "keen_sight")
 		else:
 			assert(player.climb_dodge_pct == (25 if slot == 1 and turn == 2 else 0))
 			assert(player.get_status("soar") == 0)

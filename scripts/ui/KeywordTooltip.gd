@@ -17,13 +17,17 @@ const KEYWORD_DEFS := {
 	"Ritual": {"color": Color(0.96, 0.80, 0.24), "desc": "Gains X Strength at the start of each turn."},
 	"Artifact": {"color": Color(0.90, 0.86, 0.48), "desc": "Negates the next X debuffs applied."},
 	"Regen": {"color": Color(0.96, 0.48, 0.64), "desc": "Heals X HP at the start of turn, then decreases by 1."},
-	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Removed from play for the rest of this combat."},
+	"Retain": {"color": Color("ffc562"), "desc": "Keep this card in hand between turns."},
+	"Discard": {"color": Color("ffbd83"), "desc": "Choose a card to discard. End-of-turn cleanup never triggers discard bonuses."},
+	"Spectral": {"color": Color("92d8ff"), "desc": "A temporary copy costing 1 Energy. Exhausts when played or at turn end."},
+	"Fuse": {"color": Color("ffc562"), "desc": "Combine two matching cards in hand for the rest of combat. The fused card costs 0 and stops copying itself."},
+	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Set aside for this combat. A replay effect can play an eligible Attack once more."},
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": UITheme.COL_TEXT, "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "25% dodge per hit. Each extra Climb card this turn adds 25%, up to 75%. Extra dodge expires at turn end."},
-	"Ants": {"color": Color("ffc562"), "desc": "Each Red Ant adds 1 damage per hit. Each Black Ant gives 1 Block per Skill or Power. Only cards and relics grow the colony. Each color starts with a cap of 5."},
-	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
+	"Ants": {"color": Color("ffc562"), "desc": "Keep up to 9 between turns. Only cards that say Spend use Ants. Your hand shows the total."},
+	"Scent": {"color": Color("ff8055"), "desc": "All players deal 2 more damage per Attack hit per stack this turn. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison. No Slither required."},
 	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed each use 3 if available."},
@@ -32,7 +36,7 @@ const KEYWORD_DEFS := {
 	"Shed": {"color": Color("a3ffea"), "desc": "If you have 3 Slither, spend 3 for +12 Block. Your hand shows the total."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
-	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
+	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 20 damage to all enemies."},
 	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit. Each Attack spends 1 Soar unless it says otherwise. At turn end, gain 1 Block per stack, up to 5."},
 	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 2 per Soar. Spend 1 Soar if available. Exhaust."},
 	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
@@ -68,7 +72,10 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	for kw in KEYWORD_DEFS.keys():
 		if kw == "Constrict" and not card.has("constrict"):
 			continue
-		if desc.contains(kw):
+		if kw == "Discard":
+			if card.has("discard_hand") or card.has("damage_per_discard") or card.has("on_discard_draw") or card.has("on_discard_energy") or card.get("buffs",{}).has("discard_energy"): found.append(kw)
+			continue
+		if desc.contains(kw) or (kw == "Spectral" and card.has("spectral_copy")) or (kw == "Ants" and card.get("buffs", {}).has("ants")):
 			found.append(kw)
 
 	for c in _vbox.get_children():
@@ -93,12 +100,19 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var sbody := Label.new()
 	var tags := GameData.mechanic_tags(card)
 	sbody.text = ("  ·  ".join(tags) + "\n" if not tags.is_empty() else "") + desc
+	if card.has("fuse"):
+		var fused := preload("res://scripts/combat/CardFlow.gd").fused(card,card)
+		sbody.text += "\nTwo copies → %s. %s" % [fused.name,GameData.get_card_description(fused)]
+	if card.has("play_top") or card.has("play_exhaust") or card.get("buffs",{}).has("exhaust_replay"):
+		sbody.text += "\nAuto-targets the lowest HP enemy. Skips X, HP costs and chained top plays."
+	if card.has("delayed_damage"):
+		sbody.text += "\nHits at the start of your turn. If the target dies, hits the first living enemy."
 	if not turn_hint.is_empty():
 		sbody.text += "\n" + turn_hint
 	if (preview_upgrade or deck_change > 0) and card.has("upgrade") and not card.get("upgraded", false):
 		var upgraded := card.duplicate(true)
 		GameData.upgrade_card_instance(upgraded)
-		sbody.text += "\n\nUpgrade  ·  %d energy\n%s" % [upgraded.cost, GameData.get_card_description(upgraded)]
+		sbody.text += "\n\nUpgrade  ·  %s Energy\n%s" % ["X" if upgraded.has("x_damage") or upgraded.has("x_block") else str(upgraded.cost), GameData.get_card_description(upgraded)]
 	if card.has("summon"):
 		for id in card.summon:
 			var token: Dictionary = GameData.CARDS[id]

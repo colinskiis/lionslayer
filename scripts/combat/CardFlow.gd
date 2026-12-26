@@ -1,0 +1,231 @@
+extends RefCounted
+
+# All persistent combat data here belongs to the acting seat. Only serializable
+# values and pile indices cross the wire or enter a solver checkpoint.
+const LABELS := {
+	"discard_hand":"Discard a card", "exhaust_hand":"Exhaust a card",
+	"put_on_top":"Place a card on top of your deck",
+	"compress":"Choose a pair to combine", "play_exhaust":"Replay an exhausted Attack",
+}
+
+static func is_x(card: Dictionary) -> bool:
+	return card.has("x_damage") or card.has("x_block")
+
+static func eligible(card: Dictionary) -> bool:
+	return not (is_x(card) or card.get("unplayable", false) or card.has("health_cost") or card.has("batch") or card.has("play_top") or card.has("spectral"))
+
+static func can_replay(card: Dictionary) -> bool:
+	return card.type == "attack" and eligible(card) and not card.has("replayed")
+
+static func pick(f) -> String:
+	var queue: Array = f._guardian_state.get("choices", [])
+	return "" if queue.is_empty() else queue[0]
+
+static func options(f, kind: String) -> Array:
+	var pile: Array = f.exhaust_pile if kind == "play_exhaust" else f.hand
+	var indices := []
+	var pairs := {}
+	for i in pile.size():
+		var c: Dictionary = pile[i]
+		if c.has("batch") or c.has("spectral"): continue # Generated choose-one offers must expire together.
+		if kind == "play_exhaust" and not can_replay(c): continue
+		if kind == "compress":
+			if not c.has("upgrade") or c.has("unplayable") or is_x(c) or c.has("seed_index"): continue
+			if not pairs.has(c.id):
+				pairs[c.id] = i
+			elif pairs[c.id] >= 0:
+				indices.append(pairs[c.id])
+				pairs[c.id] = -1
+			continue
+		indices.append(i)
+	return indices
+
+static func available(f, card: Dictionary) -> bool:
+	if card.has("exhaust_hand") or card.has("put_on_top"):
+		var drawing: bool = card.has("draw") and (not f.draw_pile.is_empty() or not f.discard_pile.is_empty())
+		if not drawing and not f.hand.any(func(c): return not is_same(c,card) and not c.has("batch") and not c.has("spectral")): return false
+	if card.has("compress") and not card.has("draw"):
+		return not options(f,"compress").is_empty()
+	if card.has("play_exhaust"): return not options(f,"play_exhaust").is_empty()
+	return not is_x(card) or f.energy > 0
+
+static func trim(f) -> void:
+	while pick(f) != "" and options(f,pick(f)).is_empty():
+		f._guardian_state.choices.pop_front()
+	if pick(f) == "": f._guardian_state.erase("choices")
+
+static func exhaust(f, card: Dictionary) -> void:
+	f.exhaust_pile.append(card)
+	f.Blessings.exhaust(f)
+	f.player_view.gain_block(f.player_view.get_status("exhaust_block"))
+
+static func empty(f) -> void:
+	var n: int = f.player_view.get_status("empty_draw")
+	if n > 0 and f.hand.is_empty() and not f._starter_triggers.has("empty"):
+		f._starter_triggers.empty = true
+		f._draw_cards(n)
+
+static func discard(f, card: Dictionary) -> void:
+	f.discard_pile.append(card)
+	var n := int(f._starter_triggers.get("discarded",0)) + 1
+	f._starter_triggers.discarded = n
+	var refund: int = f.player_view.get_status("discard_energy") if n == 1 else 0
+	if card.has("on_discard_energy") and card.get("refund_turn",-1) != f.turn_number:
+		card.refund_turn = f.turn_number
+		refund += int(card.on_discard_energy)
+	if refund > 0:
+		f.energy += refund
+		f._animate_energy_change(refund)
+	if card.has("on_discard_draw"): f._draw_cards(card.on_discard_draw)
+
+static func choose(f, index: int) -> void:
+	var kind := pick(f)
+	if kind.is_empty() or not options(f,kind).has(index): return
+	f._guardian_state.choices.pop_front()
+	var c: Dictionary
+	if kind == "play_exhaust":
+		c = f.exhaust_pile.pop_at(index)
+		c.replayed = true
+		f._play_free(c)
+	else:
+		c = f.hand.pop_at(index)
+		match kind:
+			"discard_hand": discard(f,c)
+			"exhaust_hand": exhaust(f,c)
+			"put_on_top": f.draw_pile.append(c)
+			"compress":
+				var j: int = f.hand.find_custom(func(other): return other.id == c.id and not other.has("batch") and not other.has("spectral") and other.has("upgrade"))
+				var other: Dictionary = f.hand.pop_at(j)
+				exhaust(f,c)
+				exhaust(f,other)
+				var copy: Dictionary = (other if other.upgraded else c).duplicate(true)
+				GameData.upgrade_card_instance(copy)
+				copy.erase("normal_cost")
+				copy.cost = 0
+				f.hand.append(copy)
+				f._newly_drawn_cards.append(copy)
+	empty(f)
+	trim(f)
+	f._check_combat_end()
+	if not f.combat_over: f._refresh_all_ui()
+
+# Fuse is optional and consumes the pair without playing either half.
+# Compression remains separate and explicitly triggers Exhaust effects.
+static func pairs(f) -> Array:
+	# One option per species. Combine upgraded copies first.
+	var by_id := {}
+	for i in f.hand.size():
+		var card: Dictionary = f.hand[i]
+		if not card.has("fuse") or card.has("batch"): continue
+		if not by_id.has(card.id): by_id[card.id] = []
+		if card.get("upgraded",false): by_id[card.id].push_front(i)
+		else: by_id[card.id].append(i)
+	var choices := []
+	for slots in by_id.values():
+		if slots.size() >= 2:
+			choices.append([mini(slots[0],slots[1]),maxi(slots[0],slots[1])])
+	return choices
+
+static func pair(f, index := -1) -> Array:
+	for slots in pairs(f):
+		if index == -1 or slots[0] == index:
+			return slots
+	return []
+
+static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
+	var result: Dictionary = (b if b.get("upgraded",false) else a).duplicate(true)
+	for key in ["fuse","replicate","normal_cost","starlit","upgrade","exhaust"]:
+		result.erase(key)
+	result.cost = 0
+	match a.fuse:
+		"shield":
+			result.name = "United Shield"
+			result.block = a.block + b.block
+			result.draw = 2
+		"tunnel":
+			result.name = "Tunnel Collapse"
+			result.target = "all_enemies"
+			result.damage = a.damage + b.damage + 6
+		"moss":
+			result.name = "Moss Queen"
+			result.buffs.ants = mini(9, a.buffs.ants + b.buffs.ants)
+			result.gain_energy = 1
+	return result
+
+static func fuse(f, matches: Array) -> void:
+	var b: Dictionary = f.hand.pop_at(matches[1])
+	var a: Dictionary = f.hand.pop_at(matches[0])
+	var result := fused(a,b)
+	f.hand.insert(matches[0],result)
+	f._newly_drawn_cards.append(result)
+	f._entries.append("%s → %s" % [a.name,result.name])
+	f._refresh_all_ui()
+
+static func spectral(f, card: Dictionary) -> void:
+	# Discounts apply to the original only. A ghost can never pay for itself.
+	if not card.has("spectral_copy") or f.hand.size() >= 10: return
+	var ghost := card.duplicate(true)
+	for key in ["normal_cost","starlit","opening","replayed","upgrade","draw","gain_energy"]:
+		ghost.erase(key)
+	ghost.cost = 1
+	ghost.name = "Spectral Volley"
+	ghost.spectral = true
+	ghost.exhaust = true
+	ghost.ethereal = true
+	f.hand.append(ghost)
+	f._newly_drawn_cards.append(ghost)
+
+static func effects(f, card: Dictionary, target) -> void:
+	var state: Dictionary = f._guardian_state
+	if card.has("reveal_top"): state.reveal_top = true
+	if card.has("next_energy"):
+		state.next_energy = int(state.get("next_energy",0)) + card.next_energy
+	if card.has("delayed_damage"):
+		if not state.has("due"): state.due = []
+		state.due.append({"turn":f.turn_number+2,"amount":card.delayed_damage,
+			"target":f.enemies.find(target),"area":card.target=="all_enemies"})
+	for i in int(card.get("exhaust_top",0)):
+		f._ensure_draw()
+		if f.draw_pile.is_empty(): break
+		exhaust(f,f.draw_pile.pop_back())
+	if card.has("replicate"):
+		if not state.has("copies"): state.copies = {}
+		var count := int(state.copies.get(card.id,0))
+		if count < 6:
+			state.copies[card.id] = count + 1
+			f.discard_pile.append(card.duplicate(true))
+	for kind in LABELS:
+		if card.has(kind):
+			if not state.has("choices"): state.choices = []
+			for i in int(card[kind]): state.choices.append(kind)
+	if card.has("play_top"):
+		f._ensure_draw()
+		if not f.draw_pile.is_empty() and eligible(f.draw_pile.back()):
+			if not state.has("free_plays"): state.free_plays = []
+			state.free_plays.append(f.draw_pile.pop_back())
+
+static func start(f) -> void:
+	var state: Dictionary = f._guardian_state
+	var later := []
+	for effect in state.get("due",[]):
+		if effect.turn > f.turn_number:
+			later.append(effect)
+			continue
+		var targets: Array = f._living_enemies()
+		if targets.is_empty(): break
+		if not effect.area:
+			var original = f.enemies[effect.target] if effect.target >= 0 else null
+			targets = [original if original in targets else targets.front()]
+		for enemy in targets:
+			f.run_state.stats_damage_dealt += enemy.receive_damage(effect.amount)
+			f._entries.append("Stalk · %d damage → %s" % [effect.amount,enemy.display_name])
+	if state.has("due"):
+		state.due = later
+		f._check_combat_end()
+	if f.combat_over: return
+	for i in f.player_view.get_status("exhaust_replay"):
+		var j: int = f.exhaust_pile.rfind_custom(can_replay)
+		if j < 0 or f.combat_over: break
+		var card: Dictionary = f.exhaust_pile.pop_at(j)
+		card.replayed = true
+		f._play_free(card)

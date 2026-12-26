@@ -10,13 +10,13 @@ const BUILDS := {
 	},
 	"chimp": {
 		"Climb": ["canopy_leap", "treetop_ambush", "high_branch", "vine_swing", "branch_kick", "canopy_rain", "bramble_perch", "apex_canopy", "acrobatics"],
-		"Poison": ["toxic_spit", "canopy_rain", "venom_flask", "catalyst_brew", "noxious_canopy", "deadly_toxin"],
-		"Shivs": ["high_branch", "apex_canopy", "ambush_flurry", "blade_dance", "thousand_cuts", "canopy_mastery", "acrobatics"],
+		"Discard": ["toxic_spit", "venom_flask", "catalyst_brew", "noxious_canopy", "deadly_toxin"],
+		"Shivs": ["high_branch", "apex_canopy", "ambush_flurry", "blade_dance", "thousand_cuts"],
 	},
 	"eagle": {
 		"Soar": ["updraft", "wind_wall", "cyclone_sweep", "aerie_focus", "dive_bomb", "stoop_strike", "apex_stoop", "wind_god_blessing"],
-		"Feathers": ["feather_barrage", "razor_plumes", "stoop_strike", "keen_sight", "thermal_glide", "wind_god_blessing", "adrenaline_surge"],
-		"Gales": ["gale_gust", "cyclone_sweep", "hurricane_fury", "tempest_veil", "sky_sovereign"],
+		"Cycling": ["feather_barrage", "razor_plumes", "sky_sovereign", "thermal_glide"],
+		"Foresight": ["keen_sight", "gale_gust", "hurricane_fury"],
 	},
 	"shark": {
 		"Submerge": ["undertow", "reef_surge", "breach_strike", "silent_depths", "predator_surge", "maelstrom", "leviathan_form"],
@@ -24,21 +24,19 @@ const BUILDS := {
 		"Armor & Thorns": ["kelp_armor", "abyssal_hide", "silent_depths", "leviathan_form", "ancient_totem", "stone_skin", "fortify"],
 	},
 	"wolf": {
-		"Pack Swarm": ["lone_howl", "night_sprint", "feral_howl", "pack_frenzy", "alpha_command", "bloodmoon_howl", "pack_overrun"],
-		"Pack Burst": ["pack_rush", "alpha_pounce", "shadow_ambush", "feral_howl", "moon_scent", "bloodmoon_howl"],
-		"Rapid Attacks": ["frost_bite", "hamstring", "pack_frenzy", "shadow_ambush", "winter_coat", "quick_slash", "adrenaline_surge"],
+		"Pack Swarm": ["lone_howl", "night_sprint", "feral_howl", "pack_frenzy", "bloodmoon_howl", "pack_overrun", "shadow_ambush", "moon_scent", "pack_rush", "alpha_pounce", "alpha_command"],
+		"Stalk": ["stalk_prey", "winter_coat"],
+		"Rapid Attacks": ["frost_bite", "hamstring", "pack_frenzy"],
 	},
 	"anteater": {
-		"Forage": ["grub_hunt", "hollow_log", "deep_forage", "feast_below", "savanna_mend"],
-		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "grub_hunt"],
-		"Earthen Armor": ["bramble_clay", "red_dust", "earthen_armor", "dig_in", "thorn_bastion"],
+		"Forage": ["grub_hunt", "hollow_log", "bramble_clay", "split_the_mound", "twin_talons", "deep_forage", "dig_in", "feast_below"],
+		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "earthen_armor"],
+		"Colony": ["tongue_snap", "clay_wall", "split_patrol", "colony_quake", "red_rally", "black_watch", "fire_line", "royal_nursery", "scout_column", "tunnel_rush", "homeward_hook", "soldier_swarm", "living_bridge", "queen_march"],
 	},
 	"duo": {
-		"Follow-ups": ["shielding_dash", "rooftop_step", "strike_from_cover", "crossing_paths", "two_against_the_pride"],
-		"Cat Ambush": ["rake_and_run", "rooftop_step", "bay_and_bite", "strike_from_cover", "ember_ambush"],
-		"Dog Guard": ["shielding_dash", "heel_guard", "sentinel_bark", "scent_of_trouble", "claim_the_den"],
-		"Scent Hunt": ["rake_and_run", "ember_ambush"],
-		"Fetch": [],
+		"Tag Team": ["shielding_dash", "rooftop_step", "strike_from_cover", "ember_ambush"],
+		"Scent Hunt": ["rake_and_run", "bay_and_bite", "tandem_charge", "scent_of_trouble"],
+		"Fetch": ["heel_guard", "two_against_the_pride"],
 	},
 	"python": {"Constrict": [], "Shed": [], "Venom": []},
 	"armadillo": {
@@ -259,9 +257,10 @@ func _card_value(card: Dictionary) -> float:
 	value += int(debuffs.get("scent", 0)) * (3.5 if area else 2.4)
 	if card.get("fetch", false):
 		value += 5.5
-	if card.get("special") in ["replay", "pursuit", "echo_strike", "bank"]:
+	if card.get("special") in ["replay", "pursuit"]:
 		value += 3.0
 	var buff_values := {
+		"hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
 		"slither": 2.6, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
@@ -279,8 +278,6 @@ func _card_value(card: Dictionary) -> float:
 	match special:
 		"double_if_vulnerable", "multiply_poison":
 			value += 8.0 if card.id in theme_cards else 4.0
-		"shell_bash", "impact":
-			value += 6.0
 		"soar_burst", "double_if_submerged":
 			value += 7.0
 		"energy_if_pack", "energy_after_attack", "energy_if_soar", "energy_if_submerged":
@@ -296,11 +293,8 @@ func _card_value(card: Dictionary) -> float:
 		value += PythonDeck.BONUS * 0.45
 	if card.get("cleanse", false): value += 3.0
 	if card.get("bonus_if") == "poison": value += 0.5 * int(card.bonus_damage)
-	if run.hero_id == "anteater":
-		value += 2.5 * (int(card.get("hatch", 0)) + int(card.get("black_hatch", 0)))
-		value += 2.0 * int(card.get("raise_cap", 0))
-		if card.get("double_ants", false):
-			value += 4.0
+	if card.has("colony"):
+		value += 0.45 * (int(card.colony.get("damage", 0)) + int(card.colony.get("block", 0)))
 	value -= float(card.get("cost", 0)) * 4.4
 	value -= float(card.get("health_cost", 0)) * 0.95
 	value -= float(card.get("self_debuffs", {}).size()) * 3.8
@@ -564,6 +558,9 @@ func _fight() -> void:
 			actions += 1
 			var before: int = run.hp
 			var snapshot := _combat_snapshot() if trace else {}
+			if combat.Flow.pick(combat) != "":
+				combat._choose_card(_best_pick())
+				continue
 			if not include_potions or not _use_potion():
 				var move := _best_card_move()
 				if move.is_empty():
@@ -631,7 +628,8 @@ func _enemy_hp() -> int:
 
 func _enemy_attack(enemy) -> float:
 	var hit: int = enemy.announced_hit(combat.player_view.get_status("vulnerable") > 0 and run.cub_hp == 0,
-		combat.player_view.get_status("submerge") > 0 and run.cub_hp == 0)
+		combat.player_view.get_status("submerge") > 0 and run.cub_hp == 0,
+		combat.player_view.get_status("hunt_guard") > 0 and run.cub_hp == 0)
 	return hit * int(enemy.current_intent.get("hits", 1))
 
 func _unblocked_threat() -> float:
@@ -696,7 +694,25 @@ func _use_potion() -> bool:
 			return true
 	return false
 
+func _best_pick() -> int:
+	var kind: String = combat.Flow.pick(combat)
+	var pile: Array = combat.exhaust_pile if kind == "play_exhaust" else combat.hand
+	var best := -1
+	var highest := -INF
+	for i in combat.Flow.options(combat,kind):
+		var c: Dictionary = pile[i]
+		var points := float(c.get("damage",0))*int(c.get("hits",1)) + int(c.get("block",0)) + 4*int(c.get("draw",0))
+		if kind in ["discard_hand","exhaust_hand"]:
+			points = -points + (30 if c.get("unplayable",false) else 0)
+			if kind == "discard_hand": points += 25*int(c.get("on_discard_energy",0)) + 15*int(c.get("on_discard_draw",0))
+		if points > highest:
+			highest = points
+			best = i
+	return best
+
 func _best_card_move() -> Dictionary:
+	if combat.hand.size() <= 4 and combat.energy > 0 and not combat.Flow.pair(combat).is_empty():
+		combat._fuse_pair()
 	var alive: Array = combat._living_enemies()
 	var total_hp := _enemy_hp()
 	var threat := _unblocked_threat()
@@ -789,15 +805,15 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		defense_weight += 0.8
 	var possible_block := maxf(0.0, combat._calc_card_block(card, target))
 	var switched: bool = combat._is_partner_switch(card)
-	if switched and run.has_relic("trail_bond"):
-		possible_block += 5.0 if int(run.relic_counters.get("trail_bond", 0)) == 0 else 1.0
+	if switched and combat._trail_bond_ready():
+		possible_block += 5.0
 	if card.target == "all_enemies" and card.type == "attack" and run.has_relic("storm_plume") and not combat._starter_triggers.has("gale"):
 		possible_block += 4.0
 	var climbs := int(combat._starter_triggers.get("climbs",0))
 	if card.has("climb") and run.has_relic("vine_knot") and climbs == 0:
 		possible_block += 5.0
-	if run.hero_id == "anteater" and (card.type in ["skill","power"] or card.get("guard_ants", false)):
-		possible_block += combat._guardian_state.black_ants
+	if int(card.get("health_cost", 0)) > 0:
+		possible_block += player.get_status("blood_guard")
 	if card.id == "wind_feather":
 		possible_block += player.get_status("feather_guard")
 	var mitigation := 0.0
@@ -817,13 +833,15 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if card.has("damage"):
 			var hit: int = combat._calc_hit_damage(card, enemy)
 			var armor: int = 0 if card.id == "crown_sunder" else enemy.block
-			var hits := int(card.get("hits", 1))
+			var hits := int(combat.energy) if card.has("x_damage") else int(card.get("hits", 1))
 			var first := 5 if combat._first_bite(card, enemy) else 0
 			direct = maxi(0, (hit - first) * hits + first - armor)
 			if enemy.get_status("thorns") > 0 and direct < enemy.hp:
 				damage_value -= 0.9 * enemy.get_status("thorns") * int(card.get("hits", 1))
 			damage_value += 0.88 * mini(direct, enemy.hp) + 0.2 * mini(hit, enemy.block)
 			damage_value += 2.0 * float(direct) / maxf(1.0, enemy.hp)
+		if card.has("delayed_damage"):
+			damage_value += mini(enemy.hp,card.delayed_damage) * clampf((turns_left-1.0)/3.0,0.08,0.82)
 		var poison: int = enemy.get_status("poison")
 		if direct >= enemy.hp:
 			if enemy.get_reserve_hp() == 0:
@@ -859,12 +877,13 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		heal_amount += mini(combat.exhaust_pile.size() * 2, int(card.special_val))
 	value += 1.12 * minf(float(run.max_hp - run.hp), heal_amount)
 	var requested_draw := int(card.get("draw", 0))
+	if combat._hunts_vulnerable(card,target): requested_draw += player.get_status("hunt_draw")
 	if switched:
 		requested_draw += int(card.get("relay_draw", 0))
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var cost: int = combat._play_cost(card)
 	var energy_after: int = combat.energy - cost + int(card.get("gain_energy", 0))
-	value += int(debuffs.get("scent", 0)) * minf(turns_left, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
+	value += int(debuffs.get("scent", 0)) * minf(energy_after, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
 	if card.get("fetch", false) and combat._fetch_index() >= 0:
 		if not combat._fetched_this_turn():
 			energy_after += 1
@@ -893,8 +912,19 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += float(buffs.get("momentum", 0)) * (1.5 + energy_after)
 	if buffs.has("crystal"):
 		var bursts := floori((int(buffs.crystal) + player.get_status("crystal")) / 3.0)
-		value += 2.0 * int(buffs.crystal) + bursts * ((11.0 + player.get_status("resonance")) * alive.size() + 5.0 * defense_weight)
+		value += 2.0 * int(buffs.crystal) + bursts * (player.CRYSTAL_DAMAGE * alive.size() + player.get_status("crystal_guard") * defense_weight)
+	value += mini(int(buffs.get("ants", 0)), player.MAX_ANTS - player.get_status("ants")) * 1.5
+	value += 4.0 * int(card.get("next_energy",0))
+	if card.has("compress") or card.has("play_exhaust"): value += 9.0
+	if card.has("play_top"): value += 6.0
+	if buffs.has("hunt_guard") and not player.get_status("hunt_guard"):
+		value += 3.0 * turns_left
+		for enemy in alive:
+			if enemy.get_status("vulnerable") > 0: value += 0.5 * _enemy_attack(enemy)
 	var scaling := {
+		"hunt_draw": 2.0,
+		"fortified": 0.42, "empty_draw": 1.2, "discard_energy": 1.6, "exhaust_block": 0.9, "exhaust_replay": 4.0,
+		"forage": 1.2, "blood_guard": 0.6, "crystal_guard": 0.45,
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
 		"thousand_cuts": 1.75, "noxious": 2.0, "venom": 3.0, "regen": 0.65, "artifact": 0.70,
@@ -952,8 +982,6 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 		if run.has_relic("tandem_bell") and not combat._starter_triggers.has("bell"):
 			remaining += 1
 			value += 4
-		if run.relic_counters.get("trail_bond", 0) == 1:
-			value += 3.0
 	var best := 0.0
 	for follow in combat.hand:
 		if is_same(follow, card) or follow.cost > remaining or follow.get("unplayable", false):
@@ -983,17 +1011,14 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				if special in ["alpha_pack_burst","pack_burst","trigger_pack"]:
 					extra += 3 * int(buffs.get("pack", 0))
 			"anteater":
-				var colony: Dictionary = combat._guardian_state
-				if card.has("hatch"):
-					extra += hits * mini(colony.ant_cap - colony.red_ants, int(card.hatch))
+				if follow.has("colony") and not combat._colony_ready(follow) and player.get_status("ants") + int(buffs.get("ants", 0)) >= data.ANT_COST:
+					extra += int(follow.colony.get("damage", 0)) + mini(int(threat), int(follow.colony.get("block", 0)))
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
 					extra += int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))
 				extra += int(debuffs.get("scent", 0)) * hits * (5 if special == "pursuit" else 2)
 			"armadillo":
-				extra += int(buffs.get("momentum", 0)) * hits * (4 if special == "impact" else 1)
-				if special == "shell_bash":
-					extra += 2 * mini(10 - player.get_status("plating"), int(buffs.get("plating", 0)))
+				extra += int(buffs.get("momentum", 0)) * hits
 			"python":
 				if bank < PythonDeck.SPEND and bank + gain >= PythonDeck.SPEND:
 					if follow.has("constrict"): extra += PythonDeck.BONUS

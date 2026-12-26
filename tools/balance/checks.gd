@@ -141,7 +141,7 @@ static func run_all(bot):
 	assert(s.checkpoint() == victory and not bot.game._end_modal.visible)
 	tests.append("speculative victory, loss, companion and delayed signal isolation")
 
-	bot._scenario("eagle",["boss_lion_emperor"],["wind_feather","eagle_strike","eagle_strike"],["sky_ring"])
+	bot._scenario("eagle",["boss_lion_emperor"],["eagle_loose_quill","eagle_strike","eagle_strike"],["sky_ring"])
 	var multi = bot.Solver.new(s,{"nodes":4000,"depth":10,"turns":2,"goal":"balanced"}).solve()
 	assert(multi.turns_reached == 2)
 	var before = s.checkpoint()
@@ -176,6 +176,24 @@ static func run_all(bot):
 		assert(s.checkpoint() == frozen,"Failed room checkpoint "+room)
 	tests.append("all campaign room types")
 
+	bot.config.allies = []
+	bot._scenario("anteater", ["royal_lion_guard"], ["anteater_shale_coat","anteater_shale_coat","bramble_clay","anteater_strike"], [])
+	var fusion = bot.Solver.new(s,cfg)
+	var original_pair = s.checkpoint()
+	var fuse = fusion.actions().filter(func(a):return a.kind == "fuse").front()
+	fusion.apply(fuse)
+	assert(f.hand.size() == 3 and f.hand[0].draw == 2)
+	s.resume(original_pair)
+	f._play_card(f.hand[2],null)
+	var pending = s.checkpoint()
+	var options = fusion.actions()
+	assert(options.size() == 3 and options.all(func(a):return a.kind == "pick"))
+	fusion.apply(options[2])
+	assert(f.exhaust_pile.back().id == "anteater_strike")
+	s.resume(pending)
+	assert(fusion.actions() == options and s.checkpoint() == pending)
+	tests.append("pending pile choices and optional fusion survive solver restores")
+
 	bot.config.allies = ["chimp","eagle","python"]
 	bot._party(["tiger"]+bot.config.allies)
 	bot._scenario("tiger",["lioness_scout"],[],[])
@@ -191,7 +209,8 @@ static func run_all(bot):
 	var python = f.teammates[2]
 	var enemy = f.enemies[0]
 	f.hand = bot._cards(["tiger_strike"])
-	chimp.hand = bot._cards(["toxic_spit"])
+	# Lend a Venom card to a teammate without Python's own Venom buff.
+	chimp.hand = bot._cards(["python_twins"])
 	python.hand = bot._cards(["python_moon","python_vines","python_reflect"])
 	python._play_card(python.hand[0], null)
 	chimp._play_card(chimp.hand[0], enemy)
@@ -220,27 +239,36 @@ static func run_all(bot):
 	bot.config.allies = ["armadillo","anteater","python"]
 	bot._scenario("tiger",["boss_lion_emperor"],[],[])
 	var shell = f.teammates[0]
-	var colony = f.teammates[1].run_state
+	var anteater = f.teammates[1]
+	var colony = anteater.run_state
 	colony.act_index = 2
 	var initial_hp = colony.max_hp
 	colony.add_card_to_deck(bot.data.make_card_instance("grub_hunt"))
 	assert(colony.max_hp == initial_hp + 3 and r.living_deck_gain() == 0)
 	var snake = f.teammates[2]
 	shell.hand = bot._cards(["armadillo_burning_arc"])
+	shell._buff_player("plating", 2)
+	shell._buff_player("momentum", 3)
+	shell._buff_player("crystal", 2)
+	anteater.hand = bot._cards(["split_patrol","tongue_snap"])
 	snake.hand = bot._cards(["python_constrict","python_veil"])
 	snake._buff_player("slither", 5)
 	var setup = s.checkpoint()
 	shell._play_card(shell.hand[0],null)
+	anteater._play_card(anteater.hand[0], f.enemies[0])
+	anteater._play_card(anteater.hand[0], f.enemies[0])
+	assert(anteater.player_view.get_status("ants") == 1)
 	snake._play_card(snake.hand[0],f.enemies[0])
-	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 0)
+	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 3 and shell.player_view.block == 8)
 	assert(snake.player_view.get_status("slither") == 3 and snake.player_view.block == 0)
 	snake._play_card(snake.hand[0],null)
 	assert(snake.player_view.get_status("slither") == 0 and snake.player_view.block == 15)
 	for member in s.party():
-		if member != shell: assert(member.player_view.get_status("plating") == 0)
+		if member != shell: assert(member.player_view.get_status("plating") == 0 and member.player_view.get_status("crystal") == 0)
+		if member != anteater: assert(member.player_view.get_status("ants") == 0)
 		assert(member.player_view.get_status("strength") == 0 and member.player_view.get_status("dexterity") == 0)
 		if member != snake: assert(member.player_view.get_status("slither") == 0)
 	s.resume(setup)
 	assert(s.checkpoint() == setup)
-	tests.append("co-op Impact, Living Deck and River Knot belong to the acting hero")
+	tests.append("co-op Momentum, Plating, Crystal, Colony, Living Deck and River Knot belong to the acting hero")
 	return tests

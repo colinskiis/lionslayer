@@ -109,6 +109,7 @@ func show_cards(title: String, cards: Array) -> void:
 
 func _value(card: Dictionary, i: int) -> String:
 	if i == 2:
+		if card.has("x_damage") or card.has("x_block"): return "X"
 		return "Unplayable" if int(card.cost) < 0 else str(int(card.cost))
 	return str(card.type).capitalize()
 

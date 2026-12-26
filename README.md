@@ -162,17 +162,33 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
   - **Rivercoil (Python)** — Spend Slither on Constrict or Shed, or stack Poison with Venom.
-  - **Bengal Ravager (Tiger)** — Combo, Strength, Vulnerable
-  - **Canopy Trickster (Chimpanzee)** — Bone Shivs, Poison, Thorns, and **Climb** (stacking dodge)
-  - **Sky Talon (Eagle)** — **Soar** aerial momentum, Wind Feathers, sweeping Gales
+  - **Bengal Ravager (Tiger)** — Combo, Strength, Vulnerable. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
+  - **Canopy Trickster (Chimpanzee)** — **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
+  - **Sky Talon (Eagle)** — **Soar** for harder hits, **Cycling** for empty-hand bonuses, or **Foresight** to see and play the top card.
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Frenzy
-  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. Each fight starts with two **Red Ants** and two **Black Ants** (initial cap of five per color). Each Red Ant adds 1 damage to every hit. Each Black Ant grants 1 Block per Skill or Power. Ants stay active until combat ends. Only cards and relics recruit more. Split Patrol and Queen’s March recruit both colors. Royal Nursery also raises both caps by two for the fight. Recruits join after damage and Block. New runs start with Split Patrol and Tongue Snap alongside two Hook Claws. Multi-card rewards and shop selections always include a damaging Attack without healing.
-  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. Rolling Thunder builds Momentum for multi-hit attacks. Lose 1 Momentum at turn end. Impact spends all Momentum for 3 extra damage per stack. Bulwark turns Plating into Block and shell strikes. Delve turns every three Crystals into 5 Block and a burst hitting all enemies for 11 damage, increasing by 1 per burst in combat.
-  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Play Follow-ups, Cat Ambush, Dog Guard, Scent Hunt or Fetch. Trail Bond grants 5 Block on the first Dog/Cat switch each turn and 1 on later switches. The second switch marks all enemies with 1 Scent.
+  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — Choose **Pack Swarm**, **Rapid Attacks**, or **Stalk**. Stalk uses Weak and Retain to buy time for attacks that land two turns later. **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. **Colony** starts each fight with 2 Ants and holds up to 9 between turns. Cards marked “Spend 3 Ants” automatically pay for their bonus when possible. Otherwise they still give their base effect. **Forage** heals you and **Blood Price** lets you trade HP for stronger cards.
+  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. **Sunscale** grants 8 opening Block. **Rolling Thunder** adds 1 damage per hit per Momentum. Lose 1 Momentum at turn end. **Bulwark** grants Block equal to Plating at turn end, then loses 1 Plating. **Fortified** lets you keep up to its value in Block between turns. **Delve** deals 20 damage to all enemies for every 3 Crystals. Earth Heart adds Block to those bursts.
+  - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Switch partners with Tag Team, mark enemies with Scent Hunt, or bring back discarded Attacks with Fetch.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of blessings and full HP restoration.
-- **543 Cards** including generated cards and evolutions, 155 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- There are 29 builds. Dustbreaker has 53 cards, including 16 draftable cards per build. Bramble & Ember have 67 cards, including 10 expansion cards for each of their five builds.
+- **543 Cards** including generated cards and evolutions, 159 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- Each of the nine heroes has three builds. Dustbreaker has 16 expansion cards per build. Bramble & Ember have 18 Tag Team, 16 Scent Hunt and 16 Fetch expansion cards.
+
+### Combining and replaying cards
+
+The Anteater starts with **Shield Ants**. When you play Shield Ants, Tunnel Ants or Moss Ants, a copy goes to your discard pile. Each can make six copies per combat. With two matching cards in hand, choose **Fuse pair** to combine them for the rest of combat. You can choose which pair if several are available. Fused cards cost 0, return to discard after play and stop making copies.
+
+* **Shield Ants → United Shield** grants the combined Block (10, 12 or 14 with upgrades) and draws 2 cards.
+* **Tunnel Ants → Tunnel Collapse** deals 12 damage to all enemies, plus 2 for each upgraded half.
+* **Moss Ants → Moss Queen** recruits 6 Ants (8 or 9 with upgrades) and grants 1 Energy.
+* **Feast Below** lets the Anteater Exhaust two matching cards to receive one upgraded, free copy for this combat. **Dig In** lets you replay an exhausted Attack. **Full Larder** automatically replays the most recently exhausted eligible Attack at turn start. Each Attack can be replayed once.
+* **White Volley** gives the Eagle a Spectral Volley. Each spectral shot costs 1 Energy and creates another. Unused spectral shots Exhaust at turn end.
+
+### Turn relics
+
+* **Watchful Eye** shows the top card face-up on your draw pile.
+* **Sun Vessel** carries unused Energy into your next turn. **Resting Stone** grants 3 Block per unspent Energy at turn end.
+* **Second Sunrise** gives the party one extra turn after turn 1, before the enemies act. Keep your Block and start with 1 base Energy. Multiple owners still grant just one extra turn.
 
 ### Rivercoil the Python
 
@@ -192,14 +208,15 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 
 * **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. After combat, you can take or skip one card instead of choosing from three.
 * **Climb** grants 25%, 50% or 75% dodge per hit for playing one, two or three Climb cards this turn. If Climb carries over, dodge starts at 25% and the first play refreshes it. Canopy Knot adds 5 Block on the first Climb play each turn.
-* **Soar** adds 2 damage per hit per stack. Each Attack, including a Wind Feather, spends 1 Soar after all hits unless the card says otherwise. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
+* **Soar** adds 2 damage per hit per stack. Each Attack spends 1 Soar after all hits unless the card says otherwise. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
 
 ### Bramble & Ember
 
 Dog cards are blue and Cat cards are amber. The last partner appears above the battle log. Hover over a card to preview switch bonuses or the Attack Fetch will return.
 
-* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage to every hit of an Attack. The enemy loses one stack after the entire Attack. Apply Scent before a multi-hit card or spend a turn setting up Run Them Down.
-* **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring or Moonlit Relay after the retrieval for 6 extra damage per hit. Shared cards keep your current partner.
+* **Tag Team** rewards alternating Dog and Cat cards. Trail Bond grants 5 Block on your first switch each turn. Shared cards preserve the last partner, even across turns.
+* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage per Attack hit for everyone in the party. Pursuit attacks such as Run Them Down get 5 damage per stack instead. All marks clear when the party finishes the turn.
+* **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring after the retrieval for 6 extra damage. Moonlit Relay gets stronger each time you play it this combat. Shared cards keep your current partner.
 
 ## Testing
 

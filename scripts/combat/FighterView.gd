@@ -2,6 +2,8 @@ class_name FighterView
 extends Control
 
 const MAX_SLITHER := 6
+const MAX_ANTS := 9
+const CRYSTAL_DAMAGE := 20
 
 signal fighter_hovered(fighter: FighterView, hovered: bool)
 signal defeated
@@ -67,11 +69,21 @@ const STATUS_INFO := {
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": KeywordTooltip.KEYWORD_DEFS.Climb.desc},
 	"climb_counter": {"label": "Climb Counter", "icon_id": "climb", "color": Color(0.30, 0.94, 0.58), "desc": "Your first Climb dodge each turn deals X damage to the attacker."},
-	"scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage per Attack hit. Lose 1 Scent after each Attack. Max 5."},
+	"scent": {"color": Color("ff8055"), "desc": KeywordTooltip.KEYWORD_DEFS.Scent.desc},
 	"momentum": {"color": Color("ff9849"), "desc": KeywordTooltip.KEYWORD_DEFS.Momentum.desc},
 	"plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
-	"resonance": {"icon_id": "crystal", "color": Color("e5adff"), "desc": "Extra damage per Crystal burst this combat."},
-	"crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 11 damage to ALL and grant 5 Block. Each burst adds 1 damage to future bursts this fight."},
+	"ants": {"color": Color("ffc562"), "desc": KeywordTooltip.KEYWORD_DEFS.Ants.desc},
+	"empty_draw": {"icon_id":"regen", "label":"Refill", "desc":"Draw X the first time you empty your hand each turn."},
+	"discard_energy": {"icon_id":"ritual", "label":"Discard", "desc":"Gain X Energy on your first manual discard each turn."},
+	"exhaust_block": {"icon_id":"plating", "label":"Taproot", "desc":"Gain X Block whenever you Exhaust a card."},
+	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
+	"hunt_guard": {"icon_id":"weak", "label":"Dread Call", "desc":"Vulnerable enemies deal 50% less Attack damage to you."},
+	"hunt_draw": {"icon_id":"vulnerable", "label":"Open Season", "desc":"Draw X per Attack card against a Vulnerable enemy."},
+	"fortified": {"icon_id":"plating", "desc":"Keep up to X Block between turns."},
+	"forage": {"icon_id": "regen", "desc": "Gain X Strength the first time you heal each turn."},
+	"blood_guard": {"icon_id": "metallicize", "desc": "Gain X Block whenever you pay HP for a card."},
+	"crystal_guard": {"icon_id": "plating", "desc": "Gain X Block with each Crystal burst."},
+	"crystal": {"color": Color("d599ff"), "desc": KeywordTooltip.KEYWORD_DEFS.Crystal.desc},
 	"soar": {"icon": "🪶", "color": Color(0.36, 0.82, 1.0), "desc": KeywordTooltip.KEYWORD_DEFS.Soar.desc},
 	"aerie": {"icon": "🦅", "color": Color(0.45, 0.86, 1.0), "desc": "Gain X Soar at the start of each turn."},
 	"feather_guard": {"label": "Feather Guard", "icon_id": "soar", "color": Color(0.55, 0.88, 1.0), "desc": "Gain X Block before each Wind Feather hits."},
@@ -321,8 +333,12 @@ func add_status(s_name: String, amount: int) -> bool:
 			update_ui()
 			return false
 	statuses[s_name] = get_status(s_name) + amount
+	if s_name == "hunt_guard":
+		statuses[s_name] = mini(1, statuses[s_name])
 	if s_name == "slither":
 		statuses[s_name] = mini(statuses[s_name], MAX_SLITHER)
+	if s_name == "ants":
+		statuses[s_name] = mini(statuses[s_name], MAX_ANTS)
 	if s_name == "scent":
 		statuses[s_name] = mini(statuses[s_name], 5)
 	if statuses[s_name] <= 0 and s_name != "strength" and s_name != "dexterity":
@@ -483,7 +499,7 @@ func pick_next_intent() -> void:
 	current_intent = moves[move_index % moves.size()]
 	move_index += 1
 
-func calc_intent_damage(player_vuln: bool, extra_strength: int = 0) -> int:
+func calc_intent_damage(player_vuln: bool, extra_strength: int = 0, hunt_guard := false) -> int:
 	if not current_intent.has("damage"):
 		return 0
 	var dmg: float = float(int(current_intent["damage"]) + get_status("strength") + extra_strength)
@@ -491,12 +507,14 @@ func calc_intent_damage(player_vuln: bool, extra_strength: int = 0) -> int:
 		dmg *= 0.75
 	if player_vuln:
 		dmg *= 1.5
+	if hunt_guard and get_status("vulnerable") > 0:
+		dmg *= 0.5
 	return maxi(0, int(floor(dmg)))
 
 static func submerged_damage(hit: int) -> int:
 	return maxi(1, floori(hit * 0.75)) if hit > 0 else 0
 
-func announced_hit(vulnerable: bool, submerged: bool) -> int:
+func announced_hit(vulnerable: bool, submerged: bool, hunt_guard := false) -> int:
 	if not current_intent.has("damage"):
 		return 0
 	var strength := get_status("ritual") + int(current_intent.get("buffs", {}).get("strength", 0))
@@ -504,14 +522,14 @@ func announced_hit(vulnerable: bool, submerged: bool) -> int:
 		if _second_phase.is_empty():
 			return 0
 		strength += int(_second_phase.strength)
-	var hit := calc_intent_damage(vulnerable, strength)
+	var hit := calc_intent_damage(vulnerable, strength, hunt_guard)
 	return submerged_damage(hit) if submerged else hit
 
 static func _intent_damage_text(damage: int, hits: int, target := "") -> String:
 	var amount := str(damage) if hits == 1 else "%d × %d" % [damage, hits]
 	return "Deal %s damage%s." % [amount, " to " + target if target != "" else ""]
 
-func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool = false) -> void:
+func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool = false, hunt_guard := false) -> void:
 	if is_player or _intent_row == null:
 		return
 	for c in _intent_row.get_children():
@@ -521,7 +539,7 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 	var tip := PackedStringArray([str(current_intent.get("label", ""))])
 	var heavy_attack := false
 	if current_intent.has("damage"):
-		var d := announced_hit(player_vuln, submerged)
+		var d := announced_hit(player_vuln, submerged, hunt_guard)
 		var hits := int(current_intent.get("hits", 1))
 		var cub_damage := announced_hit(false, false)
 		var cub_hits := 0
@@ -601,23 +619,18 @@ func update_ui() -> void:
 	for c in _status_row.get_children():
 		c.queue_free()
 	_status_row.visible = false
-	# Show the next burst and progress together, even just after a burst.
 	var visible_statuses := statuses.keys()
 	if fighter_id == "python" and not visible_statuses.has("slither"):
 		visible_statuses.push_front("slither")
-	if "resonance" in visible_statuses:
-		visible_statuses.erase("resonance")
-		if "crystal" not in visible_statuses:
-			visible_statuses.append("crystal")
+	if fighter_id == "anteater" and not visible_statuses.has("ants"):
+		visible_statuses.push_front("ants")
 	for k in visible_statuses:
 		var val := get_status(k)
-		if val == 0 and k not in ["crystal", "slither"]:
+		if val == 0 and k not in ["ants", "slither"]:
 			continue
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
-		if k == "crystal":
-			pill.tooltip_text = "Next burst deals %d damage to all enemies and grants 5 Block. Each burst adds 1 damage this fight." % (11 + get_status("resonance"))
-		elif k == "climb":
+		if k == "climb":
 			pill.tooltip_text = "Climb · %d turns · %d%% dodge\n%s" % [val, climb_dodge_pct, info.desc]
 		else:
 			pill.tooltip_text = "%s (%d): %s" % [info.get("label", k.capitalize()), val, info["desc"]]
@@ -632,6 +645,8 @@ func update_ui() -> void:
 			icon.custom_minimum_size = Vector2(22,22)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			prow.add_child(icon)
+		elif k == "ants":
+			prow.add_child(UITheme.make_icon("relics", "amber_ant", 22))
 		elif k == "slither":
 			prow.add_child(UITheme.make_icon("relics", "river_knot", 22))
 		else:
@@ -643,7 +658,11 @@ func update_ui() -> void:
 		if k == "venom":
 			lbl.text = "Venom %d" % val
 		if k == "crystal":
-			lbl.text = "%d/3 · %d dmg" % [val, 11 + get_status("resonance")]
+			lbl.text = "%d/3 · %d dmg" % [val, CRYSTAL_DAMAGE]
+		if k == "ants":
+			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
+		if k in ["forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "fortified", "empty_draw", "discard_energy"]:
+			lbl.text = "%s %d" % [info.get("label",k.capitalize()), val]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)
 		lbl.add_theme_constant_override("outline_size", 4)

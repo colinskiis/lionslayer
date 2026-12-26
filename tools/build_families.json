@@ -6,13 +6,13 @@
   },
   "chimp": {
     "Climb": ["canopy_leap","treetop_ambush","high_branch","vine_swing","branch_kick","canopy_rain","bramble_perch","apex_canopy","acrobatics"],
-    "Poison": ["toxic_spit","canopy_rain","venom_flask","catalyst_brew","noxious_canopy","deadly_toxin"],
+    "Discard": ["toxic_spit","venom_flask","catalyst_brew","noxious_canopy","deadly_toxin"],
     "Shivs": ["high_branch","apex_canopy","ambush_flurry","blade_dance","thousand_cuts"]
   },
   "eagle": {
     "Soar": ["updraft","wind_wall","cyclone_sweep","aerie_focus","dive_bomb","stoop_strike","apex_stoop","wind_god_blessing"],
-    "Feathers": ["feather_barrage","razor_plumes","sky_sovereign"],
-    "Gales": ["gale_gust","cyclone_sweep","hurricane_fury"]
+    "Cycling": ["feather_barrage","razor_plumes","sky_sovereign","thermal_glide"],
+    "Foresight": ["keen_sight","gale_gust","hurricane_fury"]
   },
   "shark": {
     "Submerge": ["undertow","reef_surge","breach_strike","silent_depths","predator_surge","maelstrom","leviathan_form"],
@@ -20,21 +20,19 @@
     "Armor & Thorns": ["kelp_armor","abyssal_hide","leviathan_form"]
   },
   "wolf": {
-    "Pack Swarm": ["lone_howl","night_sprint","feral_howl","pack_frenzy","bloodmoon_howl","pack_overrun","shadow_ambush","moon_scent"],
-    "Pack Burst": ["pack_rush","alpha_pounce","alpha_command"],
+    "Pack Swarm": ["lone_howl","night_sprint","feral_howl","pack_frenzy","bloodmoon_howl","pack_overrun","shadow_ambush","moon_scent","pack_rush","alpha_pounce","alpha_command"],
+    "Stalk": ["stalk_prey","winter_coat"],
     "Rapid Attacks": ["frost_bite","hamstring","pack_frenzy"]
   },
   "anteater": {
-    "Forage": ["grub_hunt","hollow_log","deep_forage","feast_below"],
-    "Blood Price": ["bloodied_hooks","pay_in_blood","last_reserves"],
-    "Earthen Armor": ["bramble_clay","red_dust","earthen_armor","dig_in","thorn_bastion"]
+    "Forage": ["grub_hunt","hollow_log","bramble_clay","split_the_mound","twin_talons","deep_forage","dig_in","feast_below"],
+    "Blood Price": ["bloodied_hooks","pay_in_blood","last_reserves","earthen_armor"],
+    "Colony": ["tongue_snap","clay_wall","split_patrol","colony_quake","red_rally","black_watch","fire_line","royal_nursery","scout_column","tunnel_rush","homeward_hook","soldier_swarm","living_bridge","queen_march"]
   },
   "duo": {
-    "Follow-ups": ["shielding_dash","rooftop_step","strike_from_cover"],
-    "Cat Ambush": ["rake_and_run","rooftop_step","bay_and_bite","strike_from_cover","ember_ambush"],
-    "Dog Guard": ["shielding_dash","heel_guard","sentinel_bark","scent_of_trouble","claim_the_den"],
-    "Scent Hunt": ["rake_and_run","ember_ambush"],
-    "Fetch": []
+    "Tag Team": ["shielding_dash","rooftop_step","strike_from_cover","ember_ambush"],
+    "Scent Hunt": ["rake_and_run","bay_and_bite","tandem_charge","scent_of_trouble"],
+    "Fetch": ["heel_guard","two_against_the_pride"]
   },
   "python": {"Constrict": [], "Shed": [], "Venom": []},
   "armadillo": {

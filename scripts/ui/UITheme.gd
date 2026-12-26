@@ -140,6 +140,7 @@ const STARTER_RELICS := [
 	"savage_fang", "jungle_charm", "storm_plume",
 	"serrated_tooth", "lunar_fang", "sunscale",
 ]
+const TURN_RELICS := ["watchful_eye", "sun_vessel", "resting_stone", "second_sunrise"]
 
 const WILD_RELICS := [
 	"river_knot", "opal_husk", "ember_talon", "vine_knot",
@@ -210,6 +211,11 @@ static func icon(category: String, id: String) -> Texture2D:
 		var index := STARTER_RELICS.find(id)
 		var cell := atlas.get_size() / Vector2(3, 2)
 		return _atlas_icon(id, atlas, Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell))
+	if category == "relics" and id in TURN_RELICS:
+		var atlas := load_tex("res://assets/art/icons/relics/turn_relics.svg")
+		var index := TURN_RELICS.find(id)
+		var cell := atlas.get_size() / 2.0
+		return _atlas_icon(id, atlas, Rect2(Vector2(index % 2, floori(index / 2.0)) * cell, cell))
 	if category == "relics" and gift_cards.has(id):
 		return blessing_art(gift_cards[id])
 	if category == "relics" and id in EDIT_ICONS:

@@ -48,6 +48,16 @@ func actions() -> Array:
 	var members: Array = state.party()
 	for i in members.size():
 		var m = members[i]
+		var kind = m.Flow.pick(m)
+		if kind != "":
+			var choices := []
+			for j in m.Flow.options(m,kind):
+				choices.append({"kind":"pick","player":i,"index":j,"target":-2,"card":kind})
+			return choices
+	for i in members.size():
+		var m = members[i]
+		for slots in m.Flow.pairs(m):
+			moves.append({"kind":"fuse","player":i,"index":slots[0],"target":-3,"card":m.hand[slots[0]].id})
 		for j in m.hand.size():
 			var card: Dictionary = m.hand[j]
 			if not m._can_play_card(card): continue
@@ -61,7 +71,11 @@ func actions() -> Array:
 	return moves
 
 func apply(move: Dictionary) -> void:
-	if move.kind == "end":
+	if move.kind == "fuse":
+		state.party()[move.player]._fuse_pair(move.index)
+	elif move.kind == "pick":
+		state.party()[move.player]._choose_card(move.index)
+	elif move.kind == "end":
 		# A joint commit is equivalent to all seats ending, with no intervening actions.
 		for member in state.party():
 			if not member.turn_ready: member._on_end_turn_pressed()
@@ -135,7 +149,7 @@ func _walk(turns: int, depth: int, top := false) -> Dictionary:
 		if visited >= options.nodes:
 			truncated = true
 			break
-		if depth == 0 and action.kind != "end":
+		if depth == 0 and action.kind == "card":
 			truncated = true
 			continue
 		var end: bool = action.kind == "end"
@@ -144,7 +158,7 @@ func _walk(turns: int, depth: int, top := false) -> Dictionary:
 		if fight.combat_over or (end and turns == 1):
 			next = _evaluate(observed.block,observed.round,observed.energy,observed.chain)
 		else:
-			next = _walk(turns-int(end),depth-int(not end))
+			next = _walk(turns-int(end),depth-int(action.kind=="card"))
 		state.restore(before)
 		if next.is_empty(): continue
 		var candidate := next.duplicate()
@@ -216,7 +230,7 @@ func _sample() -> Dictionary:
 			line.append(action)
 			var observed := _step(action)
 			if action.kind == "end": turns -= 1
-			else: plays -= 1
+			elif action.kind == "card": plays -= 1
 			if turns == 0 or fight.combat_over:
 				var leaf := _evaluate(observed.block,observed.round,observed.energy,observed.chain)
 				leaf.line = line

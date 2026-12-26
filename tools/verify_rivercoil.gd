@@ -17,6 +17,7 @@ func _check() -> void:
 		quit(2)
 		return
 	var data = root.get_node("GameData")
+	check(data.make_card_instance("python_snap").damage == 6 and data.make_card_instance("python_snap", true).damage == 10, "Snap should deal 6 damage, or 10 upgraded")
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	main._on_profile_selected(2)
@@ -90,8 +91,8 @@ func _check() -> void:
 			"eagle": check(player.get_status("soar") >= 3, "Sky Ring")
 			"wolf": check(player.get_status("pack") == 3, "Moon Paw")
 			"shark": check(player.get_status("submerge") == 2, "Reef Fin")
-			"anteater": check(combat._guardian_state.red_ants == 4 and combat._guardian_state.black_ants == 4, "Amber Queen")
-			"armadillo": check(player.get_status("crystal") == 2, "Geode Shell")
+			"anteater": check(player.get_status("ants") == 4, "Amber Queen")
+			"armadillo": check(player.get_status("crystal") == 1, "Geode Shell")
 			"duo":
 				combat.last_partner = "cat"
 				var before = combat.energy

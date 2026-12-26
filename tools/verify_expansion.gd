@@ -35,9 +35,11 @@ func _check():
 			var upgraded = gd.make_card_instance(c.id, true)
 			if c.cost == upgraded.cost and gd.get_card_description(c) == gd.get_card_description(upgraded):
 				errors.append("No visible upgrade for " + c.id)
-		var expected_builds := 5 if hero == "duo" else 3
 		var expected_cards := 16 if hero == "armadillo" else 10
-		if builds.size() != expected_builds or builds.values().count(expected_cards) != expected_builds:
+		if hero == "duo":
+			if builds != {"Tag Team":18, "Scent Hunt":16, "Fetch":16}:
+				errors.append("Wrong Dog & Cat build distribution")
+		elif builds.size() != 3 or builds.values().count(expected_cards) != 3:
 			errors.append("Wrong build counts for " + hero)
 		cs.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
 		await process_frame
@@ -46,6 +48,8 @@ func _check():
 				var card = gd.make_card_instance(id, plus)
 				cs.hand.clear()
 				cs.hand.append(card)
+				cs.hand.append(gd.make_card_instance("tiger_defend"))
+				cs.draw_pile.assign([gd.make_card_instance("tiger_strike"),gd.make_card_instance("tiger_strike")])
 				cs.energy = 6
 				cs.is_player_turn = true
 				cs.attacks_played_this_turn = 0
@@ -73,7 +77,10 @@ func _check():
 				var preview = cs._calc_hit_damage(card, enemy)
 				var before = run.stats_cards_played
 				cs._play_card(card, enemy if card.target == "enemy" else null)
-				if run.stats_cards_played != before + 1:
+				while cs.Flow.pick(cs) != "":
+					var choices = cs.Flow.options(cs,cs.Flow.pick(cs))
+					cs._choose_card(choices.front())
+				if run.stats_cards_played != before + (2 if card.has("play_top") else 1):
 					errors.append("Cannot play " + id)
 				else:
 					played += 1

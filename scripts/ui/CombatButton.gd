@@ -86,6 +86,29 @@ func set_count(value: int) -> void:
 	accessibility_name = "%s pile, %d cards" % [_pile, value]
 	queue_redraw()
 
+var face_card := {}
+var _face: CardWidget
+
+func set_face(card: Dictionary) -> void:
+	if card == face_card: return
+	face_card = card.duplicate(true)
+	queue_redraw()
+	if card.is_empty():
+		if _face: _face.hide()
+		tooltip_text = "View draw pile (A)"
+		return
+	if not _face:
+		_face = CardWidget.new()
+		_face.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		add_child(_face)
+	_face.setup(face_card)
+	_face.hover_lift = false
+	_face.show()
+	_face.pivot_offset = Vector2.ZERO
+	_face.scale = Vector2.ONE * 0.285
+	_face.position = Vector2(size.x/2-31,4)
+	tooltip_text = "%s  ·  %s" % [GameData.get_card_display_name(card),GameData.get_card_description(card)]
+
 func _draw() -> void:
 	if _pile.is_empty():
 		return
@@ -105,6 +128,7 @@ func _draw() -> void:
 		if i == 3:
 			draw_texture_rect(_emblem, Rect2(-15,-16,30,32), false)
 	draw_set_transform(Vector2.ZERO)
+	if _face and _face.visible: _face.position.x = center.x - 31
 	var badge := center + Vector2(29,14)
 	draw_circle(badge, 17, Color("f4ca7b"), true, -1, true)
 	draw_circle(badge, 15, Color("170f19"), true, -1, true)

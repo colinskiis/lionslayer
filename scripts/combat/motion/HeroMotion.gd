@@ -60,7 +60,7 @@ func set_card(card: Dictionary) -> void:
 
 func start(card: Dictionary, distance: float) -> float:
 	set_card(card)
-	hits = maxi(1, card.get("hits", 1))
+	hits = maxi(1, card.get("x_paid", card.get("hits", 1)))
 	heavy = int(card.get("damage", 0)) >= 12
 	poisons = card.get("debuffs", {}).has("poison")
 	sweep = card.get("target") == "all_enemies"
