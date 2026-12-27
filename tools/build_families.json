@@ -16,7 +16,7 @@
   },
   "shark": {
     "Submerge": ["undertow","reef_surge","breach_strike","silent_depths","predator_surge","maelstrom","leviathan_form"],
-    "Frenzy": ["serrated_bite", "blood_trail","thrash","feeding_frenzy","crimson_tide","megalodon_jaws"],
+    "Transform": ["serrated_bite", "blood_trail","thrash","feeding_frenzy","crimson_tide","megalodon_jaws", "shark_dredge"],
     "Armor & Thorns": ["kelp_armor","abyssal_hide","leviathan_form"]
   },
   "wolf": {

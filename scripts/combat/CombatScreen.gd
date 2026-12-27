@@ -5,6 +5,8 @@ const Flow = preload("res://scripts/combat/CardFlow.gd")
 const ChoicePanel = preload("res://scripts/ui/CombatChoice.gd")
 var _choice_panel
 var _forecast := Label.new()
+var _bite_label := Label.new()
+var _transform_hint := Label.new()
 const Rivercoil = preload("res://scripts/core/PythonCards.gd")
 const Blessings = preload("res://scripts/combat/BlessingCombat.gd")
 
@@ -215,6 +217,14 @@ func _build_layout() -> void:
 	_partner_label.add_theme_constant_override("outline_size", 4)
 	_partner_label.hide()
 	left_col.add_child(_partner_label)
+	_bite_label.hide()
+	_bite_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bite_label.add_theme_font_size_override("font_size", 15)
+	_bite_label.add_theme_color_override("font_color", Color("ffaf90"))
+	_bite_label.add_theme_constant_override("outline_size", 4)
+	_bite_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_bite_label.tooltip_text = "Base damage of all your Bites. Each Bite played adds 2 for this combat."
+	left_col.add_child(_bite_label)
 	_forecast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_forecast.add_theme_font_size_override("font_size", 13)
 	_forecast.add_theme_color_override("font_color", UITheme.COL_GOLD)
@@ -256,6 +266,19 @@ func _build_layout() -> void:
 	_end_turn_btn.setup_turn()
 	_end_turn_btn.pressed.connect(_on_end_turn_pressed)
 	right_col.add_child(_end_turn_btn)
+	# Reuse the End Turn space so the prompt never covers enemy health.
+	_transform_hint.hide()
+	_transform_hint.custom_minimum_size = _end_turn_btn.custom_minimum_size
+	_transform_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_transform_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_transform_hint.text = "Choose a card\nto turn into Bite"
+	_transform_hint.add_theme_font_size_override("font_size", 15)
+	_transform_hint.add_theme_color_override("font_color", Color("ffe7c5"))
+	var hint_style := UITheme.make_panel_style(Color("28161afa"), Color("ff926e"), 13, 1)
+	hint_style.set_content_margin_all(4)
+	hint_style.border_color = Color("ff926e")
+	_transform_hint.add_theme_stylebox_override("normal", hint_style)
+	right_col.add_child(_transform_hint)
 	_fuse_btn.hide()
 	_fuse_btn.text = "Fuse pair"
 	_fuse_btn.pressed.connect(_choose_fusion)
@@ -412,6 +435,7 @@ func stop_combat() -> void:
 	_after_combo = Callable()
 	_end_after_combo = false
 	if _choice_panel: _choice_panel.hide()
+	_transform_hint.hide()
 	if player_view and player_view._rig:
 		player_view._rig.cancel_contacts()
 	combat_over = true
@@ -499,7 +523,7 @@ func _apply_start_of_combat_relics() -> void:
 			e.add_status("poison", 3)
 			run_state.trigger_relic("venom_gland")
 	if run_state.has_relic("lunar_fang"):
-		player_view.add_status("pack", 2)
+		player_view.add_status("pack", 1)
 		run_state.trigger_relic("lunar_fang")
 
 func _buff_player(status: String, amount: int) -> void:
@@ -509,7 +533,8 @@ func _buff_player(status: String, amount: int) -> void:
 		var total := player_view.get_status("crystal") + amount
 		player_view.add_status("crystal", total % 3 - player_view.get_status("crystal"))
 		for burst in floori(total / 3.0):
-			var blast := FighterView.CRYSTAL_DAMAGE
+			var blast := player_view.crystal_damage()
+			player_view.add_status("crystal_bursts", 1)
 			player_view.gain_block(player_view.get_status("crystal_guard"))
 			player_view.spawn_floating_text("Crystal burst! %d" % blast, Color("dd9aff"))
 			for enemy in _living_enemies():
@@ -769,22 +794,15 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 func _colony_ready(card: Dictionary) -> bool:
 	return card.has("colony") and player_view.get_status("ants") >= GameData.ANT_COST
 
-func _in_frenzy_range(enemy: FighterView) -> bool:
-	return not enemy.dead and enemy.hp * 2 <= enemy.max_hp
-
 # Slots, rather than nodes or species, survive a network snapshot and distinguish twins.
 # The two histories are private to this hand. Combo clears each turn, Tooth each fight.
 func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
 	if card.has("combo") and card.target == "self":
 		return card.combo if attacks_played_this_turn > 0 else {}
-	if card.has("frenzy") and card.target == "self":
-		return card.frenzy if enemies.any(_in_frenzy_range) else {}
 	if target == null or target.dead:
 		return {}
 	if card.has("combo") and enemies.find(target) in _starter_triggers.get("combo_targets", []):
 		return card.combo
-	if card.has("frenzy") and _in_frenzy_range(target):
-		return card.frenzy
 	return {}
 
 func _first_bite(card: Dictionary, target: FighterView) -> bool:
@@ -797,6 +815,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
 	dmg += int(bonus.get("damage", 0))
 	dmg += int(card.get("damage_per_discard",0)) * int(_starter_triggers.get("discarded",0))
+	if card.has("damage_per_bite"):
+		dmg += int(card.damage_per_bite) * Flow.bites_played(self)
 	dmg += int(card.get("damage_per_exhaust",0)) * exhaust_pile.size()
 	if _colony_ready(card):
 		dmg += int(card.colony.get("damage", 0))
@@ -912,6 +932,14 @@ func _refresh_all_ui() -> void:
 		_partner_label.text = "Last · " + last_partner.capitalize()
 		_partner_label.add_theme_color_override("font_color", Color("8cdbff") if last_partner == "dog" else Color("ffb482"))
 	_refresh_energy()
+	var choice := "" if combat_over else Flow.pick(self)
+	var transforming := choice == "transform_hand"
+	var targets := Flow.options(self, choice) if transforming else []
+	_bite_label.visible = run_state.hero_id == "shark"
+	if _bite_label.visible:
+		_bite_label.text = "Bite · %d dmg" % Flow.next_bite_damage(self)
+	_transform_hint.visible = transforming
+	_end_turn_btn.visible = not transforming
 	_draw_btn.set_count(draw_pile.size())
 	var reveal := run_state.has_relic("watchful_eye") or _guardian_state.has("reveal_top")
 	_draw_btn.set_face(draw_pile.back() if reveal and not draw_pile.is_empty() else {})
@@ -949,8 +977,14 @@ func _refresh_all_ui() -> void:
 	var sel_card_ref: Dictionary = selected_card_widget.card_data if selected_card_widget else {}
 	selected_card_widget = null
 	_hovered_hand_widget = null
-	for c in _hand_arc.get_children():
-		c.queue_free()
+	# Compare the old hand to the authoritative result. Guests animate only
+	# after the host confirms a replacement in the selected slot.
+	var turned := -1
+	for i in _hand_widgets.size():
+		var old := _hand_widgets[i]
+		if old.transform_target and hand.size() == _hand_widgets.size() and hand[i].id == "shark_bite":
+			turned = i
+		old.queue_free()
 	_hand_widgets.clear()
 
 	var living := _living_enemies()
@@ -960,7 +994,9 @@ func _refresh_all_ui() -> void:
 	for i in range(hand.size()):
 		var card: Dictionary = hand[i]
 		var cw := CardWidget.new()
-		var can_play := _can_play_card(card)
+		cw.transform_target = i in targets
+		if cw.transform_target: cw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var can_play := cw.transform_target or _can_play_card(card)
 		if can_play:
 			any_playable = true
 		var is_cond := _is_card_conditional_active(card, living)
@@ -979,16 +1015,26 @@ func _refresh_all_ui() -> void:
 		if is_same(card, _dragging_card):
 			_hide_drag_source(cw)
 
-	if not combat_over and Flow.pick(self) != "":
+	if choice != "" or turned >= 0:
 		_keyword_tooltip.hide_tooltip()
+	if choice != "" and not transforming:
 		if not _choice_panel:
 			_choice_panel = ChoicePanel.new()
 			add_child(_choice_panel)
 		_choice_panel.present(self)
 	elif _choice_panel: _choice_panel.hide()
-	_end_turn_btn.highlight_turn(is_player_turn and not combat_over and not any_playable)
+	_end_turn_btn.highlight_turn(is_player_turn and not combat_over and choice == "" and not any_playable)
 	_layout_hand_arc()
 	_newly_drawn_cards.clear()
+	if turned >= 0 and not combat_over:
+		_reveal_bite(_hand_widgets[turned])
+
+func _reveal_bite(widget: CardWidget) -> void:
+	# Open horizontally around the card's bottom-center pivot in its existing slot.
+	widget.scale.x = 0.06
+	widget.arc_tween = widget.create_tween()
+	widget.arc_tween.tween_property(widget, "scale:x", widget.base_scale.x, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	widget.create_tween().tween_property(widget, "modulate", widget.modulate, 0.3).from(Color(1.8, 1.25, 0.9)).set_ease(Tween.EASE_OUT)
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
 	if card.has("constrict") or card.has("shed"):
@@ -1004,8 +1050,8 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
 		return true
-	if card.has("frenzy"):
-		return living.any(_in_frenzy_range)
+	if card.has("damage_per_bite"):
+		return Flow.bites_played(self) > 0
 	if card.has("combo"):
 		return living.any(func(enemy): return not _predator_bonus(card, enemy).is_empty())
 	if card.has("bonus_if"):
@@ -1136,6 +1182,15 @@ func _soar_cost(card: Dictionary) -> int:
 	return 1
 
 func _turn_hint(card: Dictionary) -> String:
+	if card.has("transform_hand") or card.get("buffs",{}).has("circling_teeth") or "shark_bite" in card.get("add_cards",[]):
+		return "Next Bite · %d damage" % Flow.next_bite_damage(self)
+	if card.has("damage_per_bite"):
+		return "Bites played · %d" % Flow.bites_played(self)
+	if card.has("dredge"):
+		var pool := draw_pile.size() + exhaust_pile.size()
+		return "Retrieve %d of %d cards" % [mini(11 - hand.size(), pool), pool]
+	if card.has("return_bites"):
+		return "Bites in Exhaust · %d" % Flow.exhausted_bites(self)
 	if Flow.is_x(card): return "X = %d Energy" % energy
 	if card.has("replicate"): return "%d of 6 copies made" % int(_guardian_state.get("copies",{}).get(card.id,0))
 	if card.has("play_top") and (run_state.has_relic("watchful_eye") or _guardian_state.has("reveal_top")) and not draw_pile.is_empty():
@@ -1183,7 +1238,11 @@ func _hide_drag_source(widget: CardWidget) -> void:
 	widget.hide()
 
 func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
-	if _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
+	if input_blocked or _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
+		return
+	if Flow.pick(self) != "":
+		if widget.transform_target and Flow.pick(self) == "transform_hand":
+			_choose_card(_hand_widgets.find(widget))
 		return
 	_keyword_tooltip.hide_tooltip()
 	_cancel_targeting()
@@ -1405,7 +1464,7 @@ func _process(delta: float) -> void:
 func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 	if not card.has("damage"):
 		if card.has("block"): return "%d Block" % _calc_card_block(card, enemy)
-		if not _predator_bonus(card, enemy).is_empty(): return "Combo" if card.has("combo") else "Frenzy"
+		if not _predator_bonus(card, enemy).is_empty(): return "Combo"
 		return GameData.get_card_display_name(card)
 	var damage := _calc_hit_damage(card, enemy)
 	var hits := energy if card.has("x_damage") else int(card.get("hits", 1))
@@ -1672,6 +1731,13 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 		if not player_view.dead and not _living_enemies().is_empty():
 			run_state.trigger_relic("oracles_mirror")
 			_resolve_card_effects(card, target, true)
+	if card.id == "shark_bite":
+		Flow.grow_bites(self, card)
+		var bite_heal := player_view.get_status("bite_heal")
+		if bite_heal > 0 and not player_view.dead:
+			_heal_player(bite_heal)
+			run_state.hp = player_view.hp
+			run_state.state_changed.emit()
 	if hunt_draw > 0 and not player_view.dead: _draw_cards(hunt_draw)
 	_card_gifts(card.type)
 	Blessings.Cards.grow(self,card)
@@ -1767,7 +1833,7 @@ func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kille
 		_finish_effect(enemy)
 
 func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := false, record_attack := true) -> void:
-	# Evaluate before damage, so crossing half HP during this play cannot grant Energy.
+	# Evaluate Combo before this attack changes the target history.
 	var bonus := _predator_bonus(card, target)
 	var combo_active := card.has("combo") and not bonus.is_empty()
 	if _animate_solo() and not repeated:
@@ -1827,7 +1893,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		if run_state.has_relic("lunar_fang"):
 			run_state.set_relic_counter("lunar_fang", attack_number % 2)
 			if attack_number % 2 == 0:
-				player_view.gain_block(4)
+				player_view.gain_block(2)
 				run_state.trigger_relic("lunar_fang")
 
 	# Block
@@ -2009,8 +2075,13 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		Blessings.resolve(self,card,target,drawn_at,struck)
 	if card.has("add_cards"):
 		for cid in card["add_cards"]:
-			Compendium.mark_card(cid)
-			if hand.size() < 10:
+			if hand.size() >= 10: break
+			if cid == "shark_bite":
+				var bite := Flow.make_bite(self)
+				hand.append(bite)
+				_newly_drawn_cards.append(bite)
+			else:
+				Compendium.mark_card(cid)
 				hand.append(GameData.make_card_instance(cid, false))
 	Flow.effects(self,card,target)
 	if card.has("partner"):
@@ -2354,6 +2425,7 @@ func _check_combat_end() -> void:
 		combat_over = true
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
+		_transform_hint.hide()
 		_show_turn_banner("DEFEATED")
 		await get_tree().create_timer(1.1).timeout
 		if generation == _combat_generation:
@@ -2363,6 +2435,7 @@ func _check_combat_end() -> void:
 		combat_over = true
 		for member in teammates:
 			member.combat_over = true
+		_transform_hint.hide()
 		await _victory_sequence(generation)
 		if generation == _combat_generation:
 			victory_active = false
@@ -2658,7 +2731,15 @@ func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
 	tw.tween_callback(func(): _banner_label.visible = false)
 
 func _input(event: InputEvent) -> void:
-	if not visible or input_blocked or (not combat_over and Flow.pick(self) != ""):
+	if not visible or input_blocked:
+		return
+	if not combat_over and Flow.pick(self) != "":
+		if Flow.pick(self) == "transform_hand" and event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
+				var slot := 9 if event.keycode == KEY_0 else int(event.keycode - KEY_1)
+				if slot < _hand_widgets.size() and _hand_widgets[slot].transform_target:
+					_choose_card(slot)
+				get_viewport().set_input_as_handled()
 		return
 	if victory_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if network and not network.hosting:

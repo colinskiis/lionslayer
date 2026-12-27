@@ -48,6 +48,7 @@ func _check():
 				var card = gd.make_card_instance(id, plus)
 				cs.hand.clear()
 				cs.hand.append(card)
+				if card.has("return_bites"): cs.exhaust_pile.append(cs.Flow.make_bite(cs))
 				cs.hand.append(gd.make_card_instance("tiger_defend"))
 				cs.draw_pile.assign([gd.make_card_instance("tiger_strike"),gd.make_card_instance("tiger_strike")])
 				cs.energy = 6

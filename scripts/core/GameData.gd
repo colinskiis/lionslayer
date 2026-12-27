@@ -109,8 +109,8 @@ func _init_heroes() -> void:
 			"accent": Color(0.28, 0.80, 0.46),
 			"description": "Climb to dodge attacks, carve Bone Shivs, or discard cards for bonuses.",
 			"starter_deck": [
-				"chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike",
-				"chimp_defend", "chimp_defend", "chimp_defend", "chimp_defend",
+				"chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike", "chimp_sap_toss",
+				"chimp_defend", "chimp_defend", "chimp_defend", "agile_feint",
 				"venom_dart", "agile_feint"
 			]
 		},
@@ -143,7 +143,7 @@ func _init_heroes() -> void:
 			"starter_relic": "serrated_tooth",
 			"sprite": ART_HERO + "hero_shark.png",
 			"accent": Color(0.22, 0.76, 0.90),
-			"description": "Submerge to weather enemy attacks. Unleash Frenzy against enemies at half HP or less.",
+			"description": "Submerge to weather enemy attacks. Transform cards into Bites. Each Bite you play strengthens them all.",
 			"starter_deck": [
 				"shark_strike", "shark_strike", "shark_strike", "shark_strike",
 				"shark_defend", "shark_defend", "shark_defend", "shark_defend",
@@ -173,7 +173,7 @@ func _init_heroes() -> void:
 			"name": "Moundwarden",
 			"species": "Anteater",
 			"title": "Living Deck",
-			"max_hp": 20,
+			"max_hp": 30,
 			"energy": 3,
 			"gold": 99,
 			"starter_relic": "living_deck",
@@ -182,7 +182,7 @@ func _init_heroes() -> void:
 			"description": "Start with 2 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
 			"starter_deck": [
 				"anteater_strike", "anteater_strike", "split_patrol", "tongue_snap",
-				"anteater_defend", "anteater_defend", "anteater_defend", "anteater_shale_coat",
+				"anteater_defend", "anteater_defend", "anteater_shale_coat", "anteater_shale_coat",
 				"mound_rake", "root_supper", "clay_wall"
 			],
 		},
@@ -698,8 +698,8 @@ func _init_cards() -> void:
 		{
 			"id": "serrated_bite", "name": "Serrated Bite", "hero": "shark", "type": "attack", "rarity": "starter",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 8, "frenzy": {"damage": 8},
-			"upgrade": {"damage": 11, "frenzy": {"damage": 11}}
+			"damage": 9, "transform_hand": 1,
+			"upgrade": {"damage": 13}
 		},
 		{
 			"id": "riptide_slash", "name": "Riptide Slash", "hero": "shark", "type": "attack", "rarity": "common",
@@ -714,10 +714,10 @@ func _init_cards() -> void:
 			"upgrade": {"debuffs": {"weak": 3}, "buffs": {"submerge": 1}}
 		},
 		{
-			"id": "blood_trail", "name": "Blood Trail", "hero": "shark", "type": "attack", "rarity": "common",
-			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 7, "frenzy": {"draw": 2},
-			"upgrade": {"damage": 11}
+			"id": "blood_trail", "name": "Blood Trail", "hero": "shark", "type": "skill", "rarity": "common",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_claw_strike.png",
+			"add_cards": ["shark_bite", "shark_bite"], "exhaust": true,
+			"upgrade": {"add_cards": ["shark_bite", "shark_bite", "shark_bite"]}
 		},
 		{
 			"id": "kelp_armor", "name": "Kelp Armor", "hero": "shark", "type": "skill", "rarity": "common",
@@ -734,14 +734,14 @@ func _init_cards() -> void:
 		{
 			"id": "thrash", "name": "Thrash", "hero": "shark", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
-			"damage": 6, "frenzy": {"damage": 5},
+			"damage": 6, "damage_per_bite": 3,
 			"upgrade": {"damage": 9}
 		},
 		{
 			"id": "breach_strike", "name": "Breach", "hero": "shark", "type": "attack", "rarity": "uncommon",
 			"cost": 2, "target": "enemy", "art": ART_CARD + "card_pounce.png",
-			"damage": 15, "special": "double_if_submerged",
-			"upgrade": {"damage": 21}
+			"damage": 18, "special": "double_if_submerged",
+			"upgrade": {"damage": 24}
 		},
 		{
 			"id": "abyssal_hide", "name": "Abyssal Hide", "hero": "shark", "type": "power", "rarity": "uncommon",
@@ -750,9 +750,9 @@ func _init_cards() -> void:
 			"upgrade": {"buffs": {"metallicize": 4}}
 		},
 		{
-			"id": "feeding_frenzy", "name": "Feeding Frenzy", "hero": "shark", "type": "attack", "rarity": "uncommon",
+			"id": "feeding_frenzy", "name": "Triple Snap", "hero": "shark", "type": "attack", "rarity": "uncommon",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 4, "hits": 3, "frenzy": {"energy": 1},
+			"damage": 4, "hits": 3,
 			"upgrade": {"damage": 6}
 		},
 		{
@@ -1007,7 +1007,7 @@ func _init_cards() -> void:
 		{
 			"id": "tunnel_rush", "name": "Tunnel Ants", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tunnel_rush.png",
-			"damage": 3, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 5},
+			"damage": 4, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 6},
 		},
 		{
 			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1295,6 +1295,19 @@ func _init_cards() -> void:
 			c["art"] = ART_CARD + "unique/" + str(c["id"]) + ".png"
 		CARDS[c["id"]] = c
 
+	CARDS.shark_dredge = {
+		"id":"shark_dredge", "name":"Dredge", "hero":"shark", "rarity":"rare",
+		"type":"skill", "target":"self", "art":ART_CARD + "expansion/shark_03.png",
+		"cost":2, "dredge":true, "exhaust":true, "upgrade":{"cost":1},
+	}
+
+	# Generated only in combat. Use the shark jaw illustration for Bite.
+	CARDS.shark_bite = {
+		"id":"shark_bite", "name":"Bite", "hero":"shark", "rarity":"special",
+		"type":"attack", "target":"enemy", "art":ART_CARD + "unique/megalodon_jaws.png",
+		"cost":0, "damage":0, "draw":1, "exhaust":true,
+	}
+
 func make_card_instance(card_id: String, upgraded: bool = false) -> Dictionary:
 	var base: Dictionary = CARDS.get(card_id, CARDS["tiger_strike"]).duplicate(true)
 	base["upgraded"] = false
@@ -1328,8 +1341,8 @@ func get_card_display_name(card: Dictionary) -> String:
 func _predator_text(card: Dictionary) -> String:
 	if card.has("fatal_hp"):
 		return "If fatal, gain %d Max HP." % card.fatal_hp
-	var label := "Combo" if card.has("combo") else "Frenzy"
-	var effect: Dictionary = card[label.to_lower()]
+	var label := "Combo"
+	var effect: Dictionary = card.combo
 	if effect.has("double"): return label + ": Deal double damage."
 	if effect.has("damage"): return label + ": Deal %d more damage." % effect.damage
 	if effect.has("block"): return label + ": Gain %d more Block." % effect.block
@@ -1404,6 +1417,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				"hunt_draw": parts.append("Draw %d per Attack card against a Vulnerable enemy." % val)
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
 				"exhaust_block": parts.append("Gain %d Block whenever you Exhaust a card." % val)
+				"bite_heal": parts.append("Heal 1 HP whenever you play a Bite.")
+				"circling_teeth": parts.append("At the start of each turn, add a Bite to your hand.")
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
@@ -1473,14 +1488,13 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
 	if card.get("ethereal", false):
 		parts.append("[color=#9bb2ff]Ethereal.[/color]")
+	if card.has("dredge"):
+		parts.append("Exhaust your draw pile. Fill your hand with random cards from Exhaust.")
 	if card.get("exhaust", false):
 		parts.append("[color=#d4b48c]Exhaust.[/color]")
-	if conditional_active and preview_blk >= 0 and card.get("frenzy", {}).has("block"):
-		# The displayed Block total already includes the bonus.
-		parts.append("Frenzy included.")
-	elif conditional_active and preview_blk >= 0 and card.get("combo", {}).has("block"):
+	if conditional_active and preview_blk >= 0 and card.get("combo", {}).has("block"):
 		parts.append("Combo included.")
-	elif card.has("combo") or card.has("frenzy") or card.has("fatal_hp"):
+	elif card.has("combo") or card.has("fatal_hp"):
 		parts.append(_predator_text(card))
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
@@ -1540,6 +1554,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"hunt_draw": parts.append("Draw %d per Attack card against a Vulnerable enemy." % val)
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
 				"exhaust_block": parts.append("Gain %d Block whenever you Exhaust a card." % val)
+				"bite_heal": parts.append("Heal 1 HP whenever you play a Bite.")
+				"circling_teeth": parts.append("At the start of each turn, add a Bite to your hand.")
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
@@ -1609,9 +1625,11 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		parts.append("At end of turn, take %d damage." % int(card["end_turn_damage"]))
 	if card.get("ethereal", false):
 		parts.append("Ethereal.")
+	if card.has("dredge"):
+		parts.append("Exhaust your draw pile. Fill your hand with random cards from Exhaust.")
 	if card.get("exhaust", false):
 		parts.append("Exhaust.")
-	if card.has("combo") or card.has("frenzy") or card.has("fatal_hp"):
+	if card.has("combo") or card.has("fatal_hp"):
 		parts.append(_predator_text(card))
 	if card.has("bonus_if"):
 		parts.append(_bonus_text(card))
@@ -1632,6 +1650,12 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 
 func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown := false) -> Array[String]:
 	var parts: Array[String] = []
+	if card.get("id") == "shark_bite": parts.append("All Bites gain 2 damage this combat.")
+	if card.has("return_bites"): parts.append("Return all exhausted Bites to your hand.")
+	if card.has("transform_hand"):
+		parts.append("Transform a card into Bite.")
+	if card.has("damage_per_bite"):
+		parts.append("Bite bonus included." if damage_shown else "+%d damage per Bite played this combat." % card.damage_per_bite)
 	if card.has("discard_hand"): parts.append("Discard %d." % card.discard_hand)
 	if card.has("on_discard_draw"): parts.append("When discarded, draw %d." % card.on_discard_draw)
 	if card.has("on_discard_energy"): parts.append("When discarded, gain %d Energy once per turn." % card.on_discard_energy)
@@ -2039,7 +2063,7 @@ func _init_relics() -> void:
 		{"id": "jungle_charm", "name": "Jungle Charm", "rarity": "starter", "icon": "🍃", "color": Color(0.3, 0.85, 0.45), "desc": "At the start of each combat, draw 2 additional cards."},
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "Your first Attack against each enemy deals 5 extra damage."},
-		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 2 Pack. Every 2nd Attack played in a turn grants 4 Block."},
+		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 1 Pack. Every 2nd Attack each turn grants 2 Block."},
 		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Whenever you add a permanent card to your deck, gain %d Max HP and heal %d HP." % [LIVING_DECK_HP, LIVING_DECK_HP]},
 		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Start each combat with 8 Block."},
 		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 5 Block the first time you switch partners each turn."},
@@ -2491,7 +2515,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("spectral_copy"): tags.append("Spectral")
 	if card.has("fuse"): tags.append("Fuse")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Retain", "Discard", "Slither", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Frenzy", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+	for keyword in ["Retain", "Discard", "Slither", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword == "Constrict" and not card.has("constrict"):
 			continue
 		if keyword not in tags and description.contains(keyword.to_lower()):

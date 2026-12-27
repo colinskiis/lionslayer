@@ -76,6 +76,8 @@ const STATUS_INFO := {
 	"empty_draw": {"icon_id":"regen", "label":"Refill", "desc":"Draw X the first time you empty your hand each turn."},
 	"discard_energy": {"icon_id":"ritual", "label":"Discard", "desc":"Gain X Energy on your first manual discard each turn."},
 	"exhaust_block": {"icon_id":"plating", "label":"Taproot", "desc":"Gain X Block whenever you Exhaust a card."},
+	"bite_heal": {"icon_id":"regen", "label":"Blood in the Water", "desc":"Heal X HP when you play a Bite."},
+	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your hand each turn."},
 	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
 	"hunt_guard": {"icon_id":"weak", "label":"Dread Call", "desc":"Vulnerable enemies deal 50% less Attack damage to you."},
 	"hunt_draw": {"icon_id":"vulnerable", "label":"Open Season", "desc":"Draw X per Attack card against a Vulnerable enemy."},
@@ -316,6 +318,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 
 func _process(_delta: float) -> void:
 	pass
+
+func crystal_damage() -> int:
+	return CRYSTAL_DAMAGE + 2 * get_status("crystal_bursts")
 
 func get_status(s_name: String) -> int:
 	return int(statuses.get(s_name, 0))
@@ -620,13 +625,16 @@ func update_ui() -> void:
 		c.queue_free()
 	_status_row.visible = false
 	var visible_statuses := statuses.keys()
+	if visible_statuses.has("crystal_bursts"):
+		visible_statuses.erase("crystal_bursts")
+		if not visible_statuses.has("crystal"): visible_statuses.append("crystal")
 	if fighter_id == "python" and not visible_statuses.has("slither"):
 		visible_statuses.push_front("slither")
 	if fighter_id == "anteater" and not visible_statuses.has("ants"):
 		visible_statuses.push_front("ants")
 	for k in visible_statuses:
 		var val := get_status(k)
-		if val == 0 and k not in ["ants", "slither"]:
+		if val == 0 and k not in ["ants", "slither", "crystal"]:
 			continue
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
@@ -658,10 +666,10 @@ func update_ui() -> void:
 		if k == "venom":
 			lbl.text = "Venom %d" % val
 		if k == "crystal":
-			lbl.text = "%d/3 · %d dmg" % [val, CRYSTAL_DAMAGE]
+			lbl.text = "%d/3 · %d dmg" % [val, crystal_damage()]
 		if k == "ants":
 			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
-		if k in ["forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "fortified", "empty_draw", "discard_energy"]:
+		if k in ["forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
 			lbl.text = "%s %d" % [info.get("label",k.capitalize()), val]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)

@@ -1110,7 +1110,7 @@ func _sync(data: Array) -> void:
 			RunState.deck[index] = RunState.BlessingCards.restore(data[7][index])
 			Compendium.mark_card(data[7][index].id)
 	for card in data[2].hand:
-		if card.has("token_icon"):
+		if card.has("token_icon") or card.id == "shark_bite":
 			Compendium.mark_card(card.id)
 	_sync_fighter(local.player_view, data[3])
 	# Max HP carries its own source label, including the heal it grants.

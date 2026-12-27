@@ -163,7 +163,7 @@ func _check_colony() -> void:
 			check(next.upgraded and not is_same(next, card), "Ants should create independent upgraded copies")
 			card = next
 			fight.hand.append(card)
-	check(enemy.hp == before - 40, "Tunnel Ants copies did not preserve damage")
+	check(enemy.hp == before - 48, "Tunnel Ants copies did not preserve damage")
 	fight._play_card(_give("anteater_shale_coat"), null)
 	fight._play_card(_give("anteater_moss_mantle"), null)
 	check(fight.discard_pile.size() == 11 and fight.player_view.block == 5 and fight.player_view.get_status("ants") == 5, "Replicating Ants should have independent limits and effects")

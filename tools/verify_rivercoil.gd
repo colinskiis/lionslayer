@@ -89,7 +89,7 @@ func _check() -> void:
 				combat._resolve_card_effects({"id":"test", "type":"skill", "climb":1}, null)
 				check(player.block == before + 5, "Canopy Knot")
 			"eagle": check(player.get_status("soar") >= 3, "Sky Ring")
-			"wolf": check(player.get_status("pack") == 3, "Moon Paw")
+			"wolf": check(player.get_status("pack") == 2, "Moon Paw")
 			"shark": check(player.get_status("submerge") == 2, "Reef Fin")
 			"anteater": check(player.get_status("ants") == 4, "Amber Queen")
 			"armadillo": check(player.get_status("crystal") == 1, "Geode Shell")

@@ -129,7 +129,7 @@ func _run_checks() -> void:
 		# Test Chimpanzee run + Rest Site + Shop + Event + 3-Act transitions
 		main._on_hero_chosen("chimp")
 		await process_frame
-		if rs.deck.size() != 11 or rs.hp != 70:
+		if rs.deck.size() != 11 or rs.hp != 70 or rs.deck.filter(func(c): return c.id == "agile_feint").size() != 2 or not rs.deck.any(func(c): return c.id == "chimp_sap_toss"):
 			errors.append("Chimp starter run mismatch")
 
 		await _check_smith(main, rs, errors)
@@ -235,11 +235,11 @@ func _run_checks() -> void:
 			errors.append("Moon Scent should reward a previous Attack")
 		wolf._resolve_card_effects(gd.make_card_instance("call_the_pack"), null)
 		wolf._resolve_card_effects(gd.make_card_instance("pack_overrun"), null)
-		if not wolf._wolf_refund(trail) or wolf.player_view.get_status("pack") != 8:
+		if not wolf._wolf_refund(trail) or wolf.player_view.get_status("pack") != 7:
 			errors.append("Pack gain or Trail Signs threshold")
 		var hp_before = wolf.enemies[0].hp
 		wolf._resolve_card_effects(gd.make_card_instance("alpha_command", true), null)
-		if hp_before - wolf.enemies[0].hp != 48 or wolf.player_view.get_status("pack") != 8:
+		if hp_before - wolf.enemies[0].hp != 42 or wolf.player_view.get_status("pack") != 7:
 			errors.append("Alpha Command should strike twice without consuming Pack")
 		wolf.stop_combat()
 		print("   Checking the Anteater unlock, Living Deck, and HP-cost cards...")
@@ -398,31 +398,31 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	if title._embark_btn.disabled:
 		errors.append("Anteater unlock did not persist in the profile")
 	title._embark_btn.pressed.emit()
-	if rs.hero_id != "anteater" or not rs.deck.any(func(card): return card.id == "anteater_shale_coat") or rs.deck.size() != 11 or rs.hp != 20 or rs.max_hp != 20 or not rs.has_relic("living_deck"):
+	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 2 or rs.deck.size() != 11 or rs.hp != 30 or rs.max_hp != 30 or not rs.has_relic("living_deck"):
 		errors.append("Anteater could not embark with its starter deck")
 		return
 
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
-	if not rs.deck_hp_preview(injury, 1).contains("10/20 → 13/23") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
+	if not rs.deck_hp_preview(injury, 1).contains("20/30 → 23/33") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
 		errors.append("Living Deck previews should show 3 HP and Max HP")
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 23 or rs.hp != 13:
+	if rs.max_hp != 33 or rs.hp != 23:
 		errors.append("Permanent Injury should grant 3 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 23 or rs.hp != 13:
+	if rs.max_hp != 33 or rs.hp != 23:
 		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 26 or rs.hp != 16:
+	if rs.max_hp != 36 or rs.hp != 26:
 		errors.append("Duplicate did not grant 3 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 26 or rs.hp != 16:
+	if rs.max_hp != 36 or rs.hp != 26:
 		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 26 or rs.hp != 16 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 36 or rs.hp != 26 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -435,13 +435,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 13 or cs.player_view.block != 8:
+	if rs.hp != 23 or cs.player_view.block != 8:
 		errors.append("Living Deck should let HP costs bypass Block without granting Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 0:
 		errors.append("Living Deck alone should not grant Strength on healing")
-	if rs.hp != 19 or rs.max_hp != 26 or rs.deck.size() != 12:
+	if rs.hp != 29 or rs.max_hp != 36 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -455,7 +455,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	target = cs.enemies[0]
 	var guard = cs.enemies[1]
 	var ids := ["scout_column", "tunnel_rush", "living_bridge", "homeward_hook", "soldier_swarm", "queen_march"]
-	var expected := [9, 3, 6, 18, 17, 9]
+	var expected := [9, 4, 6, 18, 17, 9]
 	var ants := [3, 3, 5, 2, 2, 6]
 	for i in ids.size():
 		var card: Dictionary = gd.make_card_instance(ids[i])
@@ -678,13 +678,13 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	var roll = gd.make_card_instance("armadillo_burning_arc")
 	var slam = gd.make_card_instance("armadillo_shell_slam")
 	for enemy in cs.enemies:
-		enemy.hp = 100
+		enemy.hp = 120
 		enemy.block = 0
 		enemy.statuses.clear()
 		if cs._attack_preview(roll, enemy) != "9 × 2" or cs._attack_preview(slam, enemy) != "10":
 			errors.append("Only Momentum should increase Armadillo attack previews")
 	cs._resolve_card_effects(roll, null)
-	if player.get_status("momentum") != 3 or cs.enemies.any(func(e): return e.hp != 82):
+	if player.get_status("momentum") != 3 or cs.enemies.any(func(e): return e.hp != 102):
 		errors.append("Momentum should boost every hit without being spent")
 	if player.get_status("plating") != 10 or player.block != 8:
 		errors.append("Plating should cap at 10 and wait until turn end")
@@ -695,12 +695,12 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	var motherlode = gd.make_card_instance("armadillo_deep_motherlode")
 	cs._buff_player("crystal", 1)
 	cs._resolve_card_effects(motherlode, null)
-	if player.block != 10 or player.get_status("crystal") != 1 or cs.enemies.any(func(e): return e.hp != 42):
-		errors.append("Each 3 Crystals should deal 20 to all without granting Block")
+	if player.block != 10 or player.get_status("crystal") != 1 or cs.enemies.any(func(e): return e.hp != 60):
+		errors.append("Crystals should burst for 20 then 22 damage")
 	cs._resolve_card_effects(gd.make_card_instance("armadillo_earth_heart"), null)
 	cs._resolve_card_effects(motherlode, null)
-	if player.block != 20 or player.get_status("crystal") != 1 or cs.enemies.any(func(e): return e.hp != 2):
-		errors.append("Earth Heart should give 5 Block per burst without scaling damage")
+	if player.block != 20 or player.get_status("crystal") != 1 or cs.enemies.any(func(e): return e.hp != 10):
+		errors.append("Earth Heart should grant 5 Block on the 24 and 26 damage bursts")
 	cs.start_combat(["lioness_scout"], "combat")
 	if cs.player_view.get_status("crystal_guard") != 0 or cs.player_view.get_status("crystal") != 0 or cs.player_view.block != 8:
 		errors.append("Crystal bonuses carried between encounters or Sunscale did not reset")
@@ -1201,10 +1201,10 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	if cs.enemies[0].display_name != "The Ivory Colossus":
 		errors.append("Act IV boss")
 	var bite = gd.make_card_instance("serrated_bite")
-	if cs._calc_hit_damage(bite,cs.enemies[0]) != 13:
+	if cs._calc_hit_damage(bite,cs.enemies[0]) != 14:
 		errors.append("Serrated Tooth first bite")
 	cs._resolve_card_effects(bite,cs.enemies[0])
-	if cs._calc_hit_damage(bite,cs.enemies[0]) != 8:
+	if cs._calc_hit_damage(bite,cs.enemies[0]) != 9:
 		errors.append("Serrated Tooth triggered again")
 	rs.delete_saved_run()
 
@@ -1724,8 +1724,8 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	reward.setup_rewards("combat", false, "", {"kind":"combat", "cub":false, "unlock":"", "gold":0, "cards":[offered], "picker":"cards"})
 	var upgraded_widget = reward._cards_row.get_child(0)
 	upgraded_widget.card_hovered.emit(upgraded_widget, true)
-	if "any living enemy" not in reward._details.text or reward._preview != null:
-		errors.append("Blood Current+ should explain untargeted Frenzy without another upgrade preview")
+	if "Bite" not in reward._details.text or reward._preview != null:
+		errors.append("Blood Current+ should explain Transform without another upgrade preview")
 	upgraded_widget.card_clicked.emit(upgraded_widget)
 	rs.card_upgraded.disconnect(record)
 	if rs.deck.back() != offered or not upgrades.is_empty() or not reward._loot.visible:

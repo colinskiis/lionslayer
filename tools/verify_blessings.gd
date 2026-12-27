@@ -176,23 +176,23 @@ func _check_living_deck() -> void:
 	rs.start_new_run("anteater")
 	rs.act_index = 1
 	rs.add_card_to_deck(gd.make_card_instance("injury"))
-	check(rs.max_hp == 23 and rs.hp == 23, "Act II Living Deck growth")
+	check(rs.max_hp == 33 and rs.hp == 33, "Act II Living Deck growth")
 	rs.act_index = 2
 	screen.open_blessing({"guide":2})
 	rs.take_damage(5)
-	check(rs.deck_hp_preview({}, 1).contains("18/23 → 21/26"), "Act III Living Deck preview")
+	check(rs.deck_hp_preview({}, 1).contains("28/33 → 31/36"), "Act III Living Deck preview")
 	check(main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"),
 		"Act III Living Deck duplicate preview")
 	screen._apply_blessing(gifts.catalog("Tamu").filter(func(o): return o.id == "ancient_seed").front())
 	check(screen.preview.accept.text.contains("+3 Max HP"), "Act III legendary preview")
 	screen.preview.accept.pressed.emit()
-	check(rs.max_hp == 26 and rs.hp == 21, "Act III permanent legendary growth")
+	check(rs.max_hp == 36 and rs.hp == 31, "Act III permanent legendary growth")
 	rs.save_run({"screen":"map"})
 	rs.load_saved_run()
-	check(rs.max_hp == 26 and rs.hp == 21 and rs.living_deck_gain() == 3, "Living Deck growth across saves")
+	check(rs.max_hp == 36 and rs.hp == 31 and rs.living_deck_gain() == 3, "Living Deck growth across saves")
 	rs.act_index = 4
 	rs.add_card_to_deck(rs.deck.back())
-	check(rs.max_hp == 29 and rs.hp == 24, "Act V duplicate growth")
+	check(rs.max_hp == 39 and rs.hp == 34, "Act V duplicate growth")
 
 func _check_variable_edits() -> void:
 	var picker = screen.picker

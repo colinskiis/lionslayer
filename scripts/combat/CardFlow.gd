@@ -5,6 +5,7 @@ extends RefCounted
 const LABELS := {
 	"discard_hand":"Discard a card", "exhaust_hand":"Exhaust a card",
 	"put_on_top":"Place a card on top of your deck",
+	"transform_hand":"Transform a card",
 	"compress":"Choose a pair to combine", "play_exhaust":"Replay an exhausted Attack",
 }
 
@@ -21,6 +22,30 @@ static func pick(f) -> String:
 	var queue: Array = f._guardian_state.get("choices", [])
 	return "" if queue.is_empty() else queue[0]
 
+static func next_bite_damage(f) -> int:
+	return int(GameData.CARDS.shark_bite.damage) + 2 * bites_played(f)
+
+static func bites_played(f) -> int:
+	return int(f._guardian_state.get("bites_played", 0))
+
+static func make_bite(f) -> Dictionary:
+	var bite := GameData.make_card_instance("shark_bite")
+	bite.damage = next_bite_damage(f)
+	if not f.secondary: Compendium.mark_card(bite.id)
+	return bite
+
+# Called once per play, after any echoes. Keep the actual cards up to date so
+# pile viewers, replay effects and co-op snapshots all show the same damage.
+static func grow_bites(f, played: Dictionary) -> void:
+	f._guardian_state.bites_played = bites_played(f) + 1
+	played.damage += 2
+	for pile in [f.hand, f.draw_pile, f.discard_pile, f.exhaust_pile, f._guardian_state.get("reserve", [])]:
+		for card in pile:
+			if card.id == "shark_bite": card.damage += 2
+
+static func exhausted_bites(f) -> int:
+	return f.exhaust_pile.filter(func(c): return c.id == "shark_bite").size()
+
 static func options(f, kind: String) -> Array:
 	var pile: Array = f.exhaust_pile if kind == "play_exhaust" else f.hand
 	var indices := []
@@ -28,6 +53,7 @@ static func options(f, kind: String) -> Array:
 	for i in pile.size():
 		var c: Dictionary = pile[i]
 		if c.has("batch") or c.has("spectral"): continue # Generated choose-one offers must expire together.
+		if kind == "transform_hand" and (c.id == "shark_bite" or c.has("starlit") or c.has("seed_index")): continue
 		if kind == "play_exhaust" and not can_replay(c): continue
 		if kind == "compress":
 			if not c.has("upgrade") or c.has("unplayable") or is_x(c) or c.has("seed_index"): continue
@@ -46,6 +72,8 @@ static func available(f, card: Dictionary) -> bool:
 		if not drawing and not f.hand.any(func(c): return not is_same(c,card) and not c.has("batch") and not c.has("spectral")): return false
 	if card.has("compress") and not card.has("draw"):
 		return not options(f,"compress").is_empty()
+	if card.has("dredge"): return not f.draw_pile.is_empty() or not f.exhaust_pile.is_empty()
+	if card.has("return_bites"): return exhausted_bites(f) > 0
 	if card.has("play_exhaust"): return not options(f,"play_exhaust").is_empty()
 	return not is_x(card) or f.energy > 0
 
@@ -83,7 +111,11 @@ static func choose(f, index: int) -> void:
 	if kind.is_empty() or not options(f,kind).has(index): return
 	f._guardian_state.choices.pop_front()
 	var c: Dictionary
-	if kind == "play_exhaust":
+	if kind == "transform_hand":
+		var result := make_bite(f)
+		f._entries.append("%s → %s" % [f.hand[index].name, result.name])
+		f.hand[index] = result
+	elif kind == "play_exhaust":
 		c = f.exhaust_pile.pop_at(index)
 		c.replayed = true
 		f._play_free(c)
@@ -140,15 +172,16 @@ static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
 	match a.fuse:
 		"shield":
 			result.name = "United Shield"
-			result.block = a.block + b.block
+			result.block = a.block + b.block + 5
 			result.draw = 2
+			result.exhaust = true
 		"tunnel":
 			result.name = "Tunnel Collapse"
 			result.target = "all_enemies"
-			result.damage = a.damage + b.damage + 6
+			result.damage = a.damage + b.damage + 8
 		"moss":
 			result.name = "Moss Queen"
-			result.buffs.ants = mini(9, a.buffs.ants + b.buffs.ants)
+			result.buffs.ants = FighterView.MAX_ANTS
 			result.gain_energy = 1
 	return result
 
@@ -177,6 +210,22 @@ static func spectral(f, card: Dictionary) -> void:
 
 static func effects(f, card: Dictionary, target) -> void:
 	var state: Dictionary = f._guardian_state
+	if card.has("dredge"):
+		# Only the current draw pile. Normal drawing would reshuffle discard.
+		while not f.draw_pile.is_empty():
+			exhaust(f, f.draw_pile.pop_back())
+		while f.hand.size() < 10 and not f.exhaust_pile.is_empty():
+			var index: int = f.run_state.rng.randi_range(0, f.exhaust_pile.size() - 1)
+			var recovered: Dictionary = f.exhaust_pile.pop_at(index)
+			f.hand.append(recovered)
+			f._newly_drawn_cards.append(recovered)
+	if card.has("return_bites"):
+		for i in range(f.exhaust_pile.size() - 1, -1, -1):
+			if f.hand.size() >= 10: break
+			if f.exhaust_pile[i].id != "shark_bite": continue
+			var bite: Dictionary = f.exhaust_pile.pop_at(i)
+			f.hand.append(bite)
+			f._newly_drawn_cards.append(bite)
 	if card.has("reveal_top"): state.reveal_top = true
 	if card.has("next_energy"):
 		state.next_energy = int(state.get("next_energy",0)) + card.next_energy
@@ -206,6 +255,11 @@ static func effects(f, card: Dictionary, target) -> void:
 
 static func start(f) -> void:
 	var state: Dictionary = f._guardian_state
+	for i in f.player_view.get_status("circling_teeth"):
+		if f.hand.size() >= 10: break
+		var bite := make_bite(f)
+		f.hand.append(bite)
+		f._newly_drawn_cards.append(bite)
 	var later := []
 	for effect in state.get("due",[]):
 		if effect.turn > f.turn_number:

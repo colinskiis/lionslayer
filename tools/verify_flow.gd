@@ -27,6 +27,7 @@ func _check() -> void:
 	main._on_profile_selected(0)
 	fight = main._combat_screen
 	main._show_screen(fight)
+	_check_dredge()
 	_check_discard()
 	_check_volley()
 	_check_fuse()
@@ -54,6 +55,36 @@ func _start(hero: String, ids: Array) -> void:
 func _play(i := 0) -> void:
 	var c = fight.hand[i]
 	fight._play_card(c,fight.enemies[0] if c.target == "enemy" else null)
+
+func _check_dredge() -> void:
+	check("shark_dredge" in data.get_reward_card_pool("shark","rare"), "Dredge missing from rare Shark rewards")
+	_start("shark", ["shark_dredge","shark_strike"])
+	var skill = fight.hand[0]
+	var held = fight.hand[1]
+	var discarded = data.make_card_instance("shark_defend")
+	fight.discard_pile.append(discarded)
+	check(not fight.Flow.available(fight,skill), "Discard alone cannot fuel Dredge")
+	var bite = fight.Flow.make_bite(fight)
+	fight.exhaust_pile.append(bite)
+	check(fight.Flow.available(fight,skill), "Dredge with an empty draw pile")
+	var attack = data.make_card_instance("blood_trail",true)
+	fight.draw_pile.assign([attack,data.make_card_instance("dazed")])
+	fight.player_view.add_status("exhaust_block",1)
+	_play()
+	check(fight.hand.size() == 4 and is_same(fight.hand[0], held) and fight.hand.has(attack) and fight.hand.has(bite), "Dredge preserves held cards and returns old and new Exhausts")
+	check(fight.player_view.block == 3 and fight.energy == 1, "Dredge triggers Exhaust per card and on itself")
+	check(fight.draw_pile.is_empty() and fight.discard_pile == [discarded] and fight.exhaust_pile == [skill], "Dredge leaves discard alone and exhausts last")
+	_start("shark", ["shark_dredge"])
+	data.upgrade_card_instance(fight.hand[0])
+	for i in 15:
+		var item = data.make_card_instance("shark_defend")
+		item.block = i
+		fight.draw_pile.append(item)
+	_play()
+	var seen := {}
+	for c in fight.hand + fight.exhaust_pile:
+		if c.id == "shark_defend": seen[c.block] = true
+	check(fight.energy == 2 and fight.hand.size() == 10 and fight.exhaust_pile.size() == 6 and seen.size() == 15, "Dredge+ fills to ten without discarding or duplicating leftovers")
 
 func _check_discard() -> void:
 	_start("chimp", ["noxious_canopy","chimp_simmer","catalyst_brew","venom_dart"])
@@ -94,12 +125,10 @@ func _check_fuse() -> void:
 			fight._fuse_btn.pressed.emit()
 			check(fight.hand.size()==1 and not fight._fuse_btn.visible,"Fuse pair")
 			_play()
-			check(fight.player_view.block==10 and fight.hand.size()==2 and fight.exhaust_pile.is_empty(), "United Shield")
-			check(fight.discard_pile.size()==1 and fight.discard_pile[0].name=="United Shield", "Discard once without replicating")
+			check(fight.player_view.block==15 and fight.hand.size()==2, "United Shield")
+			check(fight.discard_pile.is_empty() and fight.exhaust_pile.size()==1 and fight.exhaust_pile[0].name=="United Shield", "United Shield should Exhaust without replicating")
 			fight._draw_cards(1)
-			check(fight.hand.size()==3 and not fight.hand.back().has("fuse"), "Redraw United Shield after reshuffle")
-			_play(2)
-			check(fight.player_view.block==20 and fight.hand.size()==2, "Replay without drawing itself")
+			check(fight.hand.size()==2, "Cannot redraw United Shield")
 		else:
 			_play()
 			_play()
@@ -110,7 +139,7 @@ func _check_fuse() -> void:
 		_start("anteater", ["anteater_shale_coat","anteater_shale_coat"])
 		for i in upgrades: data.upgrade_card_instance(fight.hand[i])
 		fight._refresh_all_ui()
-		var amount = 10 + 2 * upgrades
+		var amount = 15 + 2 * upgrades
 		check(fight._fuse_btn.tooltip_text.contains("Gain %d Block" % amount), "Preview combined Block")
 		fight._fuse_btn.pressed.emit()
 		_play()
@@ -130,12 +159,12 @@ func _check_fuse() -> void:
 	fight._fuse_menu.hide()
 	check(fight.hand[2].name=="Moss Queen" and not fight.hand[2].has("replicate"), "Choose a specific pair")
 	_play(2)
-	check(fight.energy==4 and fight.player_view.get_status("ants")==8, "Moss Queen recruits and grants Energy")
+	check(fight.energy==4 and fight.player_view.get_status("ants")==9, "Moss Queen recruits and grants Energy")
 	fight._fuse_btn.pressed.emit()
-	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==14, "Mixed Tunnel pair")
+	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==18, "Mixed Tunnel pair")
 	var before: int = fight.enemies[0].hp
 	_play(1)
-	check(before-fight.enemies[0].hp==14 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
+	check(before-fight.enemies[0].hp==18 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
 
 func _check_hunt() -> void:
 	_start("tiger",["tiger_dread_call","tiger_open_season","tiger_expose","tiger_blood_debt","tiger_red_arc"])
@@ -191,7 +220,7 @@ func _survey() -> void:
 		var c = data.CARDS[id]
 		var n := 0
 		for group in ["buffs","debuffs","self_debuffs"]: n += c.get(group,{}).size()
-		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","frenzy","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","colony","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
+		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","transform_hand","return_bites","dredge","damage_per_bite","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","colony","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
 			if c.has(key): n += 1
 		counts[n] = int(counts.get(n,0))+1
 	print("Distinct base reward cards by effect count ",counts)

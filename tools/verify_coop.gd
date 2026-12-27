@@ -38,7 +38,7 @@ func _prepare_opener(test_balance: bool) -> void:
 		if not test_balance: run.add_relic("ivory_heart")
 	if test_balance and count == 2:
 		run.deck.clear()
-		for id in (["bleed_slash", "bleed_slash"] if host else ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut", "serrated_bite", "serrated_bite"]):
+		for id in (["bleed_slash", "bleed_slash"] if host else ["serrated_bite", "shark_coral_cut", "shark_defend", "shark_strike", "shark_hunting_run"]):
 			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 	if test_balance and count == 4 and slot < 3:
 		if slot == 1: run.add_relic("second_sunrise")
@@ -59,6 +59,7 @@ func _prepare_opener(test_balance: bool) -> void:
 			run.add_card_to_deck(card)
 	if test_balance and count == 3 and not host:
 		# Give both guests predictable opening hands before the host imports them.
+		if slot == 1: assert(run.deck.filter(func(c): return c.id == "agile_feint").size() == 2)
 		run.deck.clear()
 		if slot == 1:
 			run.add_relic("vine_knot")
@@ -286,6 +287,10 @@ func _test() -> void:
 			var potion = root.get_node("GameData").POTIONS[run.potions[0]]
 			screen._execute_potion(0, screen._living_enemies()[0] if potion.target == "enemy" else null)
 			continue
+		var choice = screen.Flow.pick(screen)
+		if not choice.is_empty():
+			screen._choose_card(screen.Flow.options(screen, choice).front())
+			continue
 		var used := false
 		for card in screen.hand:
 			if screen._can_play_card(card):
@@ -408,32 +413,63 @@ func _check_predators() -> void:
 		# The Tiger brings the shared enemy to half HP without priming Combo.
 		screen._execute_potion(run.potions.find("fire_potion"), enemy)
 		assert(enemy.hp == 100)
+		var shark = screen.teammates[0]
+		shark.player_view.hp = shark.player_view.max_hp - 5
+		shark.run_state.hp = shark.player_view.hp
+		shark.energy += 8
+		shark.draw_pile.clear()
+		for id in ["shark_red_wake", "shark_strike", "shark_defend"]:
+			shark.draw_pile.append(root.get_node("GameData").make_card_instance(id))
+		for id in ["shark_deep_cuts", "shark_red_bloom", "shark_dredge", "blood_trail", "shark_taste_of_iron"]:
+			shark.hand.append(root.get_node("GameData").make_card_instance(id))
 		net._publish()
-		while not screen.teammates[0].turn_ready: await process_frame
-		assert(enemy.hp == 63 and screen.teammates[0].player_view.block == 15)
-		# Two Shark attacks cannot prime the Tiger's Combo.
+		while not shark.turn_ready: await process_frame
+		assert(enemy.hp == 60 and shark.player_view.block == 8)
+		assert(shark.player_view.hp == shark.player_view.max_hp - 2 and shark.run_state.hp == shark.player_view.hp)
+		assert(screen.player_view.get_status("bite_heal") == 0)
+		assert(shark.Flow.bites_played(shark) == 3 and screen.Flow.bites_played(screen) == 0)
+		assert(shark.draw_pile.is_empty() and shark.exhaust_pile.map(func(card): return card.id) == ["shark_dredge","blood_trail"])
+		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 6)
+		# Shark attacks cannot prime the Tiger's Combo.
 		for damage in [7, 14]:
 			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
 			screen._play_card(screen.hand[0], enemy)
-		assert(enemy.hp == 42)
+		assert(enemy.hp == 39)
 		print("TIGER COMBO PASS")
 	else:
 		while enemy.max_hp != 200: await process_frame
 		var energy = screen.energy
-		for id in ["shark_blood_current", "shark_taste_of_iron", "shark_coral_cut"]:
-			var skill = screen.hand.filter(func(card): return card.id == id).front()
-			assert(skill.target == "self")
-			assert(screen._hand_widgets[screen.hand.find(skill)].conditional_active)
-			screen._play_card(skill, null)
-			while net.pending: await process_frame
-		assert(screen.energy == energy - 1 and screen.player_view.block == 15)
-		print("UNTARGETED FRENZY PASS")
-		for damage in [21, 16]:
-			var bite = screen.hand.filter(func(card): return card.id == "serrated_bite").front()
-			assert(screen._calc_hit_damage(bite, enemy) == damage)
-			screen._play_card(bite, enemy)
-			while net.pending: await process_frame
-		assert(enemy.hp == 63)
+		await _play_named("shark_deep_cuts")
+		await _play_named("serrated_bite")
+		await _guest_pick("transform_hand", "shark_strike")
+		await _play_named("shark_coral_cut")
+		await _guest_pick("transform_hand", "shark_defend")
+		var bites = screen.hand.filter(func(card): return card.id == "shark_bite")
+		assert(bites.size() == 2 and bites[0].damage == 0 and bites[1].damage == 0)
+		var before_bite = enemy.hp
+		await _play_named("shark_bite")
+		assert(enemy.hp == before_bite and screen.player_view.hp == screen.player_view.max_hp - 4)
+		assert(screen.Flow.next_bite_damage(screen) == 2 and screen.Flow.exhausted_bites(screen) == 1)
+		await _play_named("shark_bite")
+		await _play_named("shark_hunting_run")
+		assert(screen.energy == energy - 4 and enemy.hp == 69)
+		await _play_named("shark_red_bloom")
+		assert(screen.player_view.hp == screen.player_view.max_hp - 3)
+		await _play_named("shark_bite")
+		assert(screen.energy == energy - 7 and enemy.hp == 65 and screen.player_view.hp == screen.player_view.max_hp - 2)
+		assert(screen.Flow.exhausted_bites(screen) == 1)
+		await _play_named("shark_dredge")
+		assert(screen.energy == energy - 9 and screen.draw_pile.is_empty())
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 2)
+		await _play_named("blood_trail")
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 4)
+		assert(screen._bite_label.text == "Bite · 6 dmg")
+		await _play_named("shark_red_wake")
+		await _guest_pick("transform_hand", "shark_strike")
+		var size_before = screen.hand.size()
+		await _play_named("shark_taste_of_iron")
+		await _guest_pick("transform_hand", "shark_defend")
+		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 60)
 		print("SHARK GUEST PASS")
 		screen._on_end_turn_pressed()
 
@@ -497,19 +533,19 @@ func _check_shared_scent() -> void:
 		print("SHARED SCENT, COLONY, COMPRESSION AND BONUS TURN PASS")
 		# Exercise multiple Fuse options, personal Tiger powers and repeatable spectral attacks on a guest.
 		ant.hand.clear()
-		for id in ["tunnel_rush","anteater_shale_coat","anteater_shale_coat","eagle_white_volley","tunnel_rush","tiger_open_season","tiger_dread_call"]:
+		for id in ["tunnel_rush","anteater_shale_coat","anteater_shale_coat","eagle_white_volley","tunnel_rush","tiger_open_season","tiger_dread_call","anteater_moss_mantle","anteater_moss_mantle"]:
 			ant.hand.append(root.get_node("GameData").make_card_instance(id))
-		ant.energy = 5
+		ant.energy = 4
 		enemy.add_status("vulnerable",2)
 		for i in 5: ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
 		net._publish()
 		while not ant.turn_ready: await process_frame
-		assert(ant.energy == 0 and ant.player_view.block == 10)
+		assert(ant.energy == 0 and ant.player_view.block == 15 and ant.player_view.get_status("ants")==9)
 		assert(ant.hand.any(func(c): return c.has("spectral")))
 		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
 		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
-		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse"))
-		assert(ant.discard_pile.any(func(c): return c.name == "United Shield"))
+		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse" and c.damage == 16))
+		assert(ant.exhaust_pile.any(func(c): return c.name == "United Shield"))
 		print("GUEST FUSION AND SPECTRAL CHAIN PASS")
 	elif slot == 2:
 		while enemy.max_hp != 500: await process_frame
@@ -530,6 +566,11 @@ func _check_shared_scent() -> void:
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
 		screen._on_end_turn_pressed()
 		while net.pending or screen.turn_number != 2 or not screen._fuse_btn.visible: await process_frame
+		screen._fuse_pair(7)
+		while net.pending: await process_frame
+		assert(screen.hand[7].name == "Moss Queen")
+		await _play_named("anteater_moss_mantle")
+		assert(screen.energy == 5 and screen.player_view.get_status("ants") == 9)
 		screen._fuse_pair(1)
 		while net.pending: await process_frame
 		assert(screen.hand[1].name=="United Shield" and screen._fuse_btn.visible)
@@ -540,7 +581,7 @@ func _check_shared_scent() -> void:
 		await _play_named("tiger_dread_call")
 		await _play_named("tunnel_rush")
 		await _play_named("anteater_shale_coat")
-		assert(screen.player_view.block == 10 and screen.discard_pile.back().name == "United Shield")
+		assert(screen.player_view.block == 15 and screen.exhaust_pile.back().name == "United Shield")
 		await _play_named("eagle_white_volley")
 		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
 		await _play_named("eagle_white_volley")
@@ -548,14 +589,26 @@ func _check_shared_scent() -> void:
 		screen._on_end_turn_pressed()
 
 func _guest_pick(kind: String, id: String) -> void:
-	assert(screen.Flow.pick(screen) == kind and screen._choice_panel.visible)
+	assert(screen.Flow.pick(screen) == kind)
+	if kind == "transform_hand":
+		assert(screen._transform_hint.visible and (not screen._choice_panel or not screen._choice_panel.visible))
+	else:
+		assert(screen._choice_panel.visible)
 	screen._on_end_turn_pressed()
 	assert(not screen.turn_ready and not net.pending)
 	var index = screen.hand.find_custom(func(c): return c.id == id)
 	assert(index >= 0)
-	screen._choose_card(index)
+	if kind == "transform_hand":
+		var widget = screen._hand_widgets[index]
+		assert(widget.transform_target)
+		widget.card_pressed.emit(widget,Vector2.ZERO)
+		assert(net.pending)
+	else:
+		screen._choose_card(index)
 	while net.pending: await process_frame
-	assert(screen.Flow.pick(screen) == "" and not screen._choice_panel.visible)
+	assert(screen.Flow.pick(screen) == "" and (not screen._choice_panel or not screen._choice_panel.visible))
+	if kind == "transform_hand":
+		assert(screen.hand[index].id == "shark_bite" and not screen._transform_hint.visible)
 
 func _check_party_balance() -> void:
 	for turn in range(1, 5):

@@ -10,6 +10,7 @@ var playable: bool = true
 var conditional_active: bool = false
 var in_combat_hand: bool = false
 var selected: bool = false
+var transform_target := false
 var hover_lift: bool = true
 var base_scale: Vector2 = Vector2.ONE
 
@@ -271,7 +272,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
 	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk, conditional_active)
-	for word in ["Climb","Ants","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Frenzy","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+	for word in ["Climb","Ants","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Transform","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
 		if word in rules and ("]" + word + "[/color]") not in rules:
 			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
 			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])
@@ -323,6 +324,11 @@ func _apply_frame_glow(hovered: bool) -> void:
 		_frame_style.shadow_color = Color(0, 0, 0, 0.40)
 		_frame_style.shadow_size = 5
 		_frame_style.set_border_width_all(1)
+	elif transform_target:
+		border_col = Color("fff1bf") if hovered else Color("ff926e")
+		_frame_style.shadow_color = Color("ff6839ba") if hovered else Color("ff643487")
+		_frame_style.shadow_size = 11 if hovered else 8
+		_frame_style.set_border_width_all(3)
 	elif selected or hovered:
 		border_col = Color("f3ca70")
 		_frame_style.shadow_color = Color(1.0, 0.77, 0.31, 0.32)

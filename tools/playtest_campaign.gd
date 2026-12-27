@@ -20,7 +20,7 @@ const BUILDS := {
 	},
 	"shark": {
 		"Submerge": ["undertow", "reef_surge", "breach_strike", "silent_depths", "predator_surge", "maelstrom", "leviathan_form"],
-		"Frenzy": ["serrated_bite", "blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws"],
+		"Transform": ["serrated_bite", "blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws", "shark_dredge"],
 		"Armor & Thorns": ["kelp_armor", "abyssal_hide", "silent_depths", "leviathan_form", "ancient_totem", "stone_skin", "fortify"],
 	},
 	"wolf": {
@@ -240,6 +240,9 @@ func _choose_room() -> void:
 			result.potions_used.append("healing_brew")
 			game._on_hud_potion_clicked(idx, Vector2.ZERO)
 
+func _creates_bites(card: Dictionary) -> bool:
+	return card.has("transform_hand") or card.get("buffs",{}).has("circling_teeth") or "shark_bite" in card.get("add_cards",[])
+
 func _card_value(card: Dictionary) -> float:
 	var buffs: Dictionary = card.get("buffs", {})
 	var debuffs: Dictionary = card.get("debuffs", {})
@@ -247,6 +250,13 @@ func _card_value(card: Dictionary) -> float:
 	var damage := float(card.get("damage", 0)) * int(card.get("hits", 1))
 	var block := int(card.get("block", 0)) + PythonDeck.spiral_block(card, run.deck)
 	var value := damage * (1.25 if area else 0.73) + block * 0.85
+	if card.has("transform_hand"): value += 6.0
+	if card.has("dredge"): value += 14.0
+	if card.has("return_bites"):
+		value += 6.0 * mini(4,run.deck.filter(_creates_bites).size())
+	if card.has("damage_per_bite"):
+		var sources: int = run.deck.filter(_creates_bites).size()
+		value += int(card.damage_per_bite) * minf(2.0, sources * 0.7) * int(card.get("hits",1))
 	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
 	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
 	value += float(card.get("climb", 0)) * 4.8
@@ -260,7 +270,7 @@ func _card_value(card: Dictionary) -> float:
 	if card.get("special") in ["replay", "pursuit"]:
 		value += 3.0
 	var buff_values := {
-		"hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
+		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
 		"slither": 2.6, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
@@ -702,6 +712,8 @@ func _best_pick() -> int:
 	for i in combat.Flow.options(combat,kind):
 		var c: Dictionary = pile[i]
 		var points := float(c.get("damage",0))*int(c.get("hits",1)) + int(c.get("block",0)) + 4*int(c.get("draw",0))
+		if kind == "transform_hand":
+			points = 100.0 if c.get("unplayable",false) else -_card_value(c) - (10 if c.has("transform_hand") else 0)
 		if kind in ["discard_hand","exhaust_hand"]:
 			points = -points + (30 if c.get("unplayable",false) else 0)
 			if kind == "discard_hand": points += 25*int(c.get("on_discard_energy",0)) + 15*int(c.get("on_discard_draw",0))
@@ -871,6 +883,16 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if killed > 0 and killed == alive.size():
 		return 200.0 - float(card.cost)
 	var value := damage_value + minf(threat, possible_block + mitigation) * defense_weight
+	if card.has("dredge"):
+		var pool: int = combat.draw_pile.size() + combat.exhaust_pile.size()
+		var slots := mini(11 - combat.hand.size(), pool)
+		var expected_bites: float = slots * combat.Flow.exhausted_bites(combat) / float(maxi(pool, 1))
+		value += slots * 1.5 + expected_bites * combat.Flow.next_bite_damage(combat)
+	if card.has("return_bites"):
+		var bites := mini(11 - combat.hand.size(),combat.Flow.exhausted_bites(combat))
+		value += bites * (combat.Flow.next_bite_damage(combat) + bites + 1)
+	if card.has("transform_hand") and combat.hand.size() > 1:
+		value += 3.0 + minf(3.0, turns_left)
 	value += 0.32 * maxf(0.0, mitigation - threat)
 	var heal_amount := int(card.get("heal", 0))
 	if special == "heal_from_exhaust":
@@ -899,7 +921,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		energy_after += 1
 	value += float(draw) * (2.2 if energy_after > 0 else 0.0)
 	value += 3.5 * float(card.get("gain_energy", 0)) + (3.6 if refunded else 0.0)
-	value += float(card.get("add_cards", []).size()) * 4.2
+	if "shark_bite" in card.get("add_cards", []):
+		var made := mini(11 - combat.hand.size(), card.add_cards.size())
+		value += made * (combat.Flow.next_bite_damage(combat) + made + 1)
+	else:
+		value += float(card.get("add_cards", []).size()) * 4.2
 	if player.get_status("thousand_cuts") > 0:
 		value += float(alive.size() * player.get_status("thousand_cuts"))
 	if special == "trigger_pack":
@@ -912,7 +938,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += float(buffs.get("momentum", 0)) * (1.5 + energy_after)
 	if buffs.has("crystal"):
 		var bursts := floori((int(buffs.crystal) + player.get_status("crystal")) / 3.0)
-		value += 2.0 * int(buffs.crystal) + bursts * (player.CRYSTAL_DAMAGE * alive.size() + player.get_status("crystal_guard") * defense_weight)
+		value += 2.0 * int(buffs.crystal) + bursts * ((player.crystal_damage() + bursts - 1) * alive.size() + player.get_status("crystal_guard") * defense_weight)
 	value += mini(int(buffs.get("ants", 0)), player.MAX_ANTS - player.get_status("ants")) * 1.5
 	value += 4.0 * int(card.get("next_energy",0))
 	if card.has("compress") or card.has("play_exhaust"): value += 9.0
@@ -922,7 +948,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		for enemy in alive:
 			if enemy.get_status("vulnerable") > 0: value += 0.5 * _enemy_attack(enemy)
 	var scaling := {
-		"hunt_draw": 2.0,
+		"bite_heal": 1.1, "circling_teeth": 5.0, "hunt_draw": 2.0,
 		"fortified": 0.42, "empty_draw": 1.2, "discard_energy": 1.6, "exhaust_block": 0.9, "exhaust_replay": 4.0,
 		"forage": 1.2, "blood_guard": 0.6, "crystal_guard": 0.45,
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
@@ -952,7 +978,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if health_cost > 0:
 		value -= health_cost * (2.0 if run.hp - health_cost <= threat else 0.95)
 	if run.has_relic("lunar_fang") and card.type == "attack" and combat.attacks_played_this_turn % 2 == 1:
-		value += minf(4.0, threat) * defense_weight
+		value += minf(2.0, threat) * defense_weight
 	if run.has_relic("storm_plume") and combat.cards_played_this_turn % 3 == 2:
 		value += 1.6 * alive.size()
 	# Zero-cost plays remain attractive. Expensive plays must beat cheaper combinations.

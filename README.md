@@ -163,24 +163,24 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 - **9 Playable Heroes** (3 starter + 6 unlockable)
   - **Rivercoil (Python)** — Spend Slither on Constrict or Shed, or stack Poison with Venom.
   - **Bengal Ravager (Tiger)** — Combo, Strength, Vulnerable. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
-  - **Canopy Trickster (Chimpanzee)** — **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
+  - **Canopy Trickster (Chimpanzee)** — The starting deck includes Sap Toss and two copies of Agile Feint. Choose **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
   - **Sky Talon (Eagle)** — **Soar** for harder hits, **Cycling** for empty-hand bonuses, or **Foresight** to see and play the top card.
-  - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge** & Frenzy
-  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — Choose **Pack Swarm**, **Rapid Attacks**, or **Stalk**. Stalk uses Weak and Retain to buy time for attacks that land two turns later. **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 20/20 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. **Colony** starts each fight with 2 Ants and holds up to 9 between turns. Cards marked “Spend 3 Ants” automatically pay for their bonus when possible. Otherwise they still give their base effect. **Forage** heals you and **Blood Price** lets you trade HP for stronger cards.
-  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. **Sunscale** grants 8 opening Block. **Rolling Thunder** adds 1 damage per hit per Momentum. Lose 1 Momentum at turn end. **Bulwark** grants Block equal to Plating at turn end, then loses 1 Plating. **Fortified** lets you keep up to its value in Block between turns. **Delve** deals 20 damage to all enemies for every 3 Crystals. Earth Heart adds Block to those bursts.
+  - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge**, **Transform** or **Armor & Thorns**.
+  - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — Choose **Pack Swarm**, **Rapid Attacks**, or **Stalk**. Stalk uses Weak and Retain to buy time for attacks that land two turns later. **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Lunar Fang starts combat with 1 Pack and grants 2 Block on every second Attack each turn. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 30/30 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. **Colony** starts each fight with 2 Ants and holds up to 9 between turns. Cards marked “Spend 3 Ants” automatically pay for their bonus when possible. Otherwise they still give their base effect. **Forage** heals you and **Blood Price** lets you trade HP for stronger cards.
+  - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. **Sunscale** grants 8 opening Block. **Rolling Thunder** adds 1 damage per hit per Momentum. Lose 1 Momentum at turn end. **Bulwark** grants Block equal to Plating at turn end, then loses 1 Plating. **Fortified** lets you keep up to its value in Block between turns. **Delve** bursts every 3 Crystals, dealing 20 damage to all enemies the first time and 2 more with each subsequent burst that combat. Earth Heart adds Block to those bursts.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Switch partners with Tag Team, mark enemies with Scent Hunt, or bring back discarded Attacks with Fetch.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of blessings and full HP restoration.
-- **543 Cards** including generated cards and evolutions, 159 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- **545 Cards** including generated cards and evolutions, 159 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
 - Each of the nine heroes has three builds. Dustbreaker has 16 expansion cards per build. Bramble & Ember have 18 Tag Team, 16 Scent Hunt and 16 Fetch expansion cards.
 
 ### Combining and replaying cards
 
-The Anteater starts with **Shield Ants**. When you play Shield Ants, Tunnel Ants or Moss Ants, a copy goes to your discard pile. Each can make six copies per combat. With two matching cards in hand, choose **Fuse pair** to combine them for the rest of combat. You can choose which pair if several are available. Fused cards cost 0, return to discard after play and stop making copies.
+The Anteater starts with two copies of **Shield Ants**. When you play Shield Ants, Tunnel Ants or Moss Ants, a copy goes to your discard pile. Each can make six copies per combat. With two matching cards in hand, choose **Fuse pair** to combine them for the rest of combat. You can choose which pair if several are available. Fused cards cost 0 and stop making copies. Tunnel Collapse and Moss Queen go to discard after play.
 
-* **Shield Ants → United Shield** grants the combined Block (10, 12 or 14 with upgrades) and draws 2 cards.
-* **Tunnel Ants → Tunnel Collapse** deals 12 damage to all enemies, plus 2 for each upgraded half.
-* **Moss Ants → Moss Queen** recruits 6 Ants (8 or 9 with upgrades) and grants 1 Energy.
+* **Shield Ants → United Shield** grants 15 Block (17 or 19 with upgrades), draws 2 cards and Exhausts.
+* **Tunnel Ants → Tunnel Collapse** deals 16 damage to all enemies, plus 2 for each upgraded half. Tunnel Ants deals 4 damage (6 upgraded).
+* **Moss Ants → Moss Queen** recruits 9 Ants and grants 1 Energy.
 * **Feast Below** lets the Anteater Exhaust two matching cards to receive one upgraded, free copy for this combat. **Dig In** lets you replay an exhausted Attack. **Full Larder** automatically replays the most recently exhausted eligible Attack at turn start. Each Attack can be replayed once.
 * **White Volley** gives the Eagle a Spectral Volley. Each spectral shot costs 1 Energy and creates another. Unused spectral shots Exhaust at turn end.
 
@@ -232,4 +232,13 @@ The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Li
 
 Tiger’s targeted Combo cards check whether you attacked that enemy this turn. Barbed Grip, Track the Wound and Red Harvest need no target and gain their Combo bonus if you attacked this turn. A teammate's Attack and extra hits from the same card don't count. Savage Fang heals 6 HP after each victory.
 
-Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Frenzy attacks check each target for half HP or less when you play the card. Blood Current, Taste of Iron and Coral Cut need no target. They gain their Frenzy bonus once if any living enemy has half its HP or less. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.
+Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged.
+
+**Transform** replaces a card in your hand with a **Bite** for this combat. Click a glowing card in hand or press its number (0 for the tenth card). The indicator above Battle log shows current base Bite damage. Bite costs 0 Energy, starts at 0 damage, draws 1 card and Exhausts. Each play adds 2 damage to all your Bites, including exhausted and future copies. Creating or retrieving a Bite leaves its damage unchanged. In co-op, each Shark tracks their own Bites.
+
+* **Taste of Iron** costs 0 Energy and transforms a card. Its upgrade draws 1 before you choose.
+* **Blood Trail** adds 2 Bites (3 upgraded) and Exhausts. **Red Wake** hits all enemies for 5 (8 upgraded), then transforms a card.
+* **Circling Teeth** adds a Bite to your hand at the start of each turn.
+* **Blood in the Water** heals you for 1 HP each time you play a Bite. An echoed hit counts as part of the same play.
+* **Feeding Time** costs 3 Energy and returns exhausted Bites to your hand. Any that exceed the 10-card limit stay exhausted.
+* **Dredge** costs 2 Energy (1 upgraded). Exhaust your draw pile, then fill your hand with random cards from the entire Exhaust pile. Dredge itself Exhausts afterward.

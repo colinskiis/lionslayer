@@ -52,26 +52,26 @@ func _check() -> void:
 	fight.start_combat(foes, "combat")
 	fight.try_use_potion(0)
 	check(fight.enemies.all(func(e): return e.get_status("vulnerable") == 2), "Crimson Extract targets")
-	_check_frenzy_skills(fight, data, foes)
+	_check_transform(fight, data, foes)
 	fight.start_combat(foes, "combat")
 	a = fight.enemies[0]
 	b = fight.enemies[1]
 	a.max_hp = 100
 	a.hp = 51
-	var frenzy = data.make_card_instance("feeding_frenzy")
+	var triple = data.make_card_instance("feeding_frenzy")
 	var bite = data.make_card_instance("serrated_bite")
 	var energy = fight.energy
-	check(fight._attack_preview(frenzy, a) == "9 + 4 × 2", "Serrated Tooth preview")
-	fight._resolve_card_effects(frenzy, a)
+	check(fight._attack_preview(triple, a) == "9 + 4 × 2", "Serrated Tooth preview")
+	fight._resolve_card_effects(triple, a)
 	check(a.hp == 34 and energy == fight.energy, "Multi-hit crossed half HP or applied Tooth more than once")
-	fight._resolve_card_effects(frenzy, a)
-	check(a.hp == 22 and energy + 1 == fight.energy, "Frenzy refund")
+	fight._resolve_card_effects(triple, a)
+	check(a.hp == 22 and energy == fight.energy, "Triple Snap should not refund Energy")
 	a.hp = 50
 	fight._start_player_turn()
-	check(fight._calc_hit_damage(bite, a) == 16 and fight._calc_hit_damage(bite, b) == 13, "Frenzy threshold or Tooth reset")
+	check(fight._calc_hit_damage(bite, a) == 9 and fight._calc_hit_damage(bite, b) == 14, "Tooth reset or unexpected half-HP effect")
 	fight._resolve_card_effects(data.make_card_instance("deep_dive"), null)
-	check(fight._calc_hit_damage(bite, a) == 16, "Submerge added passive damage")
-	check(fight._calc_hit_damage(data.make_card_instance("breach_strike"), a) == 30, "Breach while submerged")
+	check(fight._calc_hit_damage(bite, a) == 9, "Submerge added passive damage")
+	check(fight._calc_hit_damage(data.make_card_instance("breach_strike"), a) == 36, "Breach while submerged")
 	var max_hp = run.max_hp
 	var devour = data.make_card_instance("megalodon_jaws")
 	fight._resolve_card_effects(devour, a)
@@ -124,34 +124,113 @@ func _check() -> void:
 	print("Tiger, Shark and victory checks · %d failures" % failures)
 	quit(int(failures > 0))
 
-func _check_frenzy_skills(fight, data, foes) -> void:
+func _check_transform(fight, data, foes) -> void:
+	check("shark_bite" not in data.get_reward_card_pool("shark"), "Bite leaked into rewards")
+	for card in data.CARDS.values():
+		if card.hero == "shark":
+			check(not card.has("frenzy") and "Frenzy" not in data.get_card_description(card), "Retired Shark bonus on " + card.id)
 	for upgraded in [false, true]:
 		fight.start_combat(foes, "combat")
-		var a = fight.enemies[0]
-		var b = fight.enemies[1]
-		b.max_hp = 100
-		b.hp = 51
+		var deck = fight.run_state.deck.duplicate(true)
+		var target = fight.enemies[0]
 		var current = data.make_card_instance("shark_blood_current", upgraded)
-		var taste = data.make_card_instance("shark_taste_of_iron", upgraded)
 		var coral = data.make_card_instance("shark_coral_cut", upgraded)
-		for skill in [current, taste, coral]:
-			check(skill.target == "self" and fight._predator_bonus(skill, null).is_empty(), "Unexpected target or early Frenzy on " + skill.name)
-		check(fight._calc_card_block(coral) == coral.block, "Coral Cut above half HP")
-		b.hp = 50
-		fight.hand.assign([current, taste, coral])
+		var hunt = data.make_card_instance("shark_hunting_run")
+		fight.hand.assign([current, coral, hunt, data.make_card_instance("dazed"), data.make_card_instance("shark_defend")])
+		fight.draw_pile.clear()
+		for i in 6: fight.draw_pile.append(data.make_card_instance("shark_strike"))
 		fight._refresh_all_ui()
-		check(fight._hand_widgets.all(func(w): return w.conditional_active), "Frenzy skills should glow at half HP")
-		var preview = fight._hand_widgets[2]._desc_rtl.get_parsed_text()
-		check(str(coral.block + 8) in preview and "8 more" not in preview, "Coral Cut counted Frenzy twice in its preview")
-		var energy = fight.energy
+		check(fight.Flow.next_bite_damage(fight) == 0, "Bites reset each combat")
 		fight._play_card(current, null)
-		check(fight.energy == energy and fight.hand.size() == 2 + current.draw, "Blood Current draw or refund")
-		a.hp = 1
-		var hand_size = fight.hand.size()
-		fight._play_card(taste, null)
-		check(fight.hand.size() == hand_size + (2 if upgraded else 1), "Taste of Iron should award one bonus for two wounded enemies")
+		check(fight.hand.size() == 4 + current.draw and fight.Flow.pick(fight) == "transform_hand", "Draw then choose")
+		check(fight._transform_hint.visible and (not fight._choice_panel or not fight._choice_panel.visible), "Transform should stay in hand")
+		check(fight._bite_label.visible and fight._bite_label.text == "Bite · 0 dmg", "Current Bite damage")
+		fight._choose_card(-1)
+		check(fight.Flow.bites_played(fight) == 0, "Invalid selection counted")
+		check(fight._hand_widgets[2].transform_target, "Dazed can be transformed")
+		fight._hand_widgets[2].card_pressed.emit(fight._hand_widgets[2],Vector2.ZERO)
+		check(not fight._transform_hint.visible and fight._dragging_card.is_empty(), "In-place Transform without dragging")
+		var first = fight.hand[2]
+		check(first.id == "shark_bite" and first.damage == 0 and first.cost == 0, "Transform a Dazed")
 		fight._play_card(coral, null)
-		check(fight.player_view.block == coral.block + 8, "Coral Cut should award one bonus")
-		b.receive_damage(10000, true)
-		a.hp = a.max_hp
-		check(fight._predator_bonus(current, null).is_empty(), "Defeated enemies must not trigger Frenzy")
+		check(fight.player_view.block == coral.block and fight._transform_hint.visible, "Second Bite preview")
+		check(not fight._hand_widgets[1].transform_target, "Existing Bite must not glow")
+		fight._hand_widgets[1].card_pressed.emit(fight._hand_widgets[1],Vector2.ZERO)
+		check(fight.Flow.pick(fight) == "transform_hand", "Bite cannot transform itself")
+		var key := InputEventKey.new()
+		key.keycode = KEY_3
+		key.pressed = true
+		fight._input(key)
+		var second = fight.hand[2]
+		check(second.damage == 0 and first.damage == 0 and fight.Flow.next_bite_damage(fight) == 0, "Creating Bites does not increase damage")
+		check(fight._calc_hit_damage(hunt,target) == 7 + 5, "Hunting Run ignores unplayed Bites")
+		var n = fight.hand.size()
+		var hp = target.hp
+		var energy = fight.energy
+		fight._play_card(second, target)
+		check(first.damage == 2 and second.damage == 2 and fight._calc_hit_damage(hunt,target) == 11, "First play strengthens every Bite")
+		fight._play_card(first, target)
+		check(first.damage == 4 and second.damage == 4 and fight.Flow.next_bite_damage(fight) == 4 and fight._calc_hit_damage(hunt,target) == 15, "Second play strengthens exhausted and future Bites")
+		check(target.hp == hp - 7 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
+		check(fight.exhaust_pile.has(first) and fight.exhaust_pile.has(second), "Both Bites Exhaust")
+		check(fight.run_state.deck == deck, "Combat transformations edited permanent deck")
+		check(fight._bite_label.text == "Bite · 4 dmg", "Live Bite damage indicator")
+		var trail = data.make_card_instance("blood_trail",upgraded)
+		fight.energy = 5
+		fight.hand.assign([trail])
+		fight._play_card(trail,null)
+		check(fight.hand.size() == (3 if upgraded else 2) and fight.hand.all(func(c): return c.id == "shark_bite" and c.damage == 4), "Blood Trail gives current Bites")
+		check(fight.exhaust_pile.has(trail) and fight.Flow.bites_played(fight) == 2, "Blood Trail Exhausts without growing Bites")
+		var taste = data.make_card_instance("shark_taste_of_iron",upgraded)
+		fight.hand.assign([taste, data.make_card_instance("dazed")])
+		fight.draw_pile.append(data.make_card_instance("shark_strike"))
+		fight._play_card(taste,null)
+		check(fight.hand.size() == (2 if upgraded else 1) and fight.energy == 4 and fight._transform_hint.visible, "Taste of Iron draws only when upgraded")
+		fight._choose_card(0)
+		var wave = data.make_card_instance("shark_red_wake",upgraded)
+		var other = fight.enemies[1]
+		var before = [target.hp,other.hp]
+		fight.hand.assign([wave, data.make_card_instance("shark_defend")])
+		fight._play_card(wave,null)
+		var damage = 8 if upgraded else 5
+		check(target.hp == before[0]-damage and other.hp == before[1]-damage-5 and fight._transform_hint.visible, "Red Wake hits both and offers Transform")
+		fight._choose_card(0)
+		fight.hand.assign([data.make_card_instance("shark_red_wake")])
+		fight._play_card(fight.hand[0], null)
+		check(fight.Flow.pick(fight) == "" and fight.Flow.bites_played(fight) == 2, "No target should skip only the Transform")
+
+	# Only a play should heal or strengthen Bites, even with an Attack echo.
+	fight.start_combat(foes, "combat")
+	var run = fight.run_state
+	var wounded = run.max_hp - 2
+	run.hp = wounded
+	fight.player_view.hp = wounded
+	var blood = data.make_card_instance("shark_deep_cuts")
+	var teeth = data.make_card_instance("shark_circling_teeth")
+	var recall = data.make_card_instance("shark_red_bloom")
+	fight.hand.assign([blood, teeth])
+	fight._play_card(blood, null)
+	fight._play_card(teeth, null)
+	check(not fight.Flow.available(fight, recall), "Empty Feeding Time")
+	var bite = fight.Flow.make_bite(fight)
+	fight.hand.append(bite)
+	check(run.hp == wounded and fight.player_view.hp == wounded, "Bite creation should not heal")
+	fight._guardian_state.destiny = 1
+	fight.player_view.add_status("destiny", 1)
+	fight._play_card(bite, fight.enemies[0])
+	check(run.hp == wounded + 1 and fight.player_view.hp == run.hp and bite.damage == 2, "Echoed Bite heals and grows once")
+	fight._commit_end_turn()
+	fight._start_player_turn()
+	var created = fight.hand.filter(func(c): return c.id == "shark_bite")
+	check(created.size() == 1 and created[0].damage == 2 and run.hp == wounded + 1, "Circling Teeth adds one current Bite without healing")
+	fight.hand.append(recall)
+	fight._play_card(recall, null)
+	check(fight.energy == 0 and fight.hand.has(bite) and fight.Flow.exhausted_bites(fight) == 0 and run.hp == wounded + 1, "Feeding Time returns Bites without healing")
+	fight._play_card(bite, fight.enemies[0])
+	fight._play_card(created[0], fight.enemies[0])
+	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 6, "Recovered Bites heal up to Max HP")
+	fight.energy = 3
+	fight.hand.assign([recall])
+	for i in 9: fight.hand.append(data.make_card_instance("shark_strike"))
+	fight._play_card(recall, null)
+	check(fight.hand.size() == 10 and fight.Flow.exhausted_bites(fight) == 1, "Excess Bites stay exhausted")

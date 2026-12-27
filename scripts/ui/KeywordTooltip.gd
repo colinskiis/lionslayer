@@ -5,7 +5,8 @@ extends PanelContainer
 
 const KEYWORD_DEFS := {
 	"Combo": {"color": Color("ffb451"), "desc": "Activates if you already attacked this enemy with another card this turn. Each player sets up their own Combo."},
-	"Frenzy": {"color": Color("ff8268"), "desc": "Applies to each target at half HP or less before the attack."},
+	"Bite": {"color": Color("ff8268"), "desc": "0 Energy. Starts at 0 damage. Draw 1. Exhaust. Each play adds 2 damage to all Bites this combat, including future and exhausted ones."},
+	"Transform": {"color": Color("ff8268"), "desc": "Replace a card in hand for this combat."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more damage from Attacks."},
 	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less damage with Attacks."},
 	"Frail": {"color": Color(0.62, 0.74, 0.88), "desc": "Target gains 25% less Block from cards."},
@@ -36,7 +37,7 @@ const KEYWORD_DEFS := {
 	"Shed": {"color": Color("a3ffea"), "desc": "If you have 3 Slither, spend 3 for +12 Block. Your hand shows the total."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
-	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals deal 20 damage to all enemies."},
+	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals hit all enemies for 20 damage. Each burst adds 2 damage to later bursts this combat."},
 	"Soar": {"color": Color(0.36, 0.82, 1.0), "desc": "Each stack adds 2 damage per hit. Each Attack spends 1 Soar unless it says otherwise. At turn end, gain 1 Block per stack, up to 5."},
 	"Wind Feather": {"color": Color(0.55, 0.88, 1.0), "desc": "Free Attack. Deal 4 damage plus 2 per Soar. Spend 1 Soar if available. Exhaust."},
 	"Submerge": {"color": Color(0.24, 0.82, 0.96), "desc": "Take 25% less Attack damage. Decreases by 1 each turn."},
@@ -61,8 +62,8 @@ func _ready() -> void:
 static func description_for(keyword: String, card: Dictionary) -> String:
 	if keyword == "Combo" and card.get("target") == "self":
 		return "Gain the bonus once if you played an Attack this turn."
-	if keyword == "Frenzy" and card.get("target") == "self":
-		return "Gain the bonus once if any living enemy has half HP or less."
+	if keyword == "Bite" and card.has("return_bites"):
+		return "Bites keep their damage. Any that do not fit in your hand stay exhausted."
 	return KEYWORD_DEFS[keyword].desc
 
 func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2, deck_change: int = 0, preview_upgrade: bool = false, turn_hint := "") -> void:
