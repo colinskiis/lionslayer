@@ -169,7 +169,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Sky Talon (Eagle)** — **Soar** for harder hits, **Cycling** for empty-hand bonuses, or **Foresight** to see and play the top card.
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge**, **Transform** or **Armor & Thorns**.
   - **Frostfang (Wolf)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, and Shark* — Choose **Pack Swarm**, **Rapid Attacks**, or **Stalk**. Stalk uses Weak and Retain to buy time for attacks that land two turns later. **Pack** wolves each strike a random enemy for 3 damage at turn end. Triggering Pack early keeps your wolves. Lunar Fang starts combat with 1 Pack and grants 2 Block on every second Attack each turn. Pack Overrun adds 4 wolves. Trail Signs refunds 1 Energy with 4 or more Pack. Moon Scent refunds 1 Energy if you attacked this turn.
-  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 30/30 HP. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. **Colony** starts each fight with 2 Ants and holds up to 9 between turns. Cards marked “Spend 3 Ants” automatically pay for their bonus when possible. Otherwise they still give their base effect. **Forage** heals you and **Blood Price** lets you trade HP for stronger cards.
+  - **Moundwarden (Anteater)** — *Unlock by beating the Act II Boss with Tiger, Chimp, Eagle, Shark, and Wolf* — Start at 40/40 HP. Shield Ants, Tunnel Ants and Moss Ants have Retain, so you can hold one until its match arrives. Fusing removes Retain and copying. **Living Deck** adds 3 Max HP and heals 3 for each permanent addition, including copies and curses. Removing or changing a card leaves your HP intact. **Colony** starts each fight with 2 Ants and holds up to 9 between turns. Cards marked “Spend 3 Ants” automatically pay for their bonus when possible. Otherwise they still give their base effect. **Forage** heals you and **Blood Price** lets you trade HP for stronger cards.
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. **Sunscale** grants 8 opening Block. **Rolling Thunder** adds 1 damage per hit per Momentum. Lose 1 Momentum at turn end. **Bulwark** grants Block equal to Plating at turn end, then loses 1 Plating. **Fortified** lets you keep up to its value in Block between turns. **Delve** bursts every 3 Crystals, dealing 20 damage to all enemies the first time and 2 more with each subsequent burst that combat. Earth Heart adds Block to those bursts.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Switch partners with Tag Team, mark enemies with Scent Hunt, or bring back discarded Attacks with Fetch.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of blessings and full HP restoration.
@@ -208,7 +208,7 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 
 ### Splintered Tusk, Climb and Soar
 
-* **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. After combat, you can take or skip one card instead of choosing from three.
+* **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. Its owner loses 6 HP at the start of each combat, before the first turn. This bypasses Block and Slash and can be lethal.
 * **Climb** grants 25%, 50% or 75% dodge per hit for playing one, two or three Climb cards this turn. If Climb carries over, dodge starts at 25% and the first play refreshes it. Canopy Knot adds 5 Block on the first Climb play each turn.
 * **Soar** adds 2 damage per hit per stack. Each Attack spends 1 Soar after all hits unless the card says otherwise. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
 
@@ -217,7 +217,7 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 Dog cards are blue and Cat cards are amber. The last partner appears above the battle log. Hover over a card to preview switch bonuses or the Attack Fetch will return.
 
 * **Tag Team** rewards alternating Dog and Cat cards. Trail Bond grants 5 Block on your first switch each turn. Shared cards preserve the last partner, even across turns.
-* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage per Attack hit for everyone in the party. Pursuit attacks such as Run Them Down get 5 damage per stack instead. All marks clear when the party finishes the turn.
+* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage per Attack hit for everyone in the party. Pursuit attacks get 5 damage per stack on each hit. Run Them Down hits every enemy twice. All marks clear when the party finishes the turn.
 * **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring after the retrieval for 6 extra damage. Moonlit Relay gets stronger each time you play it this combat. Shared cards keep your current partner.
 
 ## Testing
@@ -242,5 +242,6 @@ Shark's Serrated Tooth deals 5 extra damage on your first Attack against each en
 * **Blood Trail** adds 2 Bites (3 upgraded) and Exhausts. **Red Wake** hits all enemies for 5 (8 upgraded), then transforms a card.
 * **Circling Teeth** adds a Bite to your hand at the start of each turn.
 * **Blood in the Water** heals you for 1 HP each time you play a Bite. An echoed hit counts as part of the same play.
-* **Feeding Time** costs 3 Energy and returns exhausted Bites to your hand. Any that exceed the 10-card limit stay exhausted.
+* **Hunting Run** gains 3 damage per Bite played this combat. **Thrash** gains 2 per Bite against every enemy.
+* **Feeding Time** costs 3 Energy (2 upgraded), returns exhausted Bites to your hand, then Exhausts. Any that exceed the 10-card limit stay exhausted.
 * **Dredge** costs 2 Energy (1 upgraded). Exhaust your draw pile, then fill your hand with random cards from the entire Exhaust pile. Dredge itself Exhausts afterward.

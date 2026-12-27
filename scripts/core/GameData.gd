@@ -7,6 +7,7 @@ const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
 const ANT_COST := 3
+const TUSK_HP_LOSS := 6
 
 var HEROES: Dictionary = {}
 var CARDS: Dictionary = {}
@@ -173,7 +174,7 @@ func _init_heroes() -> void:
 			"name": "Moundwarden",
 			"species": "Anteater",
 			"title": "Living Deck",
-			"max_hp": 30,
+			"max_hp": 40,
 			"energy": 3,
 			"gold": 99,
 			"starter_relic": "living_deck",
@@ -734,7 +735,7 @@ func _init_cards() -> void:
 		{
 			"id": "thrash", "name": "Thrash", "hero": "shark", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_roar.png",
-			"damage": 6, "damage_per_bite": 3,
+			"damage": 6, "damage_per_bite": 2,
 			"upgrade": {"damage": 9}
 		},
 		{
@@ -1007,7 +1008,7 @@ func _init_cards() -> void:
 		{
 			"id": "tunnel_rush", "name": "Tunnel Ants", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tunnel_rush.png",
-			"damage": 4, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 6},
+			"damage": 4, "retain": true, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 6},
 		},
 		{
 			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1172,7 +1173,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "scent_of_trouble", "name": "Scent of Trouble", "hero": "duo", "partner": "dog",
-			"type": "skill", "rarity": "uncommon", "cost": 1, "target": "all_enemies",
+			"type": "skill", "rarity": "uncommon", "cost": 0, "target": "all_enemies",
 			"art": ART_CARD + "duo_dog.png", "block": 5, "debuffs": {"scent": 2},
 			"upgrade": {"block": 8, "debuffs": {"scent": 3}},
 		},
@@ -1683,7 +1684,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.has("compress"): parts.append("Exhaust a matching pair in hand. Add an upgraded copy costing 0.")
 	if card.has("fuse"): parts.append("Fuse.")
 	if card.has("spectral_copy"): parts.append("Add a spectral copy to hand." if not card.has("spectral") else "Add another spectral copy.")
-	if card.has("replicate"): parts.append("Copy to discard. Max 6 per combat.")
+	if card.has("replicate"): parts.append("Copy to discard (max 6).")
 	if card.has("reveal_top"): parts.append("See the top card of your deck this combat.")
 	if card.has("play_top"): parts.append("Play the top card of your deck for free if eligible.")
 	if card.has("put_on_top"): parts.append("Place a card from hand on your deck.")
@@ -1713,7 +1714,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.get("fetch", false):
 		parts.append("Fetch an Attack.")
 	match card.get("special", ""):
-		"pursuit": parts.append("Scent adds 5 damage per stack.")
+		"pursuit": parts.append("Each hit gains 5 damage per Scent.")
 		"replay": parts.append("Fetch bonus included." if bonus_included else "+6 damage per hit if you used Fetch this turn.")
 	return parts
 
@@ -2137,7 +2138,7 @@ func _init_relics() -> void:
 		# Former boss rewards now belong to the act openings. Keep IDs for saves.
 		{"id": "bloodmoon_idol", "name": "Bloodmoon Idol", "rarity": "guardian", "guardian": 4, "giver":"Zuri", "icon": "🌙", "color": Color(0.92, 0.22, 0.32), "desc": "Gain +1 Energy each turn. You can no longer Rest at Campfires."},
 		{"id": "obsidian_crown", "name": "Obsidian Horns", "rarity": "guardian", "guardian": 1, "giver":"Baro", "icon": "💎", "color": Color(0.6, 0.35, 0.95), "desc": "Gain +1 Energy each turn. Start every combat with 2 Vulnerable."},
-		{"id": "cursed_fang", "name": "Splintered Tusk", "rarity": "guardian", "guardian": 0, "giver":"Kazi", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain 1 extra Energy each turn. Post-combat rewards offer 2 fewer cards (1 choice)."},
+		{"id": "cursed_fang", "name": "Splintered Tusk", "rarity": "guardian", "guardian": 0, "giver":"Kazi", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain 1 Energy each turn. Lose %d HP at the start of each combat." % TUSK_HP_LOSS},
 		{"id": "shackled_mane", "name": "Smith’s Lien", "rarity": "guardian", "guardian": 3, "giver":"Roko", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. Keep your Gold but receive no more, even from relics."},
 		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "guardian", "guardian": 4, "giver":"Eli", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
 		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain 18 Max HP and heal 18 HP."},

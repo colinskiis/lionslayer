@@ -70,7 +70,10 @@ func _check() -> void:
 	a.hp = 50
 	fight._start_player_turn()
 	check(fight._calc_hit_damage(bite, a) == 9 and fight._calc_hit_damage(bite, b) == 14, "Tooth reset or unexpected half-HP effect")
+	var coil = data.make_card_instance("shark_riptide_coil")
+	check(fight._calc_hit_damage(coil, a) == 8, "Riptide Coil without Submerge")
 	fight._resolve_card_effects(data.make_card_instance("deep_dive"), null)
+	check(fight._calc_hit_damage(coil, a) == 16, "Riptide Coil doubles while submerged")
 	check(fight._calc_hit_damage(bite, a) == 9, "Submerge added passive damage")
 	check(fight._calc_hit_damage(data.make_card_instance("breach_strike"), a) == 36, "Breach while submerged")
 	var max_hp = run.max_hp
@@ -218,9 +221,10 @@ func _check_transform(fight, data, foes) -> void:
 		var hp = target.hp
 		var energy = fight.energy
 		fight._play_card(second, target)
-		check(first.damage == 2 and second.damage == 2 and fight._calc_hit_damage(hunt,target) == 11, "First play strengthens every Bite")
+		check(first.damage == 2 and second.damage == 2 and fight._calc_hit_damage(hunt,target) == 10, "First play strengthens every Bite")
 		fight._play_card(first, target)
-		check(first.damage == 4 and second.damage == 4 and fight.Flow.next_bite_damage(fight) == 4 and fight._calc_hit_damage(hunt,target) == 15, "Second play strengthens exhausted and future Bites")
+		check(first.damage == 4 and second.damage == 4 and fight.Flow.next_bite_damage(fight) == 4 and fight._calc_hit_damage(hunt,target) == 13, "Second play strengthens exhausted and future Bites")
+		check(fight._calc_hit_damage(data.make_card_instance("thrash"), target) == 10, "Thrash gains 2 per played Bite")
 		check(target.hp == hp - 7 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
 		check(fight.exhaust_pile.has(first) and fight.exhaust_pile.has(second), "Both Bites Exhaust")
 		check(fight.run_state.deck == deck, "Combat transformations edited permanent deck")
@@ -275,11 +279,13 @@ func _check_transform(fight, data, foes) -> void:
 	check(created.size() == 1 and created[0].damage == 2 and run.hp == wounded + 1, "Circling Teeth adds one current Bite without healing")
 	fight.hand.append(recall)
 	fight._play_card(recall, null)
+	check(fight.exhaust_pile.has(recall) and not fight.discard_pile.has(recall), "Feeding Time must Exhaust after resolving")
 	check(fight.energy == 0 and fight.hand.has(bite) and fight.Flow.exhausted_bites(fight) == 0 and run.hp == wounded + 1, "Feeding Time returns Bites without healing")
 	fight._play_card(bite, fight.enemies[0])
 	fight._play_card(created[0], fight.enemies[0])
 	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 6, "Recovered Bites heal up to Max HP")
 	fight.energy = 3
+	recall = data.make_card_instance("shark_red_bloom", true)
 	fight.hand.assign([recall])
 	for i in 9: fight.hand.append(data.make_card_instance("shark_strike"))
 	fight._play_card(recall, null)

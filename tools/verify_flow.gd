@@ -117,6 +117,16 @@ func _check_volley() -> void:
 	check(fight.hand.is_empty() and fight.exhaust_pile.size() == 4 and fight.discard_pile.size() == 1, "Only original Volley recycles")
 
 func _check_fuse() -> void:
+	for id in ["anteater_shale_coat", "tunnel_rush", "anteater_moss_mantle"]:
+		_start("anteater", [id, "anteater_defend"])
+		fight._commit_end_turn()
+		check(fight.hand.size() == 1 and fight.hand[0].id == id, "Unpaired Ants should Retain")
+		fight.draw_pile.append(data.make_card_instance(id))
+		fight._start_player_turn()
+		fight.energy = 0
+		fight._fuse_pair()
+		check(not fight.hand[0].has("retain") and not fight.hand[0].has("fuse"), "Fused Ants should stop retaining and pairing")
+
 	for fuse in [true,false]:
 		_start("anteater", ["anteater_shale_coat","anteater_shale_coat"])
 		for i in 2: fight.draw_pile.append(data.make_card_instance("anteater_strike"))

@@ -742,8 +742,11 @@ func _best_pick() -> int:
 	return best
 
 func _best_card_move() -> Dictionary:
-	if combat.hand.size() <= 4 and combat.energy > 0 and not combat.Flow.pair(combat).is_empty():
+	# Fusion is free, including at zero Energy and in a full hand.
+	while not combat.Flow.pair(combat).is_empty():
+		var before: int = combat.hand.size()
 		combat._fuse_pair()
+		if combat.hand.size() >= before: break
 	var alive: Array = combat._living_enemies()
 	var total_hp := _enemy_hp()
 	var threat := _unblocked_threat()

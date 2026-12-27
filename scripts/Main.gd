@@ -444,7 +444,7 @@ func _restore_room(resume: Dictionary) -> void:
 				_open_map()
 			else:
 				_show_screen(_combat_screen)
-				_combat_screen.start_combat(eids, kind, int(resume.get("cub_reward", 0)))
+				_combat_screen.start_combat(eids, kind, int(resume.get("cub_reward", 0)), true)
 		"rest":
 			_show_screen(_rest_screen)
 			_rest_screen.open_rest_site()

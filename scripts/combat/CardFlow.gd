@@ -166,7 +166,7 @@ static func pair(f, index := -1) -> Array:
 
 static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
 	var result: Dictionary = (b if b.get("upgraded",false) else a).duplicate(true)
-	for key in ["fuse","replicate","normal_cost","starlit","upgrade","exhaust"]:
+	for key in ["fuse","replicate","retain","normal_cost","starlit","upgrade","exhaust"]:
 		result.erase(key)
 	result.cost = 0
 	match a.fuse:

@@ -398,31 +398,31 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	if title._embark_btn.disabled:
 		errors.append("Anteater unlock did not persist in the profile")
 	title._embark_btn.pressed.emit()
-	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 2 or rs.deck.size() != 11 or rs.hp != 30 or rs.max_hp != 30 or not rs.has_relic("living_deck"):
+	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 2 or rs.deck.size() != 11 or rs.hp != 40 or rs.max_hp != 40 or not rs.has_relic("living_deck"):
 		errors.append("Anteater could not embark with its starter deck")
 		return
 
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
-	if not rs.deck_hp_preview(injury, 1).contains("20/30 → 23/33") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
+	if not rs.deck_hp_preview(injury, 1).contains("30/40 → 33/43") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
 		errors.append("Living Deck previews should show 3 HP and Max HP")
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 33 or rs.hp != 23:
+	if rs.max_hp != 43 or rs.hp != 33:
 		errors.append("Permanent Injury should grant 3 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 33 or rs.hp != 23:
+	if rs.max_hp != 43 or rs.hp != 33:
 		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 36 or rs.hp != 26:
+	if rs.max_hp != 46 or rs.hp != 36:
 		errors.append("Duplicate did not grant 3 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 36 or rs.hp != 26:
+	if rs.max_hp != 46 or rs.hp != 36:
 		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 36 or rs.hp != 26 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 46 or rs.hp != 36 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -435,13 +435,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 23 or cs.player_view.block != 8:
+	if rs.hp != 33 or cs.player_view.block != 8:
 		errors.append("Living Deck should let HP costs bypass Block without granting Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 0:
 		errors.append("Living Deck alone should not grant Strength on healing")
-	if rs.hp != 29 or rs.max_hp != 36 or rs.deck.size() != 12:
+	if rs.hp != 39 or rs.max_hp != 46 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -714,6 +714,14 @@ func _check_armadillo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._buff_player("crystal", 3)
 	if cs.player_view.block != 16 or cs.enemies[0].hp != 40:
 		errors.append("Earth Heart+ should add 8 Block per burst")
+	var comet = gd.make_card_instance("armadillo_comet_crash")
+	var foe = cs.enemies[0]
+	if cs._attack_preview(comet, foe) != "10 × 4" or cs._attack_preview(gd.make_card_instance("armadillo_rockbreaker"), foe) != "9 × 2":
+		errors.append("Each Rolling Thunder hit should include current Momentum")
+	foe.hp = 100
+	cs._resolve_card_effects(comet, foe)
+	if foe.hp != 60:
+		errors.append("Comet Crash should apply Momentum four times")
 	cs.stop_combat()
 
 func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
@@ -799,7 +807,7 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	print("   Checking Scent, Fetch and discard order...")
 	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
 	for e in cs.enemies:
-		e.hp = 100
+		e.hp = 120
 		e.block = 0
 		e.statuses.clear()
 		e.add_status("scent", 7)
@@ -808,10 +816,13 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	if cs._calc_card_damage(flurry, enemy) != 13 or cs._attack_preview(flurry, enemy) != "13 × 4":
 		errors.append("Scent cap or multi-hit preview wrong")
 	cs._resolve_card_effects(flurry, enemy)
-	if enemy.hp != 48 or enemy.get_status("scent") != 5:
+	if enemy.hp != 68 or enemy.get_status("scent") != 5:
 		errors.append("Scent must affect every hit without losing stacks")
-	cs._resolve_card_effects(gd.make_card_instance("duo_run_them_down"), null)
-	if enemy.hp != 12 or cs.enemies[1].hp != 64 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
+	var pursuit = gd.make_card_instance("duo_run_them_down")
+	if cs._attack_preview(pursuit, enemy) != "32 × 2":
+		errors.append("Run Them Down should preview Scent on both hits")
+	cs._resolve_card_effects(pursuit, null)
+	if enemy.hp != 4 or cs.enemies[1].hp != 56 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
 		errors.append("Pursuit did not resolve consistently on all targets")
 	cs._commit_end_turn()
 	await cs._run_enemy_turns()
@@ -1539,16 +1550,19 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 		rs.add_relic("cursed_fang")
 		if rs.base_energy != 4 or rs.energy_capped() != (level > 0):
 			errors.append("Splintered Tusk should grant recurring Energy and respect the cap")
+		var before_tusk = rs.hp
 		cs.start_combat(["boss_lion_emperor"], "boss")
 		for turn in range(1, 6):
 			if turn > 1: cs._start_player_turn()
 			if cs.energy != 4 or cs.max_energy != 4:
 				errors.append("Incorrect Splintered Tusk energy on turn %d" % turn)
+			if rs.hp != before_tusk - 6 or cs.player_view.hp != rs.hp:
+				errors.append("Splintered Tusk should cost 6 HP just once per fight")
 		cs.stop_combat()
 		for kind in ["combat", "elite", "boss"]:
 			main._reward_screen.setup_rewards(kind)
-			if main._reward_screen.offer.cards.size() != 1 or main._reward_screen._cards_row.get_child_count() != 1:
-				errors.append("Expected one Splintered Tusk card for " + kind)
+			if main._reward_screen.offer.cards.size() != 3 or main._reward_screen._cards_row.get_child_count() != 3:
+				errors.append("Expected normal card choices with Splintered Tusk for " + kind)
 		var old_tusk_save = rs.snapshot({"screen":"map"})
 		old_tusk_save.erase("save_version")
 		rs.write_snapshot(old_tusk_save)
@@ -1591,6 +1605,33 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 		file.close()
 		if rs.load_saved_run().is_empty() or rs.difficulty != 0:
 			errors.append("Old saves should load on Explorer")
+	rs.start_new_run("tiger", 1)
+	rs.add_relic("cursed_fang")
+	rs.add_relic("acacia_bark")
+	rs.cub_max_hp = 30
+	rs.cub_hp = 30
+	rs.hp = 7
+	main._show_screen(cs)
+	cs.start_combat(["lioness_scout"], "combat")
+	if rs.hp != 1 or rs.cub_hp != 30 or cs.player_view.block != 8 or not cs.is_player_turn:
+		errors.append("Tusk should bypass Block and Slash and leave a 7 HP hero at 1")
+	rs.save_run(main._capture_resume_info())
+	cs.stop_combat()
+	main._on_continue_run()
+	if rs.hp != 1 or cs.player_view.hp != 1 or not cs.is_player_turn:
+		errors.append("Resuming a fight charged Tusk twice")
+	for hp in [6, 1]:
+		rs.hp = hp
+		cs.start_combat(["lioness_scout"], "elite")
+		if not cs.combat_over or rs.hp != 0 or cs.turn_number != 0 or not cs.hand.is_empty() or rs.report.cause != "Splintered Tusk":
+			errors.append("Tusk must be lethal before turn one at %d HP" % hp)
+		cs.stop_combat()
+	rs.add_relic("phoenix")
+	rs.hp = 6
+	cs.start_combat(["lioness_scout"], "combat")
+	if rs.hp != ceili(rs.max_hp * 0.3) or not cs.is_player_turn or not rs.relic_counters.has("phoenix"):
+		errors.append("Phoenix should still rescue a lethal Tusk opener")
+	cs.stop_combat()
 	rs.delete_saved_run()
 	title._select_level(0)
 

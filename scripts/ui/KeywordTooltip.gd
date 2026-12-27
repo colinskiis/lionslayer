@@ -21,7 +21,7 @@ const KEYWORD_DEFS := {
 	"Retain": {"color": Color("ffc562"), "desc": "Keep this card in hand between turns."},
 	"Discard": {"color": Color("ffbd83"), "desc": "Choose a card to discard. End-of-turn cleanup never triggers discard bonuses."},
 	"Spectral": {"color": Color("92d8ff"), "desc": "A temporary copy costing 1 Energy. Exhausts when played or at turn end."},
-	"Fuse": {"color": Color("ffc562"), "desc": "Combine two matching cards in hand for the rest of combat. The fused card costs 0 and stops copying itself."},
+	"Fuse": {"color": Color("ffc562"), "desc": "Combine two matching cards in hand for free. The result costs 0 and loses Retain and copying. Each type can create 6 copies per combat."},
 	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Set aside for this combat. A replay effect can play an eligible Attack once more."},
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},

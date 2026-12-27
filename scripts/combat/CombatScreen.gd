@@ -335,7 +335,7 @@ func _build_layout() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 
-func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> void:
+func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resuming := false) -> void:
 	stop_combat()
 	_entries.clear()
 	if _lighting:
@@ -413,12 +413,37 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0) -> voi
 	draw_pile.shuffle()
 	draw_pile.append_array(opening)
 
-	if network and not network.hosting:
+	if secondary or (network and not network.hosting):
 		return
 	for member in teammates:
 		member.start_combat(enemy_ids, kind)
-	_apply_start_of_combat_relics()
-	_start_player_turn()
+
+	# Resolve opening HP loss for the whole party before anyone takes a turn.
+	# Solo resumes already include the loss. LAN restarts from pre-combat HP.
+	var party := teammates.duplicate()
+	party.append(self)
+	if not resuming:
+		for member in party:
+			member._apply_tusk_cost()
+	if party.any(func(member): return member.player_view.hp <= 0):
+		energy = 0
+		_refresh_all_ui()
+		_check_combat_end()
+		return
+	for member in party:
+		member._apply_start_of_combat_relics()
+		member._start_player_turn()
+
+func _apply_tusk_cost() -> void:
+	if not run_state.has_relic("cursed_fang"):
+		return
+	run_state.trigger_relic("cursed_fang")
+	_lose_hero_hp(GameData.TUSK_HP_LOSS)
+	run_state.hp = player_view.hp
+	_entries.append("Splintered Tusk → Hero · %d" % GameData.TUSK_HP_LOSS)
+	if player_view.dead:
+		run_state.report.cause = GameData.RELICS.cursed_fang.name
+	run_state.state_changed.emit()
 
 func _on_enemy_defeated(is_boss: bool) -> void:
 	for member in teammates:

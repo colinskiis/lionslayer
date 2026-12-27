@@ -211,6 +211,7 @@ func _test() -> void:
 	screen = net.local
 	await _connect_pair(false)
 	var before_max = run.max_hp
+	var before_tusk = run.hp
 	var pulses := []
 	run.relic_triggered.connect(func(id):
 		if id == "ivory_heart": pulses.append(id))
@@ -239,6 +240,7 @@ func _test() -> void:
 		print("SPLIT VOTE PASS")
 	while not net.fighting or not screen.is_player_turn:
 		await process_frame
+	assert(run.hp == before_tusk - (6 if slot == 1 else 0) and screen.player_view.hp == run.hp)
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
 	var original_hand = screen.hand.duplicate(true)
 	var original_energy = screen.energy
@@ -318,7 +320,7 @@ func _test() -> void:
 	print("PARTY STATUS PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
-	assert(main._reward_screen.offer.cards.size() == (1 if slot == 1 else 3))
+	assert(main._reward_screen.offer.cards.size() == 3)
 	assert(pulses.size() == (1 if slot == 1 else 0))
 	if slot == 1:
 		assert(run.max_hp == before_max + 1)
@@ -386,8 +388,14 @@ func _test() -> void:
 		await _check_shared_scent()
 	if host:
 		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == ["shark", "chimp", "anteater"][count - 2]).front()
-		victim._receive_party_damage(10000, true, "Defeat test")
-		victim._check_combat_end()
+		if count == 2:
+			victim.run_state.hp = 6
+			screen.start_combat(screen.current_enemy_ids, "combat")
+			assert(screen.combat_over and victim.combat_over and screen.turn_number == 0 and victim.turn_number == 0)
+			assert(victim.run_state.hp == 0 and victim.run_state.report.cause == "Splintered Tusk")
+		else:
+			victim._receive_party_damage(10000, true, "Defeat test")
+			victim._check_combat_end()
 	while not main._end_modal.visible:
 		await process_frame
 	assert(not run.has_saved_run() and run.stats_bosses_slain == 0)
@@ -424,7 +432,7 @@ func _check_predators() -> void:
 			shark.hand.append(root.get_node("GameData").make_card_instance(id))
 		net._publish()
 		while not shark.turn_ready: await process_frame
-		assert(enemy.hp == 60 and shark.player_view.block == 8)
+		assert(enemy.hp == 62 and shark.player_view.block == 8)
 		assert(shark.player_view.hp == shark.player_view.max_hp - 2 and shark.run_state.hp == shark.player_view.hp)
 		assert(screen.player_view.get_status("bite_heal") == 0)
 		assert(shark.Flow.bites_played(shark) == 3 and screen.Flow.bites_played(screen) == 0)
@@ -434,7 +442,7 @@ func _check_predators() -> void:
 		for damage in [7, 14]:
 			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
 			screen._play_card(screen.hand[0], enemy)
-		assert(enemy.hp == 39)
+		assert(enemy.hp == 41)
 		print("TIGER COMBO PASS")
 		# Queue both players' setups. Only the guest spends theirs.
 		for member in [screen, shark]:
@@ -445,7 +453,7 @@ func _check_predators() -> void:
 		for i in 2: screen._play_card(screen.hand[0], null)
 		net._publish()
 		while shark.hand.size() != 1 or not shark.turn_ready: await process_frame
-		assert(enemy.hp == 13 and shark.energy == 0)
+		assert(enemy.hp == 15 and shark.energy == 0)
 		assert(shark.player_view.get_status("prowl_discount") == 0 and shark.player_view.get_status("twin_fangs") == 0)
 		assert(screen.player_view.get_status("prowl_discount") == 1 and screen._play_cost(screen.hand[1]) == 1)
 		print("INDEPENDENT PROWL PASS")
@@ -465,11 +473,12 @@ func _check_predators() -> void:
 		assert(screen.Flow.next_bite_damage(screen) == 2 and screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_bite")
 		await _play_named("shark_hunting_run")
-		assert(screen.energy == energy - 4 and enemy.hp == 69)
+		assert(screen.energy == energy - 4 and enemy.hp == 71)
 		await _play_named("shark_red_bloom")
+		assert(screen.exhaust_pile.any(func(c): return c.id == "shark_red_bloom"))
 		assert(screen.player_view.hp == screen.player_view.max_hp - 3)
 		await _play_named("shark_bite")
-		assert(screen.energy == energy - 7 and enemy.hp == 65 and screen.player_view.hp == screen.player_view.max_hp - 2)
+		assert(screen.energy == energy - 7 and enemy.hp == 67 and screen.player_view.hp == screen.player_view.max_hp - 2)
 		assert(screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_dredge")
 		assert(screen.energy == energy - 9 and screen.draw_pile.is_empty())
@@ -482,7 +491,7 @@ func _check_predators() -> void:
 		var size_before = screen.hand.size()
 		await _play_named("shark_taste_of_iron")
 		await _guest_pick("transform_hand", "shark_defend")
-		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 60)
+		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 62)
 		print("SHARK GUEST PASS")
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "predator_stance"): await process_frame
@@ -497,7 +506,7 @@ func _check_predators() -> void:
 		while net.pending: await process_frame
 		assert(screen._can_play_card(screen.hand[0]) and screen.player_view.get_status("twin_fangs") == 1)
 		await _play_named("tiger_heavy_paws")
-		assert(enemy.hp == 13 and not screen._can_play_card(screen.hand[0]))
+		assert(enemy.hp == 15 and not screen._can_play_card(screen.hand[0]))
 		assert(screen._hand_widgets[0]._cost_label.text == "1")
 		print("GUEST PROWL PASS")
 		screen._on_end_turn_pressed()
