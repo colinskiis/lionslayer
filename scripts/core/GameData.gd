@@ -7,6 +7,8 @@ const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
 const ANT_COST := 3
+const COMBO_HIT_BONUS := 4
+const PACK_DAMAGE := {"pack_burst": 3, "alpha_pack_burst": 5}
 const TUSK_HP_LOSS := 9
 
 var HEROES: Dictionary = {}
@@ -1037,12 +1039,12 @@ func _init_cards() -> void:
 		{
 			"id": "bloodlust", "name": "Bloodlust", "hero": "anteater", "type": "power", "rarity": "uncommon",
 			"cost": 1, "target": "self", "art": ART_CARD + "anteater_blood.png",
-			"buffs": {"bloodlust": 1}, "upgrade": {"buffs": {"bloodlust": 2}},
+			"buffs": {"bloodlust": 2}, "upgrade": {"buffs": {"bloodlust": 3}},
 		},
 		{
 			"id": "blood_pact", "name": "Blood Pact", "hero": "anteater", "type": "power", "rarity": "uncommon",
 			"cost": 1, "target": "self", "art": ART_CARD + "anteater_armor.png",
-			"buffs": {"blood_pact": 2}, "upgrade": {"buffs": {"blood_pact": 3}},
+			"buffs": {"blood_pact": 4}, "upgrade": {"buffs": {"blood_pact": 5}},
 		},
 		{
 			"id": "earthen_armor", "name": "Earthen Armor", "hero": "anteater", "type": "power", "rarity": "uncommon",
@@ -1324,14 +1326,16 @@ func get_card_display_name(card: Dictionary) -> String:
 func _predator_text(card: Dictionary) -> String:
 	if card.has("fatal_hp"):
 		return "If fatal, gain %d Max HP." % card.fatal_hp
-	var label := "Combo"
 	var effect: Dictionary = card.combo
-	if effect.has("double"): return label + ": Deal double damage."
-	if effect.has("damage"): return label + ": Deal %d more damage." % effect.damage
-	if effect.has("block"): return label + ": Gain %d more Block." % effect.block
-	if effect.has("energy"): return label + ": Gain %d Energy." % effect.energy
-	if effect.has("heal"): return label + ": Heal %d HP." % effect.heal
-	return label + (": Draw 1 card." if effect.draw == 1 else ": Draw %d cards." % effect.draw)
+	var extra := COMBO_HIT_BONUS if card.type == "attack" else 0
+	if effect.has("double"): return "Combo: Double damage, then +%d." % extra
+	if effect.has("damage"): return "Combo: Deal %d more damage." % (effect.damage + extra)
+	var label := "Combo: "
+	if extra > 0: label += "+%d damage. " % extra
+	if effect.has("block"): return label + "Gain %d more Block." % effect.block
+	if effect.has("energy"): return label + "Gain %d Energy." % effect.energy
+	if effect.has("heal"): return label + "Heal %d HP." % effect.heal
+	return label + ("Draw 1 card." if effect.draw == 1 else "Draw %d cards." % effect.draw)
 
 func _bonus_text(card: Dictionary) -> String:
 	var condition := str(card.bonus_if)
@@ -1464,10 +1468,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				parts.append("Deals double damage if you are Submerged.")
 			"energy_if_submerged":
 				parts.append("If you are Submerged, gain 1 Energy.")
-			"pack_burst":
-				parts.append("+2 damage per Pack.")
-			"alpha_pack_burst":
-				parts.append("+3 damage per Pack.")
+			"pack_burst", "alpha_pack_burst":
+				parts.append("+%d damage per Pack." % PACK_DAMAGE[card.special])
 			"trigger_pack":
 				var tv := int(card.get("special_val", 1))
 				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
@@ -1613,10 +1615,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				parts.append("Deals double damage if you are Submerged.")
 			"energy_if_submerged":
 				parts.append("If you are Submerged, gain 1 Energy.")
-			"pack_burst":
-				parts.append("+2 damage per Pack.")
-			"alpha_pack_burst":
-				parts.append("+3 damage per Pack.")
+			"pack_burst", "alpha_pack_burst":
+				parts.append("+%d damage per Pack." % PACK_DAMAGE[card.special])
 			"trigger_pack":
 				var tv := int(card.get("special_val", 1))
 				parts.append("Trigger your Pack immediately%s." % (" twice" if tv >= 2 else ""))
@@ -1704,7 +1704,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.get("fetch", false):
 		parts.append("Fetch an Attack.")
 	match card.get("special", ""):
-		"pursuit": parts.append("Each hit gains 5 damage per Scent.")
+		"pursuit": parts.append("Each hit gains 6 damage per Scent.")
 		"replay": parts.append("Fetch bonus included." if bonus_included else "+6 damage per hit if you used Fetch this turn.")
 	return parts
 
@@ -2077,7 +2077,7 @@ func _init_relics() -> void:
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 1 Pack. Every 2nd Attack each turn grants 2 Block."},
 		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Start combat with a temporary copy of a random Ant card in your draw pile. Gain %d Max HP and heal %d HP per permanent card added." % [LIVING_DECK_HP, LIVING_DECK_HP]},
 		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Start each combat with 8 Block."},
-		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 5 Block the first time you switch partners each turn."},
+		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "The first time you switch partners each turn, gain 5 Block and draw 1 card."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
 		{"id": "cheetah_claw", "name": "Cheetah Claw", "rarity": "common", "icon": "⚡", "color": Color(0.95, 0.8, 0.25), "desc": "Start each combat with 1 Strength."},
 		{"id": "amber_shard", "name": "Amber Shard", "rarity": "common", "icon": "🔶", "color": Color(0.95, 0.65, 0.2), "desc": "Start each combat with 1 Dexterity."},

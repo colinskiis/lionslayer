@@ -48,13 +48,24 @@ func _check() -> void:
 	var hp = a.hp
 	fight._play_card(gouge, a)
 	check(hp - a.hp == 21, "A repeated attack primed its own Combo")
-	check(fight._calc_hit_damage(gouge, a) == 14 and fight._calc_hit_damage(gouge, b) == 7, "Combo target")
+	check(fight._calc_hit_damage(gouge, a) == 18 and fight._calc_hit_damage(gouge, b) == 7, "Combo target")
+	check(fight._attack_preview(gouge, a) == "18" and fight._calc_hit_damage(data.make_card_instance("bleed_slash", true), a) == 24, "Combo preview and upgrade")
+	check("11 more damage" in data.get_card_description(gouge) and "11 more damage" in data.get_card_description_bbcode(gouge), "Gouge includes the flat bonus once")
+	check(fight._calc_hit_damage(data.make_card_instance("king_slayer"), a) == 40, "Apply the flat bonus after doubling")
+	check(fight._calc_hit_damage(data.make_card_instance("hemorrhage"), a) == 12, "Combo also boosts healing attacks")
+	check(fight._calc_hit_damage(data.make_card_instance("tiger_briar_rush"), a) == 19, "Combo also boosts Energy attacks")
 	check(fight._calc_card_block(grip) == 12, "Barbed Grip Combo")
 	for id in ["tiger_barbed_grip", "tiger_track_the_wound", "tiger_red_harvest"]:
 		var skill = data.make_card_instance(id)
 		check(skill.target == "self" and not fight._predator_bonus(skill, null).is_empty(), "Untargeted Combo " + id)
 	fight._resolve_card_effects(grip, null)
 	check(fight.player_view.block == 12, "Barbed Grip should grant its bonus once")
+	var arc = data.make_card_instance("tiger_red_arc")
+	arc.hits = 2
+	var before_a = a.hp
+	var before_b = b.hp
+	fight._resolve_card_effects(arc, null)
+	check(before_a - a.hp == 26 and before_b - b.hp == 10, "Area Combo must apply per hit only on the primed target")
 	fight._start_player_turn()
 	check(fight._calc_card_block(grip) == 6, "Untargeted Combo persisted")
 	check(fight._calc_hit_damage(gouge, a) == 7, "Combo persisted between turns")
@@ -81,9 +92,14 @@ func _check() -> void:
 	a.hp = 50
 	fight._start_player_turn()
 	check(fight._calc_hit_damage(bite, a) == 9 and fight._calc_hit_damage(bite, b) == 14, "Tooth reset or unexpected half-HP effect")
+	var surface = data.make_card_instance("shark_surface_break")
+	var improved = data.make_card_instance("shark_surface_break", true)
+	check(fight._play_cost(surface) == 1 and fight._calc_card_block(surface) == 4 and fight._calc_hit_damage(surface, a) == 10, "Surface Break")
+	check(fight._play_cost(improved) == 1 and fight._calc_hit_damage(improved, a) == 14, "Surface Break+")
 	var coil = data.make_card_instance("shark_riptide_coil")
 	check(fight._calc_hit_damage(coil, a) == 8, "Riptide Coil without Submerge")
 	fight._resolve_card_effects(data.make_card_instance("deep_dive"), null)
+	check(fight._calc_hit_damage(surface, a) == 20 and fight._calc_hit_damage(improved, a) == 28, "Submerged Surface Break")
 	check(fight._calc_hit_damage(coil, a) == 16, "Riptide Coil doubles while submerged")
 	check(fight._calc_hit_damage(bite, a) == 9, "Submerge added passive damage")
 	check(fight._calc_hit_damage(data.make_card_instance("breach_strike"), a) == 36, "Breach while submerged")

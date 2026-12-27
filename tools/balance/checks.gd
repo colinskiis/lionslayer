@@ -315,7 +315,7 @@ static func run_all(bot):
 	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 3 and shell.player_view.block == 8)
 	assert(f.enemies[0].get_status("constrict") == 6 and snake.player_view.block == 0)
 	snake._play_card(snake.hand[0],null)
-	assert(snake.player_view.block == 3 and snake.discard_pile.back().block == 7)
+	assert(snake.player_view.block == 5 and snake.discard_pile.back().block == 9)
 	for member in s.party():
 		if member != shell: assert(member.player_view.get_status("plating") == 0 and member.player_view.get_status("crystal") == 0)
 		if member != anteater: assert(member.player_view.get_status("ants") == 0)

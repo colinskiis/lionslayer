@@ -258,6 +258,16 @@ func _run_checks() -> void:
 		wolf._resolve_card_effects(gd.make_card_instance("alpha_command", true), null)
 		if hp_before - wolf.enemies[0].hp != 42 or wolf.player_view.get_status("pack") != 7:
 			errors.append("Alpha Command should strike twice without consuming Pack")
+		for id in ["pack_rush", "alpha_pounce"]:
+			var per_wolf := 3 if id == "pack_rush" else 5
+			for upgraded in [false, true]:
+				var attack = gd.make_card_instance(id, upgraded)
+				var amount: int = attack.damage + 7 * per_wolf
+				var text := "+%d damage per Pack." % per_wolf
+				if text not in gd.get_card_description(attack) or text not in gd.get_card_description_bbcode(attack):
+					errors.append(id + " Pack description")
+				if wolf._attack_preview(attack, wolf.enemies[0]) != str(amount):
+					errors.append(id + " Pack damage preview")
 		wolf.stop_combat()
 		print("   Checking the Anteater unlock, Living Deck, and HP-cost cards...")
 		_check_anteater(main, gd, rs, comp, errors)
@@ -801,13 +811,16 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(guard, null)
 	cs._play_card(crossing, null)
 	var enemy_hp: int = enemy.hp
+	var before_switch: int = cs.hand.size()
 	cs._play_card(pounce, enemy)
+	if cs.hand.size() != before_switch:
+		errors.append("Trail Bond should draw a card on the first switch")
 	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 17:
 		errors.append("Shared cards broke the relay or Trail Bond failed to grant 5 Block")
 	cs._play_card(shield, null)
 	if enemy.get_status("scent") != 0:
 		errors.append("Trail Bond should not mark on a second switch")
-	if cs.player_view.block != 27:
+	if cs.player_view.block != 27 or cs.hand.size() != before_switch - 1:
 		errors.append("Only the first switch should trigger Trail Bond")
 
 	cs._start_player_turn()
@@ -824,22 +837,22 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	print("   Checking Scent, Fetch and discard order...")
 	cs.start_combat(["royal_lion_guard", "royal_lion_guard"], "combat")
 	for e in cs.enemies:
-		e.hp = 120
+		e.hp = 160
 		e.block = 0
 		e.statuses.clear()
 		e.add_status("scent", 7)
 	enemy = cs.enemies[0]
 	var flurry = gd.make_card_instance("duo_scarlet_flurry")
-	if cs._calc_card_damage(flurry, enemy) != 13 or cs._attack_preview(flurry, enemy) != "13 × 4":
+	if cs._calc_card_damage(flurry, enemy) != 18 or cs._attack_preview(flurry, enemy) != "18 × 4":
 		errors.append("Scent cap or multi-hit preview wrong")
 	cs._resolve_card_effects(flurry, enemy)
-	if enemy.hp != 68 or enemy.get_status("scent") != 5:
+	if enemy.hp != 88 or enemy.get_status("scent") != 5:
 		errors.append("Scent must affect every hit without losing stacks")
 	var pursuit = gd.make_card_instance("duo_run_them_down")
-	if cs._attack_preview(pursuit, enemy) != "32 × 2":
+	if cs._attack_preview(pursuit, enemy) != "37 × 2":
 		errors.append("Run Them Down should preview Scent on both hits")
 	cs._resolve_card_effects(pursuit, null)
-	if enemy.hp != 4 or cs.enemies[1].hp != 56 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
+	if enemy.hp != 14 or cs.enemies[1].hp != 86 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
 		errors.append("Pursuit did not resolve consistently on all targets")
 	cs._commit_end_turn()
 	await cs._run_enemy_turns()

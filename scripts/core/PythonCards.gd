@@ -55,13 +55,13 @@ const CARDS := [
 	{"id":"python_vortex", "name":"Golden Spiral", "build":"Constrict", "rarity":"uncommon", "cost":1, "damage":9, "block":4, "block_per_constrict":2, "upgrade":{"block":9}},
 
 	# Shed
-	{"id":"python_bend", "name":"Young Fang", "build":"Shed", "rarity":"common", "cost":1, "damage":6, "shed":{"name":"Mature Fang", "damage":5, "next":{"name":"Ancient Fang", "damage":7}}, "upgrade":{"damage":9}},
-	{"id":"python_veil", "name":"Silver Veil", "build":"Shed", "rarity":"common", "cost":0, "block":3, "shed":{"name":"Silver Scales", "block":4}, "upgrade":{"block":5}},
-	{"id":"python_gilt", "name":"Gilded Hide", "build":"Shed", "rarity":"common", "cost":1, "block":7, "shed":{"name":"Diamond Hide", "block":8}, "upgrade":{"block":10}},
-	{"id":"python_briar", "name":"Quick Molt", "build":"Shed", "rarity":"uncommon", "cost":0, "block":4, "advance":"hand", "upgrade":{"block":7}},
+	{"id":"python_bend", "name":"Young Fang", "build":"Shed", "rarity":"common", "cost":1, "damage":8, "shed":{"name":"Mature Fang", "damage":5, "next":{"name":"Ancient Fang", "damage":7}}, "upgrade":{"damage":11}},
+	{"id":"python_veil", "name":"Silver Veil", "build":"Shed", "rarity":"common", "cost":0, "block":5, "shed":{"name":"Silver Scales", "block":4}, "upgrade":{"block":7}},
+	{"id":"python_gilt", "name":"Gilded Hide", "build":"Shed", "rarity":"common", "cost":1, "block":9, "shed":{"name":"Diamond Hide", "block":8}, "upgrade":{"block":12}},
+	{"id":"python_briar", "name":"Quick Molt", "build":"Shed", "rarity":"common", "cost":0, "block":4, "advance":"all", "upgrade":{"block":7}},
 	{"id":"python_spring", "name":"Fresh Start", "build":"Shed", "rarity":"rare", "cost":1, "cleanse":true, "heal":9, "exhaust":true, "upgrade":{"heal":13}},
 	{"id":"python_decoy", "name":"Decoy", "build":"Shed", "rarity":"common", "cost":1, "block":5, "target":"all_enemies", "debuffs":{"weak":1}, "upgrade":{"block":9}},
-	{"id":"python_fire", "name":"Fire Molt", "build":"Shed", "rarity":"uncommon", "cost":1, "damage":7, "target":"all_enemies", "shed":{"name":"Solar Flare", "damage":7}, "upgrade":{"damage":10}},
+	{"id":"python_fire", "name":"Fire Molt", "build":"Shed", "rarity":"uncommon", "cost":1, "damage":9, "target":"all_enemies", "shed":{"name":"Solar Flare", "damage":7}, "upgrade":{"damage":12}},
 	{"id":"python_echo", "name":"Ghost Skin", "build":"Shed", "rarity":"uncommon", "cost":1, "draw":2, "shed":{"name":"Spirit Skin", "draw":1}, "upgrade":{"draw":3}},
 	{"id":"python_shrine", "name":"River Shrine", "build":"Shed", "rarity":"rare", "power":true, "cost":1, "buffs":{"shed_guard":4}, "upgrade":{"buffs":{"shed_guard":6}}},
 	{"id":"python_aurora", "name":"Rebirth", "build":"Shed", "rarity":"rare", "cost":1, "advance":"all", "exhaust":true, "upgrade":{"cost":0}},

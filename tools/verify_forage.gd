@@ -198,7 +198,7 @@ func _check_colony() -> void:
 	check(fight.discard_pile.size() == 2, "Replication limit carried over to the next fight")
 
 func _check_powers() -> void:
-	check("anteater_moss_mantle" in data.get_reward_card_pool("anteater","uncommon"), "Moss Ants should remain available")
+	check("anteater_moss_mantle" in data.get_reward_card_pool("anteater","common"), "Moss Ants should be common")
 	for id in ["tunnel_rush", "anteater_shale_coat"]:
 		check(run.deck.filter(func(c): return c.id == id).size() == 1, "Missing starting " + id)
 	check("twin_talons" in data.get_reward_card_pool("anteater","common"), "Twin Talons should be common")
@@ -220,6 +220,8 @@ func _check_powers() -> void:
 
 		_start()
 		var before: int = fight.player_view.hp
+		var strength := 3 if plus else 2
+		var healing := 5 if plus else 4
 		fight._play_card(_give("bloodlust", plus), null)
 		fight._play_card(_give("blood_pact", plus), null)
 		for i in 2:
@@ -228,13 +230,13 @@ func _check_powers() -> void:
 			var hp_before: int = target.hp
 			var preview: int = fight._calc_hit_damage(attack, target)
 			fight._play_card(attack, target)
-			check(preview == 8 + level and target.hp == hp_before - preview, "Bloodlust preview and damage should agree")
-		check(fight.player_view.get_status("strength") == level and run.hp == before - 6, "Bloodlust should trigger once")
+			check(preview == 8 + strength and target.hp == hp_before - preview, "Bloodlust preview and damage should agree")
+		check(fight.player_view.get_status("strength") == strength and run.hp == before - 6, "Bloodlust should trigger once")
 		fight._commit_end_turn()
-		check(run.hp == before - 6 + level + 1 and fight.player_view.hp == run.hp, "Blood Pact should heal once")
+		check(run.hp == before - 6 + healing and fight.player_view.hp == run.hp, "Blood Pact should heal once")
 		fight._start_player_turn()
 		var paid: int = run.hp
 		fight._lose_hero_hp(2)
 		run.hp = fight.player_view.hp
 		fight._commit_end_turn()
-		check(run.hp == paid - 2 and fight.player_view.get_status("strength") == level, "Other HP loss should not count")
+		check(run.hp == paid - 2 and fight.player_view.get_status("strength") == strength, "Other HP loss should not count")

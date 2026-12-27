@@ -933,6 +933,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if discounted: requested_draw += player.get_status("prowl_draw")
 	if switched:
 		requested_draw += int(card.get("relay_draw", 0))
+		if combat._trail_bond_ready():
+			requested_draw += 1
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var cost: int = combat._play_cost(card)
 	var energy_after: int = combat.energy - cost + int(card.get("gain_energy", 0))
@@ -1069,7 +1071,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				if buffs.has("twin_fangs") and hits > 0:
 					extra += int(follow.get("damage", 0)) * (remaining if follow.has("x_damage") else hits)
 				if card.type == "attack" and follow.has("combo"):
-					extra += int(follow.combo.get("damage", 0))
+					extra += int(follow.combo.get("damage", 0)) + hits * data.COMBO_HIT_BONUS
 				if special == "double_if_vulnerable" and debuffs.has("vulnerable"):
 					extra += 8
 			"chimp":
@@ -1083,15 +1085,15 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				if buffs.has("submerge") and player.get_status("submerge") == 0:
 					extra += 8 if special == "double_if_submerged" else 0
 			"wolf":
-				if special in ["alpha_pack_burst","pack_burst","trigger_pack"]:
-					extra += 3 * int(buffs.get("pack", 0))
+				if special == "trigger_pack" or data.PACK_DAMAGE.has(special):
+					extra += int(data.PACK_DAMAGE.get(special, 3)) * int(buffs.get("pack", 0))
 			"anteater":
 				if follow.has("colony") and not combat._colony_ready(follow) and player.get_status("ants") + int(buffs.get("ants", 0)) >= data.ANT_COST:
 					extra += int(follow.colony.get("damage", 0)) + mini(int(threat), int(follow.colony.get("block", 0)))
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
 					extra += int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))
-				extra += int(debuffs.get("scent", 0)) * hits * (5 if special == "pursuit" else 2)
+				extra += int(debuffs.get("scent", 0)) * hits * (6 if special == "pursuit" else 3)
 			"armadillo":
 				extra += int(buffs.get("momentum", 0)) * hits
 			"python":

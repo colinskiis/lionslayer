@@ -914,7 +914,10 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 	var damage := maxi(0, int(floor(dmg)))
 	if card.get("type") == "attack":
 		if target != null:
-			damage += target.get_status("scent") * (5 if card.get("special") == "pursuit" else 2)
+			# Combo is checked per enemy. Its flat bonus comes after damage multipliers.
+			if card.has("combo") and not bonus.is_empty():
+				damage += GameData.COMBO_HIT_BONUS
+			damage += target.get_status("scent") * (6 if card.get("special") == "pursuit" else 3)
 		if card.get("special") == "replay" and _fetched_this_turn():
 			damage += 6
 	return damage
@@ -926,10 +929,8 @@ func _calc_hit_damage(card: Dictionary, target: FighterView, bonus = null) -> in
 	# The hand lists conditional damage separately. Include it once in the arrow and hit.
 	if card.has("bonus_if") and _bonus_ready(card, target):
 		damage += int(card.bonus_damage)
-	if card.get("special") == "pack_burst":
-		damage += player_view.get_status("pack") * 2
-	elif card.get("special") == "alpha_pack_burst":
-		damage += player_view.get_status("pack") * 3
+	if GameData.PACK_DAMAGE.has(card.get("special")):
+		damage += player_view.get_status("pack") * int(GameData.PACK_DAMAGE[card.special])
 	if card.get("special") == "soar_burst":
 		damage += player_view.get_status("soar") * 4
 	if card.get("type") == "attack":
@@ -1294,7 +1295,7 @@ func _turn_hint(card: Dictionary) -> String:
 				hints.append("Fetch → " + GameData.get_card_display_name(discard_pile[index]) + refund)
 		if _is_partner_switch(card):
 			if _trail_bond_ready():
-				hints.append("First switch · +5 Block")
+				hints.append("First switch · +5 Block · Draw 1")
 			if run_state.has_relic("tandem_bell") and not _starter_triggers.has("bell"):
 				hints.append("Tandem Bell · +1 Energy")
 			if card.has("relay_draw"): hints.append("Draw %d extra." % card.relay_draw)
@@ -2055,6 +2056,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		run_state.set_relic_counter("trail_bond", 1)
 		player_view.gain_block(5)
 		run_state.trigger_relic("trail_bond")
+		_draw_cards(1)
 
 	if card.get("target") == "all_enemies" and card.type == "attack" and run_state.has_relic("storm_plume") and not _starter_triggers.has("gale"):
 		_starter_triggers.gale = true
