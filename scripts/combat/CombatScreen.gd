@@ -426,6 +426,9 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 		if c.id in Blessings.Cards.TREE: c.seed_index = i
 		if c.get("opening",false): opening.append(c)
 		else: draw_pile.append(c)
+	# The host builds each party member's piles. Guests receive the result.
+	if (not network or network.hosting) and run_state.has_relic("living_deck"):
+		_add_living_deck_copy()
 	draw_pile.shuffle()
 	draw_pile.append_array(opening)
 
@@ -449,6 +452,19 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 	for member in party:
 		member._apply_start_of_combat_relics()
 		member._start_player_turn()
+
+func _add_living_deck_copy() -> void:
+	# Equal odds per Ant type, even if the deck already contains duplicates.
+	var ants := {}
+	for card in run_state.deck:
+		if card.has("fuse") and not ants.has(card.id):
+			ants[card.id] = card
+	if ants.is_empty():
+		return
+	var options := ants.values()
+	var source: Dictionary = options.front() if options.size() == 1 else options.pick_random()
+	draw_pile.append(source.duplicate(true))
+	run_state.trigger_relic("living_deck")
 
 func _apply_tusk_cost() -> void:
 	if not run_state.has_relic("cursed_fang"):

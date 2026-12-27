@@ -331,7 +331,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_status_row.add_theme_constant_override("v_separation", 3)
 	vbox.add_child(_status_row)
 
-# 40 → 140 Max HP adds up to 35% to the sprite. Leave the hit area,
+# 50 → 150 Max HP adds up to 35% to the sprite. Leave the hit area,
 # health bar and party layout alone. Use the foot pivot on both player sizes.
 func _moundwarden_size() -> float:
 	var extra := max_hp - int(GameData.HEROES.anteater.max_hp)

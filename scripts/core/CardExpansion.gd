@@ -233,7 +233,7 @@ const SETS := {
 		"Colony": [
 			{"id": "anteater_ground_slam", "name": "Ground Slam", "tile": 21, "rarity": "common", "cost": 1, "type": "attack", "target": "all_enemies", "damage": 6, "colony": {"damage": 7}, "upgrade": {"damage": 9}},
 			{"id": "anteater_clay_gauntlet", "name": "Clay Gauntlet", "tile": 22, "rarity": "common", "cost": 0, "type": "attack", "target": "enemy", "damage": 3, "buffs": {"ants": 1}, "upgrade": {"damage": 5}},
-			{"id": "anteater_shale_coat", "name": "Shield Ants", "tile": 23, "rarity": "common", "cost": 0, "type": "skill", "target": "self", "block": 5, "replicate": 1, "retain": true, "fuse": "shield", "upgrade": {"block": 7}},
+			{"id": "anteater_shale_coat", "name": "Shield Ants", "tile": 23, "rarity": "common", "cost": 0, "type": "skill", "target": "self", "block": 7, "replicate": 1, "retain": true, "fuse": "shield", "upgrade": {"block": 9}},
 			{"id": "anteater_fault_shield", "name": "Fault Shield", "tile": 24, "rarity": "common", "cost": 2, "type": "skill", "target": "self", "block": 15, "colony": {"block": 12}, "upgrade": {"block": 20}},
 			{"id": "anteater_amber_dome", "name": "Amber Dome", "tile": 25, "rarity": "uncommon", "cost": 2, "type": "skill", "target": "self", "block": 14, "buffs": {"ants": 4}, "upgrade": {"block": 19}},
 			{"id": "anteater_stone_charge", "name": "Stone Charge", "tile": 26, "rarity": "uncommon", "cost": 1, "type": "attack", "target": "enemy", "damage": 11, "colony": {"damage": 12}, "exhaust": true, "upgrade": {"damage": 16}},

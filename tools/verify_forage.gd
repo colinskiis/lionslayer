@@ -30,6 +30,7 @@ func _check() -> void:
 	run.start_new_run("anteater")
 	var deck: Array = run.deck.duplicate(true)
 	var hp: int = run.max_hp
+	_check_living_deck()
 	_check_hand_exhaust()
 	_check_top_exhaust()
 	_check_replay()
@@ -44,6 +45,30 @@ func _check() -> void:
 	await create_timer(2.0).timeout
 	print("Forage and Colony · %d failures" % failures)
 	quit(int(failures > 0))
+
+func _check_living_deck() -> void:
+	var permanent = run.deck.duplicate(true)
+	var before = [run.hp, run.max_hp]
+	fight.start_combat(["royal_lion_guard"], "combat")
+	var pile: Array = fight.hand + fight.draw_pile
+	check(pile.size() == 11 and pile.filter(func(c): return c.has("fuse")).size() == 3, "Missing temporary Ant")
+	run.deck.assign([data.make_card_instance("anteater_shale_coat", true)])
+	for i in 2:
+		fight.start_combat(["royal_lion_guard"], "combat")
+		check(fight.hand.size() == 2 and fight.hand.all(func(c): return c.upgraded), "Living Deck should copy the upgrade once per combat")
+		check(not is_same(fight.hand[0], fight.hand[1]), "Living Deck shared the same card instance")
+		fight._fuse_pair()
+		check(fight.hand.size() == 1 and fight.hand[0].block == 23, "Temporary Ant failed to merge")
+		check(run.deck.size() == 1 and run.deck[0].block == 9, "Merge changed permanent deck")
+	run.relics.erase("living_deck")
+	fight.start_combat(["royal_lion_guard"], "combat")
+	check(fight.hand.size() == 1, "Missing Living Deck still made a copy")
+	run.relics.append("living_deck")
+	run.deck.assign([data.make_card_instance("anteater_defend")])
+	fight.start_combat(["royal_lion_guard"], "combat")
+	check(fight.hand.size() == 1, "Living Deck copied a non-Ant")
+	check([run.hp, run.max_hp] == before, "Temporary cards changed HP")
+	run.deck.assign(permanent)
 
 func _start() -> void:
 	fight.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
@@ -123,7 +148,7 @@ func _check_replay() -> void:
 	fight.exhaust_pile.append(data.make_card_instance("grub_hunt", true))
 	fight.exhaust_pile.append(data.make_card_instance("mound_rake"))
 	fight.exhaust_pile.append(data.make_card_instance("root_supper"))
-	for expected in [11, 20, 20]:
+	for expected in [11, 17, 17]:
 		fight._commit_end_turn()
 		fight._start_player_turn()
 		check(guard.hp == before - expected, "Full Larder must replay the most recent eligible Attack only once")
@@ -147,7 +172,7 @@ func _check_compression() -> void:
 		fight._choose_card(1)
 		check(fight.hand.size() == 2 and fight.hand.front() == other, "Combining a pair changed another card")
 		var copy: Dictionary = fight.hand.back()
-		check(copy.id == claw.id and copy.upgraded and copy.cost == 0 and copy.damage == 12, "Combined card must be upgraded and free")
+		check(copy.id == claw.id and copy.upgraded and copy.cost == 0 and copy.damage == 9, "Combined card must be upgraded and free")
 		check(fight.exhaust_pile == [feast, claw, matching] and fight.player_view.block == 9, "Feast Below and both originals should Exhaust")
 		check(not claw.upgraded and not matching.upgraded, "Compression mutated an original")
 
@@ -164,16 +189,17 @@ func _check_colony() -> void:
 			check(next.upgraded and not is_same(next, card), "Ants should create independent upgraded copies")
 			card = next
 			fight.hand.append(card)
-	check(enemy.hp == before - 48, "Tunnel Ants copies did not preserve damage")
+	check(enemy.hp == before - 64, "Tunnel Ants copies did not preserve damage")
 	fight._play_card(_give("anteater_shale_coat"), null)
 	fight._play_card(_give("anteater_moss_mantle"), null)
-	check(fight.discard_pile.size() == 11 and fight.player_view.block == 5 and fight.player_view.get_status("ants") == 5, "Replicating Ants should have independent limits and effects")
+	check(fight.discard_pile.size() == 11 and fight.player_view.block == 7 and fight.player_view.get_status("ants") == 5, "Replicating Ants should have independent limits and effects")
 	_start()
 	fight._play_card(_give("tunnel_rush"), fight.enemies[0])
 	check(fight.discard_pile.size() == 2, "Replication limit carried over to the next fight")
 
 func _check_powers() -> void:
-	for id in ["tunnel_rush", "anteater_moss_mantle"]:
+	check("anteater_moss_mantle" in data.get_reward_card_pool("anteater","uncommon"), "Moss Ants should remain available")
+	for id in ["tunnel_rush", "anteater_shale_coat"]:
 		check(run.deck.filter(func(c): return c.id == id).size() == 1, "Missing starting " + id)
 	check("twin_talons" in data.get_reward_card_pool("anteater","common"), "Twin Talons should be common")
 	for plus in [false, true]:

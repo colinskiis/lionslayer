@@ -51,8 +51,10 @@ func _prepare_opener(test_balance: bool) -> void:
 		]
 		for id in openers[slot]:
 			var card = root.get_node("GameData").make_card_instance(id)
-			if slot == 2: card.opening = true
+			if slot in [1, 2]: card.opening = true
 			run.add_card_to_deck(card)
+		if slot == 1:
+			run.add_card_to_deck(root.get_node("GameData").make_card_instance("anteater_shale_coat", true))
 		if slot == 2:
 			# Mixed deck to check that the host restores Prowl+ from a guest's upgrade.
 			run.add_card_to_deck(root.get_node("GameData").make_card_instance("predator_stance", true))
@@ -67,7 +69,6 @@ func _prepare_opener(test_balance: bool) -> void:
 			run.add_card_to_deck(card)
 	if test_balance and count == 3 and not host:
 		# Give both guests predictable opening hands before the host imports them.
-		if slot == 1: assert(run.deck.filter(func(c): return c.id == "agile_feint").size() == 2)
 		run.deck.clear()
 		if slot == 1:
 			run.add_relic("vine_knot")
@@ -172,6 +173,9 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		await process_frame
 	assert(net.party_size == count)
 	if not again:
+		var hero = root.get_node("GameData").HEROES[wanted]
+		assert(run.deck.size() == 10 and run.deck.map(func(card): return card.id) == hero.starter_deck)
+		assert(run.hp == hero.max_hp and run.max_hp == hero.max_hp)
 		var gifts = load("res://scripts/core/GuardianGifts.gd")
 		var blessing = main._blessing_screen
 		assert(blessing.guardian_for(run.act_index, blessing.guide_index).giver == "Kazi")
@@ -381,7 +385,7 @@ func _test() -> void:
 				member.run_state.relics.erase("hushbell")
 		run.mystery_chests.assign([false])
 		var roll: int = run.rng.state
-		while run.rng.randi_range(1, 4) != 1:
+		while run.rng.randi_range(1, 16) not in [1, 5, 9]:
 			roll = run.rng.state
 		run.rng.state = roll
 	net.vote(fight_id)
@@ -502,6 +506,12 @@ func _check_predators() -> void:
 		assert(shark.player_view.get_status("prowl_discount") == 0 and shark.player_view.get_status("twin_fangs") == 0)
 		assert(screen.player_view.get_status("prowl_discount") == 1 and screen._play_cost(screen.hand[1]) == 1)
 		print("INDEPENDENT PROWL PASS")
+		var claw = root.get_node("GameData").make_card_instance("rending_claw")
+		screen.hand.append(claw)
+		assert(screen._play_cost(claw) == 1)
+		screen._play_card(claw, enemy)
+		assert(enemy.hp == 1 and enemy.get_status("vulnerable") == 2)
+		print("CO-OP RENDING CLAW PASS")
 	else:
 		while enemy.max_hp != 200: await process_frame
 		var energy = screen.energy
@@ -592,6 +602,10 @@ func _check_shared_scent() -> void:
 	var enemy = screen.enemies[0]
 	if host:
 		assert(screen.player_view.block == 8)
+		var guest_ant = screen.teammates.filter(func(m): return m.run_state.hero_id == "anteater").front()
+		assert(guest_ant.run_state.deck.size() == 6 and guest_ant.draw_pile.size() == 2)
+		assert(guest_ant.draw_pile.all(func(c): return c.id == "anteater_shale_coat" and c.upgraded))
+		assert(not (screen.hand + screen.draw_pile).any(func(c): return c.id == "anteater_shale_coat"))
 		enemy.max_hp = 500
 		enemy.hp = 500
 		enemy.block = 0
@@ -621,11 +635,11 @@ func _check_shared_scent() -> void:
 		for i in 5: ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
 		net._publish()
 		while not ant.turn_ready: await process_frame
-		assert(ant.energy == 0 and ant.player_view.block == 15 and ant.player_view.get_status("ants")==9)
+		assert(ant.energy == 0 and ant.player_view.block == 19 and ant.player_view.get_status("ants")==9)
 		assert(ant.hand.any(func(c): return c.has("spectral")))
 		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
 		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
-		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse" and c.damage == 16))
+		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse" and c.damage == 20))
 		assert(ant.discard_pile.any(func(c): return c.name == "United Shield"))
 		print("GUEST FUSION AND SPECTRAL CHAIN PASS")
 		# Send a new hand to this guest while the other seats wait.
@@ -653,10 +667,13 @@ func _check_shared_scent() -> void:
 		await _play_named("rake_and_run")
 		await _play_named("bramble_guard")
 		await _play_named("darting_pounce")
-		assert(screen.player_view.block == 11 and enemy.get_status("scent") == 2)
+		assert(screen.player_view.block == 10 and enemy.get_status("scent") == 2)
 		screen._on_end_turn_pressed()
 	else:
 		while enemy.hp != 476: await process_frame
+		assert(run.deck.size() == 6 and screen.draw_pile.size() == 2)
+		assert(screen.draw_pile.all(func(c): return c.id == "anteater_shale_coat" and c.upgraded))
+		print("GUEST LIVING DECK PASS")
 		assert(screen.player_view.get_status("ants") == 2 and enemy.get_status("scent") == 2)
 		await _play_named("split_patrol")
 		assert(screen.player_view.get_status("ants") == 4 and enemy.hp == 465)
@@ -666,7 +683,7 @@ func _check_shared_scent() -> void:
 		await _guest_pick("compress","anteater_defend")
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
 		screen._on_end_turn_pressed()
-		while net.pending or screen.turn_number != 2 or not screen._fuse_btn.visible: await process_frame
+		while net.pending or screen.turn_number != 2 or screen.hand.size() != 9 or not screen._fuse_btn.visible: await process_frame
 		var source = screen._hand_widgets[7]
 		var target = screen._hand_widgets[8]
 		var drop: Vector2 = target.get_global_transform() * (target.size * 0.5)
@@ -689,7 +706,7 @@ func _check_shared_scent() -> void:
 		await _play_named("tiger_dread_call")
 		await _play_named("tunnel_rush")
 		await _play_named("anteater_shale_coat")
-		assert(screen.player_view.block == 15 and screen.discard_pile.back().name == "United Shield")
+		assert(screen.player_view.block == 19 and screen.discard_pile.back().name == "United Shield")
 		await _play_named("eagle_white_volley")
 		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
 		await _play_named("eagle_white_volley")

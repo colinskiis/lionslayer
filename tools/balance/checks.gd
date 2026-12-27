@@ -194,7 +194,7 @@ static func run_all(bot):
 	var original_pair = s.checkpoint()
 	var fuse = fusion.actions().filter(func(a):return a.kind == "fuse").front()
 	fusion.apply(fuse)
-	assert(f.hand.size() == 3 and f.hand[0].draw == 2 and f.hand[0].block == 15 and not f.hand[0].get("exhaust",false))
+	assert(f.hand.size() == 3 and f.hand[0].draw == 2 and f.hand[0].block == 19 and not f.hand[0].get("exhaust",false))
 	s.resume(original_pair)
 	f._play_card(f.hand[2],null)
 	var pending = s.checkpoint()

@@ -27,6 +27,16 @@ func _check() -> void:
 	main._show_screen(fight)
 	await _check_poses(main, fight, data)
 	var foes = ["royal_lion_guard", "royal_lion_guard"]
+	for upgraded in [false, true]:
+		fight.start_combat(foes, "combat")
+		var claw = data.make_card_instance("rending_claw", upgraded)
+		fight.hand.assign([claw])
+		var target = fight.enemies[0]
+		var before_claw = target.hp
+		var damage = 18 if upgraded else 14
+		check(claw.cost == 2 and fight._calc_hit_damage(claw, target) == damage, "Rending Claw preview")
+		fight._play_card(claw, target)
+		check(before_claw - target.hp == damage and target.get_status("vulnerable") == (3 if upgraded else 2), "Rending Claw resolution")
 	fight.start_combat(foes, "combat")
 	var a = fight.enemies[0]
 	var b = fight.enemies[1]
@@ -319,7 +329,7 @@ func _check_transform(fight, data, foes) -> void:
 
 func _check_poses(main, fight, data) -> void:
 	var ally = fight.player_view
-	ally.setup_player(data.HEROES.anteater,40,40,0.78)
+	ally.setup_player(data.HEROES.anteater,50,50,0.78)
 	await process_frame
 	await process_frame
 	check(ally._rig.scale == Vector2.ONE, "Moundwarden starting scale")

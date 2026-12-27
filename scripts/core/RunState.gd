@@ -313,8 +313,8 @@ func peek_mystery_is_chest() -> bool:
 func next_mystery_kind(allies: Array = []) -> String:
 	peek_mystery_is_chest()
 	if mystery_chests.pop_back(): return "treasure"
-	# One quarter of the remaining four fifths gives a 20% overall fight rate.
-	if rng.randi_range(1, 4) != 1: return "event"
+	# Keep three of four former fight rolls on seeded maps. 3/16 of non-chests is 15% overall.
+	if rng.randi_range(1, 16) not in [1, 5, 9]: return "event"
 	if has_relic("hushbell"):
 		trigger_relic("hushbell")
 		return "event"

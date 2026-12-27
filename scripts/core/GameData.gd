@@ -77,6 +77,9 @@ func _init_acts() -> void:
 		},
 	]
 
+func _starter_deck(strike: String, defend: String, first: String, second: String) -> Array:
+	return [strike, strike, strike, strike, defend, defend, defend, defend, first, second]
+
 func _init_heroes() -> void:
 	HEROES = {
 		"tiger": {
@@ -91,11 +94,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_tiger.png",
 			"accent": Color(0.95, 0.52, 0.16),
 			"description": "Strike the same enemy again this turn to activate Combo. Use Prowl to turn Skills into cheaper Attacks. Exploit Vulnerable for crushing blows.",
-			"starter_deck": [
-				"tiger_strike", "tiger_strike", "tiger_strike", "tiger_strike", "bleed_slash",
-				"tiger_boulder_lift", "tiger_defend", "tiger_defend", "tiger_defend",
-				"rending_claw"
-			]
+			"starter_deck": _starter_deck("tiger_strike", "tiger_defend", "rending_claw", "tiger_boulder_lift")
 		},
 		"chimp": {
 			"id": "chimp",
@@ -109,11 +108,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_chimp.png",
 			"accent": Color(0.28, 0.80, 0.46),
 			"description": "Climb to dodge attacks, carve Bone Shivs, or discard cards for bonuses.",
-			"starter_deck": [
-				"chimp_strike", "chimp_strike", "chimp_strike", "chimp_strike", "chimp_sap_toss",
-				"chimp_defend", "chimp_defend", "chimp_defend", "agile_feint",
-				"venom_dart", "agile_feint"
-			]
+			"starter_deck": _starter_deck("chimp_strike", "chimp_defend", "thorny_vines", "venom_dart")
 		},
 		"eagle": {
 			"id": "eagle",
@@ -127,11 +122,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_eagle.png",
 			"accent": Color(0.30, 0.74, 0.98),
 			"description": "Build Soar for a diving strike, cycle through cheap cards, or set up the top of your draw pile.",
-			"starter_deck": [
-				"eagle_strike", "eagle_strike", "eagle_strike", "eagle_strike", "eagle_strike",
-				"eagle_defend", "eagle_defend", "eagle_defend", "eagle_defend",
-				"sky_dive"
-			]
+			"starter_deck": _starter_deck("eagle_strike", "eagle_defend", "sky_dive", "updraft")
 		},
 		"shark": {
 			"id": "shark",
@@ -145,11 +136,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_shark.png",
 			"accent": Color(0.22, 0.76, 0.90),
 			"description": "Submerge to weather enemy attacks. Transform cards into Bites. Each Bite you play strengthens them all.",
-			"starter_deck": [
-				"shark_strike", "shark_strike", "shark_strike", "shark_strike",
-				"shark_defend", "shark_defend", "shark_defend", "shark_defend",
-				"deep_dive", "serrated_bite"
-			]
+			"starter_deck": _starter_deck("shark_strike", "shark_defend", "deep_dive", "serrated_bite")
 		},
 		"wolf": {
 			"id": "wolf",
@@ -163,29 +150,21 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_wolf.png",
 			"accent": Color(0.68, 0.56, 0.98),
 			"description": "Summon a Pack, chain rapid attacks, or stalk your prey. Weaken enemies while you wait for an ambush to strike.",
-			"starter_deck": [
-				"wolf_strike", "wolf_strike", "wolf_strike", "wolf_strike",
-				"wolf_defend", "wolf_defend", "wolf_defend", "wolf_defend",
-				"call_the_pack", "moonlit_lunge"
-			]
+			"starter_deck": _starter_deck("wolf_strike", "wolf_defend", "call_the_pack", "moonlit_lunge")
 		},
 		"anteater": {
 			"id": "anteater",
 			"name": "Moundwarden",
 			"species": "Anteater",
 			"title": "Living Deck",
-			"max_hp": 40,
+			"max_hp": 50,
 			"energy": 3,
 			"gold": 99,
 			"starter_relic": "living_deck",
 			"sprite": ART_HERO + "hero_anteater.png",
 			"accent": Color(0.84, 0.59, 0.33),
 			"description": "Start with 2 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
-			"starter_deck": [
-				"tunnel_rush", "anteater_strike", "split_patrol", "tongue_snap",
-				"anteater_moss_mantle", "anteater_defend", "anteater_shale_coat", "anteater_shale_coat",
-				"mound_rake", "root_supper", "clay_wall"
-			],
+			"starter_deck": _starter_deck("anteater_strike", "anteater_defend", "anteater_shale_coat", "tunnel_rush"),
 		},
 		"duo": {
 			"id": "duo",
@@ -199,11 +178,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_duo.png",
 			"accent": Color(0.87, 0.67, 0.36),
 			"description": "Bramble guards and Ember strikes. Switch partners for Tag Team bonuses, mark enemies with Scent for the turn, or Fetch your last discarded Attack.",
-			"starter_deck": [
-				"ember_swipe", "ember_swipe", "ember_swipe", "ember_swipe",
-				"bramble_guard", "bramble_guard", "bramble_guard", "bramble_guard",
-				"warning_bark", "darting_pounce",
-			],
+			"starter_deck": _starter_deck("ember_swipe", "bramble_guard", "warning_bark", "darting_pounce"),
 		},
 		"armadillo": {
 			"id": "armadillo", "name": "Dustbreaker", "species": "Armadillo",
@@ -211,11 +186,7 @@ func _init_heroes() -> void:
 			"starter_relic": "sunscale", "sprite": ART_HERO + "hero_armadillo.png",
 			"accent": Color("54dfce"),
 			"description": "A canyon courier with a shell of living bronze. Build Momentum for rapid strikes, stack Plating for defense, or dig up Crystals to blast every enemy.",
-			"starter_deck": [
-				"armadillo_strike", "armadillo_strike", "armadillo_strike", "armadillo_strike",
-				"armadillo_defend", "armadillo_defend", "armadillo_defend",
-				"armadillo_tumble", "armadillo_tuck", "armadillo_dig",
-			],
+			"starter_deck": _starter_deck("armadillo_strike", "armadillo_defend", "armadillo_tumble", "armadillo_dig"),
 		},
 		"python": {
 			"id": "python", "name": "Rivercoil", "species": "Python", "title": "Keeper of the Crossing",
@@ -223,11 +194,7 @@ func _init_heroes() -> void:
 			"starter_relic": "river_knot", "sprite": ART_HERO + "hero_python.png",
 			"accent": Color("52e6a1"),
 			"description": "Constrict weakens the enemy’s next Attack. Shed cards evolve during combat. Spread Poison with Venom cards.",
-			"starter_deck": [
-				"python_snap", "python_snap", "python_veil", "python_poised",
-				"python_curl", "python_curl", "python_curl",
-				"python_glide", "python_shed", "python_constrict",
-			],
+			"starter_deck": _starter_deck("python_snap", "python_curl", "python_drop", "python_dew"),
 		},
 	}
 
@@ -249,8 +216,8 @@ func _init_cards() -> void:
 		{
 			"id": "rending_claw", "name": "Rending Claw", "hero": "tiger", "type": "attack", "rarity": "starter",
 			"cost": 2, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 8, "hits": 1, "debuffs": {"vulnerable": 2},
-			"upgrade": {"damage": 10, "debuffs": {"vulnerable": 3}}
+			"damage": 14, "hits": 1, "debuffs": {"vulnerable": 2},
+			"upgrade": {"damage": 18, "debuffs": {"vulnerable": 3}}
 		},
 		{
 			"id": "ferocious_swipe", "name": "Ferocious Swipe", "hero": "tiger", "type": "attack", "rarity": "common",
@@ -371,8 +338,8 @@ func _init_cards() -> void:
 		{
 			"id": "chimp_strike", "name": "Quick Slash", "hero": "chimp", "type": "attack", "rarity": "starter",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
-			"damage": 7, "hits": 1,
-			"upgrade": {"damage": 10}
+			"damage": 6, "hits": 1,
+			"upgrade": {"damage": 9}
 		},
 		{
 			"id": "chimp_defend", "name": "Nimble Duck", "hero": "chimp", "type": "skill", "rarity": "starter",
@@ -387,7 +354,7 @@ func _init_cards() -> void:
 			"upgrade": {"damage": 16, "on_discard_draw": 2}
 		},
 		{
-			"id": "agile_feint", "name": "Agile Feint", "hero": "chimp", "type": "skill", "rarity": "starter",
+			"id": "agile_feint", "name": "Agile Feint", "hero": "chimp", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dodge.png",
 			"block": 8, "debuffs": {"weak": 1},
 			"upgrade": {"block": 11, "debuffs": {"weak": 2}}
@@ -913,25 +880,25 @@ func _init_cards() -> void:
 		{
 			"id": "anteater_strike", "name": "Hook Claw", "hero": "anteater", "type": "attack", "rarity": "starter",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_anteater_strike.png",
-			"damage": 9, "buffs": {"ants": 1}, "upgrade": {"damage": 12},
+			"damage": 6, "upgrade": {"damage": 9},
 		},
 		{
 			"id": "anteater_defend", "name": "Tuck In", "hero": "anteater", "type": "skill", "rarity": "starter",
 			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_anteater_defend.png",
-			"block": 8, "upgrade": {"block": 11},
+			"block": 5, "upgrade": {"block": 8},
 		},
 		{
-			"id": "mound_rake", "name": "Mound Rake", "hero": "anteater", "type": "attack", "rarity": "starter",
+			"id": "mound_rake", "name": "Mound Rake", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "anteater_rake.png",
 			"health_cost": 3, "damage": 18, "upgrade": {"damage": 23},
 		},
 		{
-			"id": "root_supper", "name": "Root Supper", "hero": "anteater", "type": "skill", "rarity": "starter",
+			"id": "root_supper", "name": "Root Supper", "hero": "anteater", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_root_supper.png",
 			"heal": 4, "block": 8, "exhaust": true, "upgrade": {"heal": 6, "block": 11},
 		},
 		{
-			"id": "clay_wall", "name": "Clay Wall", "hero": "anteater", "type": "skill", "rarity": "starter",
+			"id": "clay_wall", "name": "Clay Wall", "hero": "anteater", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_clay_wall.png",
 			"block": 8, "colony": {"block": 9}, "upgrade": {"block": 11},
 		},
@@ -1008,7 +975,7 @@ func _init_cards() -> void:
 		{
 			"id": "tunnel_rush", "name": "Tunnel Ants", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tunnel_rush.png",
-			"damage": 4, "retain": true, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 6},
+			"damage": 6, "retain": true, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 8},
 		},
 		{
 			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1114,12 +1081,12 @@ func _init_cards() -> void:
 		{
 			"id": "ember_swipe", "name": "Ember's Swipe", "hero": "duo", "partner": "cat",
 			"type": "attack", "rarity": "starter", "cost": 1, "target": "enemy",
-			"art": ART_CARD + "duo_cat.png", "damage": 8, "upgrade": {"damage": 11},
+			"art": ART_CARD + "duo_cat.png", "damage": 6, "upgrade": {"damage": 9},
 		},
 		{
 			"id": "bramble_guard", "name": "Bramble's Guard", "hero": "duo", "partner": "dog",
 			"type": "skill", "rarity": "starter", "cost": 1, "target": "self",
-			"art": ART_CARD + "duo_dog.png", "block": 6, "upgrade": {"block": 9},
+			"art": ART_CARD + "duo_dog.png", "block": 5, "upgrade": {"block": 8},
 		},
 		{
 			"id": "warning_bark", "name": "Warning Bark", "hero": "duo", "partner": "dog",
@@ -1276,7 +1243,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "armadillo_tuck", "name": "Buckle In", "hero": "armadillo", "type": "skill",
-			"rarity": "starter", "cost": 1, "target": "self", "block": 8,
+			"rarity": "common", "cost": 1, "target": "self", "block": 8,
 			"upgrade": {"block": 11}, "art": ART_CARD + "expansion/armadillo_11.png",
 		},
 		{
@@ -2108,7 +2075,7 @@ func _init_relics() -> void:
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "Your first Attack against each enemy deals 5 extra damage."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 1 Pack. Every 2nd Attack each turn grants 2 Block."},
-		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Whenever you add a permanent card to your deck, gain %d Max HP and heal %d HP." % [LIVING_DECK_HP, LIVING_DECK_HP]},
+		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Start combat with a temporary copy of a random Ant card in your draw pile. Gain %d Max HP and heal %d HP per permanent card added." % [LIVING_DECK_HP, LIVING_DECK_HP]},
 		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Start each combat with 8 Block."},
 		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "Gain 5 Block the first time you switch partners each turn."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},

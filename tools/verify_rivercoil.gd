@@ -17,7 +17,7 @@ func _check() -> void:
 		quit(2)
 		return
 	var data = root.get_node("GameData")
-	check(data.make_card_instance("python_snap").damage == 6 and data.make_card_instance("python_snap", true).damage == 10, "Snap should deal 6 damage, or 10 upgraded")
+	check(data.make_card_instance("python_snap").damage == 6 and data.make_card_instance("python_snap", true).damage == 9, "Snap should deal 6 damage, or 9 upgraded")
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	main._on_profile_selected(2)
@@ -122,13 +122,21 @@ func _check() -> void:
 
 func _check_python(combat, player, target, data) -> void:
 	var families := {"Constrict":0, "Shed":0, "Venom":0}
+	var general := []
 	for id in data.get_reward_card_pool("python"):
 		var card = data.CARDS[id]
-		if card.hero == "python": families[card.build] += 1
+		if card.hero != "python": continue
+		if card.has("build"):
+			families[card.build] += 1
+		else:
+			general.append(id)
+	general.sort()
+	check(general == ["python_constrict", "python_glide", "python_poised", "python_shed"], "Former Python starters available as general rewards")
+	check(data.HEROES.python.starter_deck.slice(8) == ["python_drop", "python_dew"], "Python starter pair")
 	check(families == {"Constrict":10,"Shed":10,"Venom":10}, "Python build distribution")
 	var enemy = combat.enemies[1]
 	var spiral = data.make_card_instance("python_vortex")
-	check(combat._calc_card_block(spiral) == 6, "Only the starter Constrict counts")
+	check(combat._calc_card_block(spiral) == 6, "Only the starter Drop Strike contributes Constrict")
 	var deck = combat.run_state.deck
 	deck.append(data.make_card_instance("python_drop"))
 	deck.append(data.make_card_instance("python_drop", true))

@@ -15,6 +15,23 @@ func _run_checks() -> void:
 		quit(2)
 		return
 
+	for id in gd.HEROES:
+		var deck: Array = gd.HEROES[id].starter_deck
+		if deck.size() != 10 or deck.count(deck[0]) != 4 or deck.count(deck[4]) != 4 or deck[8] == deck[9]:
+			errors.append("Expected four Strikes, four Defends and two distinct class cards for " + id)
+			continue
+		for i in deck.size():
+			var card = gd.make_card_instance(deck[i])
+			if card.hero != id:
+				errors.append("Wrong hero for starter " + deck[i])
+			if i < 4 and (card.id != deck[0] or card.cost != 1 or card.damage != 6 or card.get("hits", 1) != 1 or card.upgrade.damage != 9 or card.has("buffs")):
+				errors.append("Nonstandard Strike for " + id)
+			if i >= 4 and i < 8 and (card.id != deck[4] or card.cost != 1 or card.block != 5 or card.upgrade.block != 8):
+				errors.append("Nonstandard Defend for " + id)
+	for card in gd.CARDS.values():
+		if card.rarity == "starter" and card.hero in gd.HEROES and card.id not in gd.HEROES[card.hero].starter_deck:
+			errors.append("Unobtainable former starter " + card.id)
+
 	print("1. Checking all art textures exist...")
 	for a in gd.ACTS:
 		if not FileAccess.file_exists(a["bg"]):
@@ -129,7 +146,7 @@ func _run_checks() -> void:
 		# Test Chimpanzee run + Rest Site + Shop + Event + 3-Act transitions
 		main._on_hero_chosen("chimp")
 		await process_frame
-		if rs.deck.size() != 11 or rs.hp != 70 or rs.deck.filter(func(c): return c.id == "agile_feint").size() != 2 or not rs.deck.any(func(c): return c.id == "chimp_sap_toss"):
+		if rs.deck.size() != 10 or rs.hp != 70 or rs.deck.map(func(c): return c.id).slice(8) != ["thorny_vines", "venom_dart"]:
 			errors.append("Chimp starter run mismatch")
 
 		await _check_smith(main, rs, errors)
@@ -398,31 +415,31 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	if title._embark_btn.disabled:
 		errors.append("Anteater unlock did not persist in the profile")
 	title._embark_btn.pressed.emit()
-	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 2 or rs.deck.size() != 11 or rs.hp != 40 or rs.max_hp != 40 or not rs.has_relic("living_deck"):
+	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 1 or rs.deck.size() != 10 or rs.hp != 50 or rs.max_hp != 50 or not rs.has_relic("living_deck"):
 		errors.append("Anteater could not embark with its starter deck")
 		return
 
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
-	if not rs.deck_hp_preview(injury, 1).contains("30/40 → 33/43") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
+	if not rs.deck_hp_preview(injury, 1).contains("40/50 → 43/53") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
 		errors.append("Living Deck previews should show 3 HP and Max HP")
 	rs.add_card_to_deck(injury)
-	if rs.max_hp != 43 or rs.hp != 33:
+	if rs.max_hp != 53 or rs.hp != 43:
 		errors.append("Permanent Injury should grant 3 HP and Max HP")
 	rs.replace_card_in_deck(rs.deck.size() - 1, forage)
-	if rs.max_hp != 43 or rs.hp != 33:
+	if rs.max_hp != 53 or rs.hp != 43:
 		errors.append("Transform should preserve HP")
 	rs.add_card_to_deck(forage)
-	if rs.max_hp != 46 or rs.hp != 36:
+	if rs.max_hp != 56 or rs.hp != 46:
 		errors.append("Duplicate did not grant 3 HP and Max HP")
 	rs.remove_card_from_deck(rs.deck.size() - 1)
-	if rs.max_hp != 46 or rs.hp != 36:
+	if rs.max_hp != 56 or rs.hp != 46:
 		errors.append("Removal lost permanent HP")
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 46 or rs.hp != 36 or rs.deck.size() != 12:
+	if rs.hero_id != "anteater" or rs.max_hp != 56 or rs.hp != 46 or rs.deck.size() != 11:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -435,13 +452,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs.hand.assign([rake, supper, deep_forage])
 	cs.player_view.gain_block(8)
 	cs._play_card(rake, target)
-	if rs.hp != 33 or cs.player_view.block != 8:
+	if rs.hp != 43 or cs.player_view.block != 8:
 		errors.append("Living Deck should let HP costs bypass Block without granting Block")
 	cs._play_card(supper, null)
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 0:
 		errors.append("Living Deck alone should not grant Strength on healing")
-	if rs.hp != 39 or rs.max_hp != 46 or rs.deck.size() != 12:
+	if rs.hp != 49 or rs.max_hp != 56 or rs.deck.size() != 11:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -455,7 +472,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	target = cs.enemies[0]
 	var guard = cs.enemies[1]
 	var ids := ["scout_column", "tunnel_rush", "living_bridge", "homeward_hook", "soldier_swarm", "queen_march"]
-	var expected := [9, 4, 6, 18, 17, 9]
+	var expected := [9, 6, 6, 18, 17, 9]
 	var ants := [3, 3, 5, 2, 2, 6]
 	for i in ids.size():
 		var card: Dictionary = gd.make_card_instance(ids[i])
@@ -553,8 +570,8 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 
 func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
 	print("   Checking Colony recruitment, upgrades, spending and cap...")
-	if not rs.deck.any(func(c): return c.id == "split_patrol"):
-		errors.append("Missing starting Split Patrol")
+	if "split_patrol" not in gd.get_reward_card_pool("anteater", "common"):
+		errors.append("Split Patrol should remain available as a common reward")
 	var ids := ["split_patrol", "fire_line", "jaw_guard", "red_rally", "black_watch"]
 	for plus in [false, true]:
 		cs.start_combat(["boss_lion_emperor"], "boss")
@@ -785,12 +802,12 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(crossing, null)
 	var enemy_hp: int = enemy.hp
 	cs._play_card(pounce, enemy)
-	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 18:
+	if enemy.hp != enemy_hp - 13 or cs.player_view.block != 17:
 		errors.append("Shared cards broke the relay or Trail Bond failed to grant 5 Block")
 	cs._play_card(shield, null)
 	if enemy.get_status("scent") != 0:
 		errors.append("Trail Bond should not mark on a second switch")
-	if cs.player_view.block != 28:
+	if cs.player_view.block != 27:
 		errors.append("Only the first switch should trigger Trail Bond")
 
 	cs._start_player_turn()
@@ -1284,7 +1301,7 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 	var outcomes := {"event":0, "treasure":0, "combat":0}
 	for i in 10000:
 		outcomes[rs.next_mystery_kind()] += 1
-	if outcomes.treasure != 2000 or abs(outcomes.combat - 2000) > 150:
+	if outcomes.treasure != 2000 or abs(outcomes.combat - 1500) > 150:
 		errors.append("Unexpected mystery distribution " + str(outcomes))
 	print("Mystery rooms over 10000 visits ", outcomes)
 	if gd.RELICS.hushbell.rarity != "common" or not rs.can_offer_relic("hushbell"):
@@ -1292,7 +1309,7 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 	# Replay a known fight roll through the actual map selection path.
 	rs.mystery_chests.assign([false])
 	var roll: int = rs.rng.state
-	while rs.rng.randi_range(1, 4) != 1:
+	while rs.rng.randi_range(1, 16) not in [1, 5, 9]:
 		roll = rs.rng.state
 	rs.rng.state = roll
 	main._on_map_node_selected({"type":"event"})

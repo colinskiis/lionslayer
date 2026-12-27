@@ -34,13 +34,13 @@ static func register(cards: Dictionary) -> void:
 		cards[card.id] = card
 
 const CARDS := [
-	# Starter cards
-	{"id":"python_snap", "name":"Snap", "rarity":"starter", "cost":1, "damage":6, "upgrade":{"damage":10}},
+	# Basic cards and general rewards
+	{"id":"python_snap", "name":"Snap", "rarity":"starter", "cost":1, "damage":6, "upgrade":{"damage":9}},
 	{"id":"python_curl", "name":"Curl Up", "rarity":"starter", "cost":1, "block":5, "upgrade":{"block":8}},
-	{"id":"python_glide", "name":"Slipstream", "rarity":"starter", "cost":1, "draw":2, "exhaust":true, "upgrade":{"cost":0}},
-	{"id":"python_shed", "name":"Shake Off", "rarity":"starter", "cost":0, "cleanse":true, "draw":1, "exhaust":true, "upgrade":{"draw":2}},
-	{"id":"python_constrict", "name":"Constrict", "rarity":"starter", "cost":1, "damage":5, "constrict":6, "upgrade":{"constrict":9}},
-	{"id":"python_poised", "name":"Poised Fang", "rarity":"starter", "cost":1, "damage":6, "debuffs":{"poison":3}, "upgrade":{"debuffs":{"poison":5}}},
+	{"id":"python_glide", "name":"Slipstream", "rarity":"common", "cost":1, "draw":2, "exhaust":true, "upgrade":{"cost":0}},
+	{"id":"python_shed", "name":"Shake Off", "rarity":"common", "cost":0, "cleanse":true, "draw":1, "exhaust":true, "upgrade":{"draw":2}},
+	{"id":"python_constrict", "name":"Constrict", "rarity":"common", "cost":1, "damage":5, "constrict":6, "upgrade":{"constrict":9}},
+	{"id":"python_poised", "name":"Poised Fang", "rarity":"common", "cost":1, "damage":6, "debuffs":{"poison":3}, "upgrade":{"debuffs":{"poison":5}}},
 
 	# Constrict
 	{"id":"python_slap", "name":"Tail Slap", "build":"Constrict", "rarity":"common", "cost":1, "damage":7, "debuffs":{"weak":1}, "upgrade":{"debuffs":{"weak":2}, "damage":9}},
