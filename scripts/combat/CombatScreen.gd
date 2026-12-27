@@ -52,7 +52,11 @@ var turn_ready := false
 var combat_over: bool = false
 var victory_active := false
 var _skip_victory := false
-var input_blocked: bool = false
+var input_blocked: bool = false:
+	set(value):
+		input_blocked = value
+		if value and is_node_ready() and (_fusion.visible or not _dragging_card.is_empty()):
+			_cancel_targeting()
 var _combat_generation: int = 0
 var _after_combo := Callable()
 var _end_after_combo := false
@@ -85,6 +89,8 @@ var _discard_btn: CombatButton
 var _exhaust_label: Label
 var _fuse_btn := Button.new()
 var _fuse_menu := PopupMenu.new()
+var _fusion_slot := -1
+var _fusion := preload("res://scripts/ui/FusionOverlay.gd").new()
 var _end_turn_btn: CombatButton
 var _banner_label: Label
 var _cancel_aim_btn: Button
@@ -283,7 +289,7 @@ func _build_layout() -> void:
 	_fuse_btn.text = "Fuse pair"
 	_fuse_btn.pressed.connect(_choose_fusion)
 	_fuse_btn.add_child(_fuse_menu)
-	_fuse_menu.id_pressed.connect(_fuse_pair)
+	_fuse_menu.id_pressed.connect(_preview_fusion)
 	UITheme.style_button(_fuse_btn, UITheme.COL_GOLD)
 	right_col.add_child(_fuse_btn)
 
@@ -334,6 +340,16 @@ func _build_layout() -> void:
 
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
+	add_child(_fusion)
+	_fusion.confirmed.connect(_confirm_fusion)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree() and (_fusion.visible or not _dragging_card.is_empty()):
+			_cancel_targeting()
+	)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_node_ready():
+		if _fusion.visible or not _dragging_card.is_empty(): _cancel_targeting()
 
 func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resuming := false) -> void:
 	stop_combat()
@@ -453,6 +469,7 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
+	_fusion_slot = -1
 	victory_active = false
 	_skip_victory = false
 	turn_ready = false
@@ -849,6 +866,9 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 		return -1
 	var soar_bonus := player_view.get_status("soar") * 2
 	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
+	# Preview the Strength gained when paying. During resolution it is already in Strength.
+	if int(card.get("health_cost", 0)) > 0 and not _starter_triggers.has("paid_hp"):
+		dmg += player_view.get_status("bloodlust")
 	dmg += int(bonus.get("damage", 0))
 	dmg += int(card.get("damage_per_discard",0)) * int(_starter_triggers.get("discarded",0))
 	if card.has("damage_per_bite"):
@@ -944,6 +964,8 @@ func _refresh_all_ui() -> void:
 	if secondary:
 		_newly_drawn_cards.clear()
 		return
+	if _fusion.visible and (not is_player_turn or combat_over or not _fusion.is_current(hand) or Flow.pick(self) != ""):
+		_cancel_targeting()
 	player_view.update_ui()
 	var p_vuln := player_view.get_status("vulnerable") > 0
 	var cub_hp := run_state.cub_hp + player_view.block if run_state.cub_hp > 0 else 0
@@ -1013,6 +1035,11 @@ func _refresh_all_ui() -> void:
 	# Compare the old hand to the authoritative result. Guests animate only
 	# after the host confirms a replacement in the selected slot.
 	var turned := -1
+	var merged := -1
+	if _fusion_slot >= 0 and (not network or network.hosting or not network.pending):
+		if _fusion_slot < hand.size() and hand.size() == _hand_widgets.size() - 1 and not hand[_fusion_slot].has("fuse"):
+			merged = _fusion_slot
+		_fusion_slot = -1
 	for i in _hand_widgets.size():
 		var old := _hand_widgets[i]
 		if old.transform_target and hand.size() == _hand_widgets.size() and hand[i].id == "shark_bite":
@@ -1059,10 +1086,13 @@ func _refresh_all_ui() -> void:
 	_end_turn_btn.highlight_turn(is_player_turn and not combat_over and choice == "" and not any_playable)
 	_layout_hand_arc()
 	_newly_drawn_cards.clear()
-	if turned >= 0 and not combat_over:
-		_reveal_bite(_hand_widgets[turned])
+	if merged >= 0 and not combat_over:
+		AudioManager.play("relic")
+		_reveal_card(_hand_widgets[merged])
+	elif turned >= 0 and not combat_over:
+		_reveal_card(_hand_widgets[turned])
 
-func _reveal_bite(widget: CardWidget) -> void:
+func _reveal_card(widget: CardWidget) -> void:
 	# Open horizontally around the card's bottom-center pivot in its existing slot.
 	widget.scale.x = 0.06
 	widget.arc_tween = widget.create_tween()
@@ -1277,7 +1307,7 @@ func _hide_drag_source(widget: CardWidget) -> void:
 	widget.hide()
 
 func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
-	if input_blocked or _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
+	if input_blocked or not _fusion.slots.is_empty() or _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
 		return
 	if Flow.pick(self) != "":
 		if widget.transform_target and Flow.pick(self) == "transform_hand":
@@ -1312,12 +1342,39 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 	if _dragging_card.get("target") == "enemy":
 		_set_enemies_targetable(true)
 
+# The hand is a rotated, overlapping fan. Hit-test in each card's local space
+# and respect the top card even when a matching copy is underneath it.
+func _ant_drop_slot(point: Vector2) -> int:
+	if not _dragging_card.has("fuse"): return -1
+	var top := -1
+	for i in _hand_widgets.size():
+		var widget := _hand_widgets[i]
+		if not widget.visible or (top >= 0 and widget.z_index <= _hand_widgets[top].z_index): continue
+		var local := widget.get_global_transform().affine_inverse() * point
+		if Rect2(Vector2.ZERO, widget.size).has_point(local): top = i
+	return top
+
+func _drag_pair(slot: int) -> Array:
+	var source := _hand_widgets.find(_drag_source_widget)
+	var pair := Flow.exact_pair(self, source, slot)
+	if pair.is_empty() or not is_same(_dragging_card, hand[source]) or not is_same(_hand_widgets[slot].card_data, hand[slot]):
+		return []
+	return pair
+
+func _drop_on_hand(point: Vector2) -> bool:
+	var slot := _ant_drop_slot(point)
+	if slot < 0: return false
+	var pair := _drag_pair(slot)
+	_show_fusion(pair)
+	return true
+
 func _finish_card_drag(mpos: Vector2) -> void:
 	if _dragging_card.is_empty():
 		return
 	var card := _dragging_card
 	var src_widget := _drag_source_widget
 	var moved := _drag_moved or mpos.distance_to(_drag_start_pos) > 12.0
+	if moved and _drop_on_hand(mpos): return
 	var vp := get_viewport_rect().size
 	var in_play_zone := mpos.y < vp.y * 0.66
 	var tgt_enemy := _enemy_at(mpos)
@@ -1359,6 +1416,7 @@ func _finish_card_drag(mpos: Vector2) -> void:
 			_cancel_aim_btn.visible = true
 
 func _clear_drag_visuals() -> void:
+	_fusion.clear()
 	_dragging_card = {}
 	_sticky_card_mode = false
 	_aim_left_bottom = false
@@ -1386,7 +1444,7 @@ func _on_enemy_clicked(enemy: FighterView) -> void:
 		_play_card(card, enemy)
 
 func try_use_potion(potion_idx: int, from_global_pos: Vector2 = Vector2.ZERO) -> void:
-	if Flow.pick(self) != "": return
+	if not _fusion.slots.is_empty() or Flow.pick(self) != "": return
 	if _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over:
 		return
 	if potion_idx < 0 or potion_idx >= run_state.potions.size():
@@ -1404,6 +1462,7 @@ func try_use_potion(potion_idx: int, from_global_pos: Vector2 = Vector2.ZERO) ->
 
 func _cancel_targeting() -> void:
 	_clear_drag_visuals()
+	if _cancel_aim_btn: _cancel_aim_btn.hide()
 	selected_card_widget = null
 	pending_potion_idx = -1
 	_hovered_enemy = null
@@ -1433,6 +1492,20 @@ func _process(delta: float) -> void:
 
 	# Handle active card dragging OR click-attached sticky card
 	if not _dragging_card.is_empty() and _drag_ghost != null:
+		if (_drag_moved or _sticky_card_mode) and _dragging_card.has("fuse"):
+			var slot := _ant_drop_slot(mpos)
+			if slot >= 0 and not _drag_pair(slot).is_empty():
+				if not _fusion.visible:
+					_targeting_arrow.stop_aiming()
+					_hovered_enemy = null
+					_set_enemies_targetable(false)
+				_fusion.highlight(_hand_widgets[slot], _drag_ghost, delta)
+				_last_drag_x = mpos.x
+				return
+			if _fusion.visible:
+				_fusion.clear()
+				_drag_ghost.scale = Vector2.ONE * 1.08
+				if _dragging_card.target == "enemy": _set_enemies_targetable(true)
 		if mpos.y < vp.y - 120.0:
 			_aim_left_bottom = true
 		# Auto-cancel if user moves a click-attached card back down close to bottom edge
@@ -1697,7 +1770,7 @@ func _card_gifts(kind: String) -> void:
 func _choose_fusion() -> void:
 	var options := Flow.pairs(self)
 	if options.size() < 2:
-		_fuse_pair()
+		_preview_fusion()
 		return
 	_fuse_menu.clear()
 	for slots in options:
@@ -1707,13 +1780,33 @@ func _choose_fusion() -> void:
 	var rect := _fuse_btn.get_screen_transform().origin
 	_fuse_menu.popup(Rect2i(Vector2i(rect) - Vector2i(_fuse_menu.size.x,0),_fuse_menu.size))
 
-func _fuse_pair(index := -1) -> void:
-	if not is_player_turn or combat_over or not Flow.pick(self).is_empty() or _after_combo.is_valid() or _end_after_combo: return
-	var pair := Flow.pair(self,index)
-	if pair.is_empty(): return
+func _preview_fusion(index := -1) -> void:
+	_show_fusion(Flow.pair(self, index))
+
+func _show_fusion(pair: Array) -> void:
 	_cancel_targeting()
+	if pair.is_empty() or input_blocked or not is_player_turn or combat_over: return
+	if not Flow.pick(self).is_empty() or _after_combo.is_valid() or _end_after_combo: return
+	_keyword_tooltip.hide_tooltip()
+	_fusion.present(pair, hand, Flow.fused(hand[pair[0]], hand[pair[1]]))
+
+func _confirm_fusion() -> void:
+	var pair := _fusion.slots
+	if input_blocked or pair.is_empty() or not _fusion.is_current(hand):
+		_fusion.clear()
+		return
+	_fusion.clear()
+	_fuse_pair(pair[0], pair[1])
+
+func _fuse_pair(index := -1, second := -1) -> void:
+	if not is_player_turn or combat_over or not Flow.pick(self).is_empty() or _after_combo.is_valid() or _end_after_combo: return
+	var pair := Flow.pair(self,index) if second == -1 else Flow.exact_pair(self,index,second)
+	if pair.is_empty(): return
+	if network and not network.hosting and network.pending: return
+	_cancel_targeting()
+	if not secondary: _fusion_slot = pair[0]
 	if network and not network.hosting:
-		network.request_action("fuse",pair[0],-1)
+		network.request_action("fuse_cards",pair[0],pair[1])
 		return
 	Flow.fuse(self,pair)
 
@@ -1776,6 +1869,11 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 		_lose_hero_hp(int(card["health_cost"]))
 		if int(card.health_cost) > 0:
 			player_view.gain_block(player_view.get_status("blood_guard"))
+			if not _starter_triggers.has("paid_hp"):
+				_starter_triggers.paid_hp = true
+				var strength := player_view.get_status("bloodlust")
+				if strength > 0:
+					_buff_player("strength", strength)
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
 	# Snapshot before damage or debuffs. A kill counts, but hits, echoes and targets never multiply the draw.
@@ -2205,7 +2303,7 @@ func _resolve_soar() -> void:
 		player_view.gain_block(mini(5, player_view.get_status("soar")))
 
 func _on_end_turn_pressed() -> void:
-	if combat_over or Flow.pick(self) != "" or not (is_player_turn or turn_ready):
+	if not _fusion.slots.is_empty() or combat_over or Flow.pick(self) != "" or not (is_player_turn or turn_ready):
 		return
 	if _combo_active() or _after_combo.is_valid():
 		_end_after_combo = true
@@ -2251,9 +2349,15 @@ func _end_party_turn() -> void:
 
 func _commit_end_turn() -> void:
 	_consume_attack_setup()
+	var pact := player_view.get_status("blood_pact")
+	if pact > 0 and _starter_triggers.has("paid_hp") and not player_view.dead:
+		_heal_player(pact)
+		run_state.hp = player_view.hp
+		run_state.state_changed.emit()
 	# Shelved cards still take all normal end-of-turn effects.
 	hand.append_array(_guardian_state.get("reserve",[]))
 	var retained := []
+	var ethereal: Array[Dictionary] = []
 	for held in hand: held.erase("starlit")
 	if energy > 0 and run_state.has_relic("resting_stone"):
 		player_view.gain_block(3 * energy)
@@ -2268,7 +2372,7 @@ func _commit_end_turn() -> void:
 		if card.has("end_turn_damage"):
 			_receive_party_damage(int(card["end_turn_damage"]), false, card.name)
 		if card.get("ethereal", false):
-			Flow.exhaust(self,card)
+			ethereal.append(card)
 			_animate_card_exhaust(card, origin, float(i) * 0.05)
 		elif card.get("retain",false) and retained.size() < 10:
 			if card.has("retain_gain"): card.damage += card.retain_gain
@@ -2277,6 +2381,8 @@ func _commit_end_turn() -> void:
 			discard_pile.append(card)
 			_animate_card_discard(card, origin, float(i) * 0.045)
 	hand.assign(retained)
+	for card in ethereal:
+		Flow.exhaust(self,card)
 	_guardian_state.erase("reserve")
 	Blessings.end_turn(self)
 
@@ -2840,6 +2946,16 @@ func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or input_blocked:
 		return
+	if not _fusion.slots.is_empty():
+		if event is InputEventKey:
+			if event.pressed and not event.echo:
+				if event.keycode == KEY_ESCAPE: _fusion.clear()
+				elif event.keycode in [KEY_ENTER, KEY_KP_ENTER]: _confirm_fusion()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_fusion.clear()
+			get_viewport().set_input_as_handled()
+		return
 	if not combat_over and Flow.pick(self) != "":
 		if Flow.pick(self) == "transform_hand" and event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
@@ -2889,6 +3005,9 @@ func _input(event: InputEvent) -> void:
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 				var vp := get_viewport_rect().size
 				var card := _dragging_card
+				if _drop_on_hand(_pointer_position):
+					get_viewport().set_input_as_handled()
+					return
 				if _pointer_position.y < vp.y * 0.66:
 					_cancel_targeting()
 					_play_card(card, null)

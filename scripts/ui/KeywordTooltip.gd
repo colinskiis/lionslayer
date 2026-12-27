@@ -122,7 +122,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 		sbody.text += "\nUse Prowl, Boulder Lift or Dawn Ritual to lower an Attack’s cost."
 	if card.has("fuse"):
 		var fused := preload("res://scripts/combat/CardFlow.gd").fused(card,card)
-		sbody.text += "\nTwo copies → %s. %s" % [fused.name,GameData.get_card_description(fused)]
+		sbody.text += "\nDrag onto a match → %s. %s" % [fused.name,GameData.get_card_description(fused)]
 	if card.has("play_top") or card.has("play_exhaust") or card.get("buffs",{}).has("exhaust_replay"):
 		sbody.text += "\nAuto-targets the lowest HP enemy. Skips X, HP costs and chained top plays."
 	if card.has("delayed_damage"):

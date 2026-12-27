@@ -31,6 +31,7 @@ func _check() -> void:
 	_check_discard()
 	_check_volley()
 	_check_fuse()
+	_check_drag_fusion()
 	await _check_hunt()
 	_check_foresight()
 	_check_growth()
@@ -133,12 +134,16 @@ func _check_fuse() -> void:
 		check(fight._fuse_btn.visible,"Missing optional fusion")
 		if fuse:
 			fight._fuse_btn.pressed.emit()
+			fight._fusion.accept.pressed.emit()
 			check(fight.hand.size()==1 and not fight._fuse_btn.visible,"Fuse pair")
 			_play()
 			check(fight.player_view.block==15 and fight.hand.size()==2, "United Shield")
-			check(fight.discard_pile.is_empty() and fight.exhaust_pile.size()==1 and fight.exhaust_pile[0].name=="United Shield", "United Shield should Exhaust without replicating")
+			check(fight.exhaust_pile.is_empty() and fight.discard_pile.size()==1 and fight.discard_pile[0].name=="United Shield", "United Shield should discard without replicating")
 			fight._draw_cards(1)
-			check(fight.hand.size()==2, "Cannot redraw United Shield")
+			check(fight.hand.size()==3 and fight.hand.back().name=="United Shield", "Redraw United Shield")
+			for i in 2: fight.draw_pile.append(data.make_card_instance("anteater_strike"))
+			_play(2)
+			check(fight.player_view.block==30 and fight.hand.size()==4, "United Shield draws on every play")
 		else:
 			_play()
 			_play()
@@ -152,6 +157,7 @@ func _check_fuse() -> void:
 		var amount = 15 + 2 * upgrades
 		check(fight._fuse_btn.tooltip_text.contains("Gain %d Block" % amount), "Preview combined Block")
 		fight._fuse_btn.pressed.emit()
+		fight._fusion.accept.pressed.emit()
 		_play()
 		check(fight.player_view.block==amount and fight.hand.is_empty(), "Keep both upgrades when fusing")
 
@@ -167,14 +173,68 @@ func _check_fuse() -> void:
 	check(fight._fuse_menu.item_count==2, "Show both fusion options")
 	fight._fuse_menu.id_pressed.emit(2)
 	fight._fuse_menu.hide()
+	fight._fusion.accept.pressed.emit()
 	check(fight.hand[2].name=="Moss Queen" and not fight.hand[2].has("replicate"), "Choose a specific pair")
 	_play(2)
 	check(fight.energy==4 and fight.player_view.get_status("ants")==9, "Moss Queen recruits and grants Energy")
 	fight._fuse_btn.pressed.emit()
+	fight._fusion.accept.pressed.emit()
 	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==18, "Mixed Tunnel pair")
 	var before: int = fight.enemies[0].hp
 	_play(1)
 	check(before-fight.enemies[0].hp==18 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
+
+func _drag_over(source: int, target: int) -> Vector2:
+	var a = fight._hand_widgets[source]
+	var b = fight._hand_widgets[target]
+	fight._on_card_pressed(a, a.get_global_transform() * (a.size * 0.5))
+	var point: Vector2 = b.get_global_transform() * (b.size * 0.5)
+	fight._pointer_position = point
+	fight._drag_moved = true
+	fight._process(0.016)
+	return point
+
+func _check_drag_fusion() -> void:
+	var audio = root.get_node("AudioManager")
+	var shield := "anteater_shale_coat"
+	_start("anteater", [shield, "tunnel_rush", shield, shield])
+	data.upgrade_card_instance(fight.hand[2])
+	fight.energy = 0
+	fight._refresh_all_ui()
+	var point := _drag_over(0, 1)
+	fight._finish_card_drag(point)
+	check(not fight._fusion.visible and fight.hand.size() == 4, "Mismatched drop should cancel")
+	point = _drag_over(3, 0)
+	check(fight._fusion.visible and audio._fusion_player.playing, "A match should glow and chime")
+	fight._pointer_position = Vector2(0, 0)
+	fight._process(0.016)
+	check(not fight._fusion.visible and not audio._fusion_player.playing, "Leaving the match should stop the glow and chime")
+	fight._finish_card_drag(point)
+	check(fight._fusion.slots == [0, 3] and fight.hand.size() == 4, "Drop should only preview the selected pair")
+	check(fight._fusion.preview.card_data.get("block") == 15 and not audio._fusion_player.playing, "Preview exact Block without looping audio")
+	fight._on_end_turn_pressed()
+	check(fight.is_player_turn, "Cannot end turn while confirming")
+	fight._fusion.cancel.pressed.emit()
+	check(not fight._fusion.visible and fight.hand.size() == 4, "Cancel should keep both cards")
+	point = _drag_over(3, 0)
+	fight._finish_card_drag(point)
+	fight._refresh_all_ui()
+	fight._fusion.accept.pressed.emit()
+	check(fight.hand.size() == 3 and fight.hand[0].block == 15 and fight.hand[2].upgraded and fight.energy == 0, "Leave unselected upgrade untouched")
+	_start("anteater", ["tunnel_rush", "tunnel_rush"])
+	point = _drag_over(0, 1)
+	fight._refresh_all_ui()
+	fight._finish_card_drag(point)
+	check(fight._fusion.slots == [0, 1] and not fight._targeting_arrow.active, "Targeted cards should fuse after hand rebuild")
+	fight.hand[1] = fight.hand[1].duplicate(true)
+	fight._fusion.accept.pressed.emit()
+	check(not fight._fusion.visible and fight.hand.size() == 2, "Reject stale confirmation")
+	for pair in [[0,0],[0,2],[-1,1]]:
+		check(fight.Flow.exact_pair(fight,pair[0],pair[1]).is_empty(), "Invalid fusion indices")
+	point = _drag_over(0, 1)
+	fight.input_blocked = true
+	check(not audio._fusion_player.playing and fight._dragging_card.is_empty(), "Modal interrupts fusion")
+	fight.input_blocked = false
 
 func _check_hunt() -> void:
 	_start("tiger",["tiger_dread_call","tiger_open_season","tiger_expose","tiger_blood_debt","tiger_red_arc"])

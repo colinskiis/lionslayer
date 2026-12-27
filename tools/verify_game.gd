@@ -78,7 +78,7 @@ func _run_checks() -> void:
 		# Test Tiger run + combat + card play + status effects + potion
 		main._on_hero_chosen("tiger")
 		await process_frame
-		if rs.deck.size() != 10 or rs.hp != 80:
+		if rs.deck.size() != 10 or rs.hp != 80 or rs.deck.filter(func(c): return c.id == "tiger_boulder_lift").size() != 1:
 			errors.append("Tiger starter run mismatch")
 
 		# Start combat vs Savanna Lioness
@@ -1556,8 +1556,8 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			if turn > 1: cs._start_player_turn()
 			if cs.energy != 4 or cs.max_energy != 4:
 				errors.append("Incorrect Splintered Tusk energy on turn %d" % turn)
-			if rs.hp != before_tusk - 6 or cs.player_view.hp != rs.hp:
-				errors.append("Splintered Tusk should cost 6 HP just once per fight")
+			if rs.hp != before_tusk - 9 or cs.player_view.hp != rs.hp:
+				errors.append("Splintered Tusk should cost 9 HP just once per fight")
 		cs.stop_combat()
 		for kind in ["combat", "elite", "boss"]:
 			main._reward_screen.setup_rewards(kind)
@@ -1610,24 +1610,24 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 	rs.add_relic("acacia_bark")
 	rs.cub_max_hp = 30
 	rs.cub_hp = 30
-	rs.hp = 7
+	rs.hp = 10
 	main._show_screen(cs)
 	cs.start_combat(["lioness_scout"], "combat")
 	if rs.hp != 1 or rs.cub_hp != 30 or cs.player_view.block != 8 or not cs.is_player_turn:
-		errors.append("Tusk should bypass Block and Slash and leave a 7 HP hero at 1")
+		errors.append("Tusk should bypass Block and Slash and leave a 10 HP hero at 1")
 	rs.save_run(main._capture_resume_info())
 	cs.stop_combat()
 	main._on_continue_run()
 	if rs.hp != 1 or cs.player_view.hp != 1 or not cs.is_player_turn:
 		errors.append("Resuming a fight charged Tusk twice")
-	for hp in [6, 1]:
+	for hp in [9, 1]:
 		rs.hp = hp
 		cs.start_combat(["lioness_scout"], "elite")
 		if not cs.combat_over or rs.hp != 0 or cs.turn_number != 0 or not cs.hand.is_empty() or rs.report.cause != "Splintered Tusk":
 			errors.append("Tusk must be lethal before turn one at %d HP" % hp)
 		cs.stop_combat()
 	rs.add_relic("phoenix")
-	rs.hp = 6
+	rs.hp = 9
 	cs.start_combat(["lioness_scout"], "combat")
 	if rs.hp != ceili(rs.max_hp * 0.3) or not cs.is_player_turn or not rs.relic_counters.has("phoenix"):
 		errors.append("Phoenix should still rescue a lethal Tusk opener")

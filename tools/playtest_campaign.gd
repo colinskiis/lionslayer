@@ -29,8 +29,8 @@ const BUILDS := {
 		"Rapid Attacks": ["frost_bite", "hamstring", "pack_frenzy"],
 	},
 	"anteater": {
-		"Forage": ["grub_hunt", "hollow_log", "bramble_clay", "split_the_mound", "twin_talons", "deep_forage", "dig_in", "feast_below"],
-		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "earthen_armor"],
+		"Forage": ["grub_hunt", "hollow_log", "bramble_clay", "split_the_mound", "twin_talons", "deep_forage", "dig_in", "feast_below", "deep_roots"],
+		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "earthen_armor", "bloodlust", "blood_pact"],
 		"Colony": ["tongue_snap", "clay_wall", "split_patrol", "colony_quake", "red_rally", "black_watch", "fire_line", "royal_nursery", "scout_column", "tunnel_rush", "homeward_hook", "soldier_swarm", "living_bridge", "queen_march"],
 	},
 	"duo": {
@@ -271,7 +271,8 @@ func _card_value(card: Dictionary) -> float:
 		value += 3.0
 	var buff_values := {
 		"prowl": 19.0, "prowl_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
-		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
+		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "deep_roots": 8.0, "bloodlust": 6.0, "blood_pact": 3.5,
+		"forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
 		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
@@ -994,6 +995,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		"prowl": 4.0, "prowl_guard": 0.7, "prowl_draw": 2.5,
 		"bite_heal": 1.1, "circling_teeth": 5.0, "hunt_draw": 2.0,
 		"fortified": 0.42, "empty_draw": 1.2, "discard_energy": 1.6, "exhaust_block": 0.9, "exhaust_replay": 4.0,
+		"deep_roots": 1.6, "bloodlust": 1.6, "blood_pact": 0.8,
 		"forage": 1.2, "blood_guard": 0.6, "crystal_guard": 0.45,
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,

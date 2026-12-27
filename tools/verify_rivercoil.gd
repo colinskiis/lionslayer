@@ -197,23 +197,25 @@ func _check_python(combat, player, target, data) -> void:
 	combat._resolve_card_effects(data.make_card_instance("python_descent"),null)
 	enemy.add_status("artifact",1)
 	combat._resolve_card_effects(data.make_card_instance("python_dew"),target)
-	check(target.get_status("poison") == 3 and enemy.get_status("poison") == 0 and enemy.get_status("artifact") == 0, "Contagion respects each Artifact")
+	check(target.get_status("poison") == 2 and enemy.get_status("poison") == 0 and enemy.get_status("artifact") == 0, "Contagion respects each Artifact")
 	combat._resolve_card_effects(data.make_card_instance("python_dew",true),target)
-	check(target.get_status("poison") == 8 and enemy.get_status("poison") == 5 and enemy.get_status("weak") == 0, "Spread only printed Poison")
+	check(target.get_status("poison") == 6 and enemy.get_status("poison") == 4 and enemy.get_status("weak") == 0, "Spread only printed Poison")
 	combat._resolve_card_effects(data.make_card_instance("python_reflect"),enemy)
-	check(target.get_status("poison") == 8 and enemy.get_status("poison") == 10, "Distill never spreads")
+	check(target.get_status("poison") == 6 and enemy.get_status("poison") == 8, "Distill never spreads")
+	var whirlpool_plus = data.make_card_instance("python_whirlpool",true)
+	check(whirlpool_plus.debuffs.poison == 2 and whirlpool_plus.cost == 1 and whirlpool_plus.damage == 8, "Toxic Whirlpool+ discounts the same attack")
 	combat._resolve_card_effects(data.make_card_instance("python_whirlpool"),null)
-	check(target.get_status("poison") == 14 and enemy.get_status("poison") == 16, "Area Poison applied exactly once")
+	check(target.get_status("poison") == 8 and enemy.get_status("poison") == 10, "Area Poison applied exactly once")
 	var antidote = data.make_card_instance("python_bronze")
 	combat.hand.assign([antidote])
 	combat._play_card(antidote,enemy)
-	check(player.block == 16 and enemy.get_status("poison") == 16 and combat.exhaust_pile.back().id == antidote.id, "Antivenom grants Block without consuming Poison and Exhausts")
+	check(player.block == 10 and enemy.get_status("poison") == 10 and combat.exhaust_pile.back().id == antidote.id, "Antivenom grants Block without consuming Poison and Exhausts")
 	target.add_status("weak",-target.get_status("weak"))
 	for unit in combat.enemies:
 		unit.current_intent = {"type":"defend","label":"Rest","block":0}
 	var hp = target.hp
 	await combat._run_enemy_turns()
-	check(target.get_status("poison") == 13 and target.hp == hp - 14 and target.get_status("constrict") == 6, "Poison decays normally and Constrict waits for an attack")
+	check(target.get_status("poison") == 7 and target.hp == hp - 8 and target.get_status("constrict") == 6, "Poison decays normally and Constrict waits for an attack")
 	combat._resolve_card_effects(data.make_card_instance("python_moon"),null)
 	target.current_intent = {"type":"attack","label":"Test","damage":5,"hits":3}
 	enemy.current_intent = {"type":"defend","label":"Rest","block":0}
@@ -221,5 +223,5 @@ func _check_python(combat, player, target, data) -> void:
 	before = player.hp
 	hp = target.hp
 	await combat._run_enemy_turns()
-	check(target.get_status("poison") == 13 and target.hp == hp - 13, "Emerald Moon preserves Poison while it ticks")
+	check(target.get_status("poison") == 7 and target.hp == hp - 7, "Emerald Moon preserves Poison while it ticks")
 	check(player.hp == before - 9 and target.get_status("constrict") == 0, "Multi-hit reduction and expiry")

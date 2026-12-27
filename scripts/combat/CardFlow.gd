@@ -86,6 +86,11 @@ static func exhaust(f, card: Dictionary) -> void:
 	f.exhaust_pile.append(card)
 	f.Blessings.exhaust(f)
 	f.player_view.gain_block(f.player_view.get_status("exhaust_block"))
+	if not f._starter_triggers.has("exhausted"):
+		f._starter_triggers.exhausted = true
+		var roots: int = f.player_view.get_status("deep_roots")
+		if roots > 0:
+			f._draw_cards(roots)
 
 static func empty(f) -> void:
 	var n: int = f.player_view.get_status("empty_draw")
@@ -128,14 +133,14 @@ static func choose(f, index: int) -> void:
 			"compress":
 				var j: int = f.hand.find_custom(func(other): return other.id == c.id and not other.has("batch") and not other.has("spectral") and other.has("upgrade"))
 				var other: Dictionary = f.hand.pop_at(j)
-				exhaust(f,c)
-				exhaust(f,other)
 				var copy: Dictionary = (other if other.upgraded else c).duplicate(true)
 				GameData.upgrade_card_instance(copy)
 				copy.erase("normal_cost")
 				copy.cost = 0
 				f.hand.append(copy)
 				f._newly_drawn_cards.append(copy)
+				exhaust(f,c)
+				exhaust(f,other)
 	empty(f)
 	trim(f)
 	f._check_combat_end()
@@ -164,6 +169,15 @@ static func pair(f, index := -1) -> Array:
 			return slots
 	return []
 
+# A drag chooses both actual copies, even if a third copy has an upgrade.
+static func exact_pair(f, first: int, second: int) -> Array:
+	if first == second or mini(first,second) < 0 or maxi(first,second) >= f.hand.size(): return []
+	var a: Dictionary = f.hand[first]
+	var b: Dictionary = f.hand[second]
+	if a.has("batch") or b.has("batch") or a.id != b.id: return []
+	if not a.has("fuse") or a.fuse != b.get("fuse"): return []
+	return [mini(first,second),maxi(first,second)]
+
 static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
 	var result: Dictionary = (b if b.get("upgraded",false) else a).duplicate(true)
 	for key in ["fuse","replicate","retain","normal_cost","starlit","upgrade","exhaust"]:
@@ -174,7 +188,6 @@ static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
 			result.name = "United Shield"
 			result.block = a.block + b.block + 5
 			result.draw = 2
-			result.exhaust = true
 		"tunnel":
 			result.name = "Tunnel Collapse"
 			result.target = "all_enemies"
@@ -190,7 +203,6 @@ static func fuse(f, matches: Array) -> void:
 	var a: Dictionary = f.hand.pop_at(matches[0])
 	var result := fused(a,b)
 	f.hand.insert(matches[0],result)
-	f._newly_drawn_cards.append(result)
 	f._entries.append("%s → %s" % [a.name,result.name])
 	f._refresh_all_ui()
 

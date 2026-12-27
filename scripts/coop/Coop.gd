@@ -984,6 +984,10 @@ func _apply_action(data: Array, guest: Dictionary) -> void:
 		return
 	var idx := int(data[3])
 	var aim := int(data[4])
+	# For a fusion the second index is another hand slot, never an enemy.
+	if data[2] == "fuse_cards":
+		if aim >= 0: remote._fuse_pair(idx, aim)
+		return
 	var target: FighterView = null
 	if aim >= 0 and aim < local.enemies.size():
 		target = local.enemies[aim]
@@ -1093,7 +1097,6 @@ func _sync(data: Array) -> void:
 	var confirmed: bool = pending and data[0] == sequence
 	if confirmed or new_turn or data[2].combat_over:
 		pending = false
-		local._cancel_targeting()
 	if confirmed:
 		if data[2].attacks_played_this_turn > local.attacks_played_this_turn:
 			local.player_view.play_attack_lunge(1.0)
@@ -1120,6 +1123,7 @@ func _sync(data: Array) -> void:
 		_sync_fighter(local.enemies[i], data[4][i])
 	_show_party(data[5], data[6])
 	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
+		local._cancel_targeting()
 		_restore(local, HAND, data[2])
 		if local.combat_over:
 			if local.player_view.dead or not local._living_enemies().is_empty():

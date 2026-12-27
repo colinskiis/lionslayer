@@ -49,7 +49,14 @@ func _prepare_opener(test_balance: bool) -> void:
 			["rake_and_run", "bramble_guard", "darting_pounce"],
 		]
 		for id in openers[slot]:
-			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
+			var card = root.get_node("GameData").make_card_instance(id)
+			if slot == 2: card.opening = true
+			run.add_card_to_deck(card)
+		if slot == 2:
+			# Mixed deck to check that the host restores Prowl+ from a guest's upgrade.
+			run.add_card_to_deck(root.get_node("GameData").make_card_instance("predator_stance", true))
+			for i in 2:
+				run.add_card_to_deck(root.get_node("GameData").make_card_instance("shielding_dash"))
 	if test_balance and slot == 3:
 		run.deck.clear()
 		run.add_relic("opal_husk")
@@ -240,7 +247,7 @@ func _test() -> void:
 		print("SPLIT VOTE PASS")
 	while not net.fighting or not screen.is_player_turn:
 		await process_frame
-	assert(run.hp == before_tusk - (6 if slot == 1 else 0) and screen.player_view.hp == run.hp)
+	assert(run.hp == before_tusk - (9 if slot == 1 else 0) and screen.player_view.hp == run.hp)
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
 	var original_hand = screen.hand.duplicate(true)
 	var original_energy = screen.energy
@@ -389,7 +396,7 @@ func _test() -> void:
 	if host:
 		var victim = screen.teammates.filter(func(member): return member.run_state.hero_id == ["shark", "chimp", "anteater"][count - 2]).front()
 		if count == 2:
-			victim.run_state.hp = 6
+			victim.run_state.hp = 9
 			screen.start_combat(screen.current_enemy_ids, "combat")
 			assert(screen.combat_over and victim.combat_over and screen.turn_number == 0 and victim.turn_number == 0)
 			assert(victim.run_state.hp == 0 and victim.run_state.report.cause == "Splintered Tusk")
@@ -520,7 +527,7 @@ func _check_python_guest() -> void:
 		assert(screen.hand.size() == 5)
 		for id in ["python_veil","python_moon","python_dew","python_bronze","python_constrict"]:
 			await _play_named(id)
-		assert(player.block == 9 and screen.enemies[0].get_status("poison") == 3)
+		assert(player.block == 8 and screen.enemies[0].get_status("poison") == 2)
 		assert(screen.enemies[0].get_status("constrict") == 6 and player.get_status("emerald_moon") == 1)
 		assert(screen.discard_pile.any(func(card): return card.name == "Silver Scales" and card.block == 7))
 		assert(screen.exhaust_pile.back().id == "python_bronze")
@@ -528,9 +535,9 @@ func _check_python_guest() -> void:
 	if host:
 		var snake = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
 		while not snake.turn_ready: await process_frame
-		assert(snake.player_view.block == 9 and snake.energy == 0)
+		assert(snake.player_view.block == 8 and snake.energy == 0)
 		assert(snake.player_view.get_status("emerald_moon") == 1 and screen.player_view.get_status("emerald_moon") == 0)
-		assert(screen.enemies[0].get_status("poison") == 3 and screen.enemies[0].get_status("constrict") == 6)
+		assert(screen.enemies[0].get_status("poison") == 2 and screen.enemies[0].get_status("constrict") == 6)
 		assert(snake.discard_pile.any(func(card):return card.name == "Silver Scales" and not card.has("shed")))
 		print("PYTHON GUEST PASS")
 
@@ -581,10 +588,30 @@ func _check_shared_scent() -> void:
 		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
 		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
 		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse" and c.damage == 16))
-		assert(ant.exhaust_pile.any(func(c): return c.name == "United Shield"))
+		assert(ant.discard_pile.any(func(c): return c.name == "United Shield"))
 		print("GUEST FUSION AND SPECTRAL CHAIN PASS")
+		# Send a new hand to this guest while the other seats wait.
+		ant._on_end_turn_pressed() # Undo ready so the guest can play the new hand.
+		ant._starter_triggers.clear() # The spectral copy already Exhausted in the previous test.
+		ant.hand.clear()
+		for id in ["deep_roots","bloodlust","blood_pact","anteater_blood_pool","anteater_red_eclipse"]:
+			ant.hand.append(root.get_node("GameData").make_card_instance(id))
+		ant.energy = 3
+		ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
+		var hp_before = ant.player_view.hp
+		net._publish()
+		while not ant.turn_ready: await process_frame
+		assert(ant.hand.size() == 1 and ant.hand.front().id == "anteater_strike")
+		assert(ant.player_view.get_status("strength") == 2 and ant.player_view.hp == hp_before - 7)
+		assert(screen.player_view.get_status("strength") == 0 and not screen._starter_triggers.has("paid_hp"))
+		ant._commit_end_turn()
+		assert(ant.player_view.hp == hp_before - 5 and ant.run_state.hp == ant.player_view.hp)
+		print("GUEST ANTEATER POWERS PASS")
 	elif slot == 2:
 		while enemy.max_hp != 500: await process_frame
+		var first = screen.hand.front()
+		assert(screen.hand.size() == 5 and first.id == "predator_stance" and first.upgraded and first.cost == 0 and first.opening)
+		print("GUEST PROWL+ OPENING PASS")
 		await _play_named("rake_and_run")
 		await _play_named("bramble_guard")
 		await _play_named("darting_pounce")
@@ -602,7 +629,13 @@ func _check_shared_scent() -> void:
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
 		screen._on_end_turn_pressed()
 		while net.pending or screen.turn_number != 2 or not screen._fuse_btn.visible: await process_frame
-		screen._fuse_pair(7)
+		var source = screen._hand_widgets[7]
+		var target = screen._hand_widgets[8]
+		var drop: Vector2 = target.get_global_transform() * (target.size * 0.5)
+		screen._on_card_pressed(source, source.get_global_transform() * (source.size * 0.5))
+		screen._finish_card_drag(drop)
+		assert(screen._fusion.slots == [7, 8] and not net.pending)
+		screen._fusion.accept.pressed.emit()
 		while net.pending: await process_frame
 		assert(screen.hand[7].name == "Moss Queen")
 		await _play_named("anteater_moss_mantle")
@@ -611,17 +644,24 @@ func _check_shared_scent() -> void:
 		while net.pending: await process_frame
 		assert(screen.hand[1].name=="United Shield" and screen._fuse_btn.visible)
 		screen._fuse_btn.pressed.emit()
+		screen._fusion.accept.pressed.emit()
 		while net.pending: await process_frame
 		assert(screen.hand.size() == 5 and not screen._fuse_btn.visible)
 		await _play_named("tiger_open_season")
 		await _play_named("tiger_dread_call")
 		await _play_named("tunnel_rush")
 		await _play_named("anteater_shale_coat")
-		assert(screen.player_view.block == 15 and screen.exhaust_pile.back().name == "United Shield")
+		assert(screen.player_view.block == 15 and screen.discard_pile.back().name == "United Shield")
 		await _play_named("eagle_white_volley")
 		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
 		await _play_named("eagle_white_volley")
 		assert(screen.energy == 0 and screen.hand.any(func(c):return c.get("spectral",false) and c.cost == 1))
+		screen._on_end_turn_pressed()
+		while net.pending or not screen.hand.any(func(c): return c.id == "deep_roots"): await process_frame
+		for id in ["deep_roots","bloodlust","blood_pact","anteater_blood_pool","anteater_red_eclipse"]:
+			await _play_named(id)
+		assert(screen.hand.size() == 1 and screen.hand.front().id == "anteater_strike")
+		assert(screen.player_view.get_status("strength") == 2)
 		screen._on_end_turn_pressed()
 
 func _guest_pick(kind: String, id: String) -> void:

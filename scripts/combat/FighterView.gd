@@ -89,6 +89,9 @@ const STATUS_INFO := {
 	"hunt_draw": {"icon_id":"vulnerable", "label":"Open Season", "desc":"Draw X per Attack card against a Vulnerable enemy."},
 	"fortified": {"icon_id":"plating", "desc":"Keep up to X Block between turns."},
 	"forage": {"icon_id": "regen", "desc": "Gain X Strength the first time you heal each turn."},
+	"deep_roots": {"icon_id": "regen", "label": "Deep Roots", "desc": "Draw X cards the first time you Exhaust a card each turn."},
+	"bloodlust": {"icon_id": "strength", "label": "Bloodlust", "desc": "Gain X Strength the first time you pay HP for a card each turn."},
+	"blood_pact": {"icon_id": "regen", "label": "Blood Pact", "desc": "At turn end, heal X HP if you paid HP for a card this turn."},
 	"blood_guard": {"icon_id": "metallicize", "desc": "Gain X Block whenever you pay HP for a card."},
 	"crystal_guard": {"icon_id": "plating", "desc": "Gain X Block with each Crystal burst."},
 	"crystal": {"color": Color("d599ff"), "desc": KeywordTooltip.KEYWORD_DEFS.Crystal.desc},
@@ -691,7 +694,7 @@ func update_ui() -> void:
 			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
 		if k == "prowl_discount":
 			lbl.text = "Next Attack −%d" % val
-		if k in ["prowl", "twin_fangs", "forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
+		if k in ["prowl", "twin_fangs", "forage", "deep_roots", "bloodlust", "blood_pact", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
 			lbl.text = "%s %d" % [info.get("label",k.capitalize()), val]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)

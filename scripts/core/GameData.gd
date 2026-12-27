@@ -7,7 +7,7 @@ const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
 const ANT_COST := 3
-const TUSK_HP_LOSS := 6
+const TUSK_HP_LOSS := 9
 
 var HEROES: Dictionary = {}
 var CARDS: Dictionary = {}
@@ -93,7 +93,7 @@ func _init_heroes() -> void:
 			"description": "Strike the same enemy again this turn to activate Combo. Use Prowl to turn Skills into cheaper Attacks. Exploit Vulnerable for crushing blows.",
 			"starter_deck": [
 				"tiger_strike", "tiger_strike", "tiger_strike", "tiger_strike", "bleed_slash",
-				"tiger_defend", "tiger_defend", "tiger_defend", "tiger_defend",
+				"tiger_boulder_lift", "tiger_defend", "tiger_defend", "tiger_defend",
 				"rending_claw"
 			]
 		},
@@ -182,8 +182,8 @@ func _init_heroes() -> void:
 			"accent": Color(0.84, 0.59, 0.33),
 			"description": "Start with 2 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
 			"starter_deck": [
-				"anteater_strike", "anteater_strike", "split_patrol", "tongue_snap",
-				"anteater_defend", "anteater_defend", "anteater_shale_coat", "anteater_shale_coat",
+				"tunnel_rush", "anteater_strike", "split_patrol", "tongue_snap",
+				"anteater_moss_mantle", "anteater_defend", "anteater_shale_coat", "anteater_shale_coat",
 				"mound_rake", "root_supper", "clay_wall"
 			],
 		},
@@ -298,7 +298,7 @@ func _init_cards() -> void:
 			"id": "predator_stance", "name": "Prowl", "hero": "tiger", "type": "power", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
 			"buffs": {"prowl": 1},
-			"upgrade": {"cost": 0}
+			"upgrade": {"cost": 0, "opening": true}
 		},
 		{
 			"id": "crimson_frenzy", "name": "Crimson Frenzy", "hero": "tiger", "type": "attack", "rarity": "uncommon",
@@ -956,7 +956,7 @@ func _init_cards() -> void:
 			"damage": 7, "debuffs": {"weak": 2}, "upgrade": {"damage": 10},
 		},
 		{
-			"id": "twin_talons", "name": "Twin Talons", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"id": "twin_talons", "name": "Twin Talons", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_twin_talons.png",
 			"damage": 4, "hits": 2, "damage_per_exhaust": 1, "upgrade": {"damage": 6},
 		},
@@ -1061,6 +1061,21 @@ func _init_cards() -> void:
 			"cost": 1, "target": "self", "art": ART_CARD + "anteater_forage.png",
 			"block": 5, "special": "heal_from_exhaust", "special_val": 10, "exhaust": true,
 			"upgrade": {"block": 8, "special_val": 14},
+		},
+		{
+			"id": "deep_roots", "name": "Deep Roots", "hero": "anteater", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_deep_forage.png",
+			"buffs": {"deep_roots": 1}, "upgrade": {"buffs": {"deep_roots": 2}},
+		},
+		{
+			"id": "bloodlust", "name": "Bloodlust", "hero": "anteater", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "anteater_blood.png",
+			"buffs": {"bloodlust": 1}, "upgrade": {"buffs": {"bloodlust": 2}},
+		},
+		{
+			"id": "blood_pact", "name": "Blood Pact", "hero": "anteater", "type": "power", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "anteater_armor.png",
+			"buffs": {"blood_pact": 2}, "upgrade": {"buffs": {"blood_pact": 3}},
 		},
 		{
 			"id": "earthen_armor", "name": "Earthen Armor", "hero": "anteater", "type": "power", "rarity": "uncommon",
@@ -1433,6 +1448,9 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
+				"deep_roots": parts.append("The first time you Exhaust a card each turn, draw %d %s." % [val, "card" if val == 1 else "cards"])
+				"bloodlust": parts.append("The first time you pay HP for a card each turn, gain %d Strength." % val)
+				"blood_pact": parts.append("At turn end, heal %d HP if you paid HP for a card this turn." % val)
 				"blood_guard":
 					parts.append("Whenever you pay HP for a card, gain %d Block." % val)
 				"crystal_guard":
@@ -1578,6 +1596,9 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
+				"deep_roots": parts.append("The first time you Exhaust a card each turn, draw %d %s." % [val, "card" if val == 1 else "cards"])
+				"bloodlust": parts.append("The first time you pay HP for a card each turn, gain %d Strength." % val)
+				"blood_pact": parts.append("At turn end, heal %d HP if you paid HP for a card this turn." % val)
 				"blood_guard":
 					parts.append("Whenever you pay HP for a card, gain %d Block." % val)
 				"crystal_guard":

@@ -213,10 +213,10 @@ const SETS := {
 			{"id": "anteater_berry_pouch", "name": "Berry Pouch", "tile": 4, "rarity": "common", "cost": 0, "heal": 3, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"heal": 5}},
 			{"id": "anteater_nectar_sip", "name": "Nectar Sip", "tile": 5, "rarity": "uncommon", "cost": 0, "buffs": {"regen": 2}, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"buffs": {"regen": 3}}},
 			{"id": "anteater_beetle_feast", "name": "Beetle Feast", "tile": 6, "rarity": "uncommon", "cost": 1, "damage": 5, "hits": 2, "heal": 3, "exhaust": true, "type": "attack", "target": "enemy", "upgrade": {"damage": 7}},
-			{"id": "anteater_rich_soil", "name": "Rich Soil", "tile": 7, "rarity": "uncommon", "cost": 2, "damage": 9, "target": "all_enemies", "damage_per_exhaust": 2, "type": "attack", "upgrade": {"damage": 14}},
+			{"id": "anteater_rich_soil", "name": "Rich Soil", "tile": 7, "rarity": "uncommon", "cost": 2, "damage": 9, "target": "all_enemies", "damage_per_exhaust": 3, "type": "attack", "upgrade": {"damage": 14}},
 			{"id": "anteater_taproot", "name": "Taproot", "tile": 8, "rarity": "uncommon", "cost": 1, "buffs": {"exhaust_block": 3}, "type": "power", "target": "self", "upgrade": {"buffs": {"exhaust_block": 5}}},
 			{"id": "anteater_fruit_basket", "name": "Fruit Basket", "tile": 9, "rarity": "rare", "cost": 1, "type": "power", "target": "self", "buffs": {"forage": 1}, "upgrade": {"buffs": {"forage": 2}}},
-			{"id": "anteater_full_larder", "name": "Full Larder", "tile": 10, "rarity": "rare", "cost": 2, "buffs": {"exhaust_replay": 1}, "type": "power", "target": "self", "upgrade": {"cost": 1}},
+			{"id": "anteater_full_larder", "name": "Full Larder", "tile": 10, "rarity": "rare", "cost": 1, "buffs": {"exhaust_replay": 1}, "type": "power", "target": "self", "upgrade": {"cost": 0}},
 		],
 		"Blood Price": [
 			{"id": "anteater_red_eclipse", "name": "Red Eclipse", "tile": 11, "rarity": "common", "cost": 0, "health_cost": 4, "buffs": {"strength": 1}, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"health_cost": 3}},

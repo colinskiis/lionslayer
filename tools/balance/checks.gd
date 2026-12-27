@@ -193,7 +193,7 @@ static func run_all(bot):
 	var original_pair = s.checkpoint()
 	var fuse = fusion.actions().filter(func(a):return a.kind == "fuse").front()
 	fusion.apply(fuse)
-	assert(f.hand.size() == 3 and f.hand[0].draw == 2 and f.hand[0].block == 15 and f.hand[0].exhaust)
+	assert(f.hand.size() == 3 and f.hand[0].draw == 2 and f.hand[0].block == 15 and not f.hand[0].get("exhaust",false))
 	s.resume(original_pair)
 	f._play_card(f.hand[2],null)
 	var pending = s.checkpoint()
@@ -280,6 +280,14 @@ static func run_all(bot):
 	s.resume(poisoned)
 	assert(s.checkpoint() == poisoned)
 	tests.append("Golden Spiral counts only its owner's deck and protects only that hero")
+
+	bot._scenario("tiger", ["lioness_scout","lioness_scout"], [], [])
+	python = f.teammates[2]
+	python.hand = bot._cards(["python_whirlpool+"])
+	python._play_card(python.hand[0], null)
+	assert(f.enemies.size() == 2 and f.enemies.all(func(e): return e.get_status("poison") == 2))
+	assert(python.exhaust_pile.back().id == "python_whirlpool")
+	tests.append("Toxic Whirlpool+ applies 2 Poison to each shared enemy and Exhausts")
 
 	bot.config.allies = ["armadillo","anteater","python"]
 	bot._scenario("tiger",["boss_lion_emperor"],[],[])

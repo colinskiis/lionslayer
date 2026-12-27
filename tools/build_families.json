@@ -25,8 +25,8 @@
     "Rapid Attacks": ["frost_bite","hamstring","pack_frenzy"]
   },
   "anteater": {
-    "Forage": ["grub_hunt","hollow_log","bramble_clay","split_the_mound","twin_talons","deep_forage","dig_in","feast_below"],
-    "Blood Price": ["bloodied_hooks","pay_in_blood","last_reserves","earthen_armor"],
+    "Forage": ["grub_hunt","hollow_log","bramble_clay","split_the_mound","twin_talons","deep_forage","dig_in","feast_below","deep_roots"],
+    "Blood Price": ["bloodied_hooks","pay_in_blood","last_reserves","earthen_armor","bloodlust","blood_pact"],
     "Colony": ["tongue_snap","clay_wall","split_patrol","colony_quake","red_rally","black_watch","fire_line","royal_nursery","scout_column","tunnel_rush","homeward_hook","soldier_swarm","living_bridge","queen_march"]
   },
   "duo": {

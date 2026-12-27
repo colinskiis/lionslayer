@@ -9,6 +9,7 @@ var _streams: Dictionary = {}
 var _pools: Dictionary = {} # sfx_name -> Array[AudioStream] (multi-sample CC0 Foley pools)
 var _last_pool_idx: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _fusion_player: AudioStreamPlayer
 var _next_player: int = 0
 const ACTS := ["savanna", "canyon", "mangroves", "ash", "citadel"]
 const BOSSES := ["warden", "jaguar", "queen", "marshal", "emperor"]
@@ -39,6 +40,8 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	_fusion_player = AudioStreamPlayer.new()
+	add_child(_fusion_player)
 	for bus in [MUSIC, AIR]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -75,6 +78,7 @@ func _apply_volumes() -> void:
 	var mus_db := -80.0 if mus_lin <= 0.001 else (linear_to_db(mus_lin) - 5.0)
 	var amb_db := -80.0 if amb_lin <= 0.001 else (linear_to_db(amb_lin) - 13.0)
 
+	_fusion_player.volume_db = sfx_db - 9.0
 	for p in _players:
 		p.volume_db = sfx_db
 	if _stinger:
@@ -120,7 +124,19 @@ func set_fullscreen(enabled: bool) -> void:
 	if DisplayServer.get_name() != "headless":
 		get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
 
+func set_fusion_hover(active: bool) -> void:
+	if not active:
+		_fusion_player.stop()
+		return
+	if not _fusion_player.stream:
+		var shimmer := _make_chord_shimmer([660.0, 990.0], 1.2)
+		shimmer.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		shimmer.loop_end = int(shimmer.data.size() / 2)
+		_fusion_player.stream = shimmer
+	_fusion_player.play()
+
 func stop_all() -> void:
+	_fusion_player.stop()
 	stop_score()
 	for player in _players:
 		player.stop()

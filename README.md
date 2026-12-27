@@ -164,7 +164,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
   - **Rivercoil (Python)** — Suppress attacks with Constrict, evolve cards with Shed or spread Poison with Venom.
-  - **Bengal Ravager (Tiger)** — Combo, Prowl, Vulnerable. **Prowl** is a Power. Each Skill reduces the cost of your next Attack this turn by 1, down to zero. Any Attack spends the discount, including free and X-cost Attacks. X still spends your available Energy. **Twin Fangs** repeats the next Attack this turn for free. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
+  - **Bengal Ravager (Tiger)** — Combo, Prowl, Vulnerable. Tiger starts with **Boulder Lift**, which grants 7 Block and makes the next Attack this turn cost 1 less. **Prowl** is a Power. Each Skill reduces the cost of your next Attack this turn by 1, down to zero. **Prowl+** costs 0 and starts in your opening hand. Any Attack spends the discount, including free and X-cost Attacks. X still spends your available Energy. **Twin Fangs** repeats the next Attack this turn for free. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
   - **Canopy Trickster (Chimpanzee)** — The starting deck includes Sap Toss and two copies of Agile Feint. Choose **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
   - **Sky Talon (Eagle)** — **Soar** for harder hits, **Cycling** for empty-hand bonuses, or **Foresight** to see and play the top card.
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge**, **Transform** or **Armor & Thorns**.
@@ -178,11 +178,13 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 
 ### Combining and replaying cards
 
-The Anteater starts with two copies of **Shield Ants**. When you play Shield Ants, Tunnel Ants or Moss Ants, a copy goes to your discard pile. Each can make six copies per combat. With two matching cards in hand, choose **Fuse pair** to combine them for the rest of combat. You can choose which pair if several are available. Fused cards cost 0 and stop making copies. Tunnel Collapse and Moss Queen go to discard after play.
+The Anteater starts with two copies of **Shield Ants**, one **Tunnel Ants** and one **Moss Ants**. When you play Shield Ants, Tunnel Ants or Moss Ants, a copy goes to your discard pile. Each can make six copies per combat. Drag one matching Ant card onto another in your hand. A glow and a soft chime indicate a match. Drop to preview the result, then choose **Fuse** to combine those two copies for the rest of combat. You can also use **Fuse pair**. Fused cards cost 0 and stop making copies. All three fused cards go to discard after play.
 
-* **Shield Ants → United Shield** grants 15 Block (17 or 19 with upgrades), draws 2 cards and Exhausts.
+* **Shield Ants → United Shield** grants 15 Block (17 or 19 with upgrades) and draws 2 cards every time you play it.
 * **Tunnel Ants → Tunnel Collapse** deals 16 damage to all enemies, plus 2 for each upgraded half. Tunnel Ants deals 4 damage (6 upgraded).
 * **Moss Ants → Moss Queen** recruits 9 Ants and grants 1 Energy.
+* **Deep Roots** draws 1 card (2 upgraded) the first time you Exhaust a card each turn. **Twin Talons** is common. **Rich Soil** deals 3 extra damage per card in Exhaust. **Full Larder** costs 1 Energy (0 upgraded).
+* **Bloodlust** grants 1 Strength (2 upgraded) the first time you pay HP for a card each turn. **Blood Pact** heals 2 HP (3 upgraded) at turn end if you paid HP for a card that turn. Each player tracks payments separately. Damage from enemies and relics does not count.
 * **Feast Below** lets the Anteater Exhaust two matching cards to receive one upgraded, free copy for this combat. **Dig In** lets you replay an exhausted Attack. **Full Larder** automatically replays the most recently exhausted eligible Attack at turn start. Each Attack can be replayed once.
 * **White Volley** gives the Eagle a Spectral Volley. Each spectral shot costs 1 Energy and creates another. Unused spectral shots Exhaust at turn end.
 
@@ -200,7 +202,7 @@ Python has ten reward cards in each build. Mix them freely.
 
 - **Constrict** reduces the enemy’s next Attack. Constrict 6 on a 5 × 3 attack prevents 6 total damage, leaving hits of 0, 4 and 5. It waits through non-attacking moves. Golden Spiral counts copies that apply Constrict in your permanent deck.
 - **Shed** evolves a card when you play it. Young Fang grows from 6 to 11 to 18 damage. Quick Molt advances cards in hand, and Rebirth also reaches the draw and discard piles. River Shrine grants Block each time a card evolves, as does Opal Husk. Forms reset after combat.
-- **Venom** builds Poison. Emerald Moon stops enemy Poison from decreasing. Contagion spreads the printed Poison of single-target cards once to every enemy. Damage, Weak and Distill still affect only the selected target. Antivenom grants Block equal to that enemy’s Poison and Exhausts.
+- **Venom** builds Poison. Venom Drop applies 2 Poison (4 upgraded) and 1 Weak. Toxic Whirlpool deals 8 damage and applies 2 Poison to each enemy. Emerald Moon stops enemy Poison from decreasing. Contagion spreads the printed Poison of single-target cards once to every enemy. Damage, Weak and Distill still affect only the selected target. Antivenom grants Block equal to that enemy’s Poison and Exhausts.
 
 In co-op, Constrict protects each player and expires after the entire enemy attack. Emerald Moon preserves the party’s shared Poison. Contagion, Shed, Block and reshuffle bonuses belong to the player who triggered them.
 
@@ -208,7 +210,7 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 
 ### Splintered Tusk, Climb and Soar
 
-* **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. Its owner loses 6 HP at the start of each combat, before the first turn. This bypasses Block and Slash and can be lethal.
+* **Splintered Tusk** gives 1 extra Energy every turn and counts toward the recurring Energy cap. Its owner loses 9 HP at the start of each combat, before the first turn. This bypasses Block and Slash and can be lethal.
 * **Climb** grants 25%, 50% or 75% dodge per hit for playing one, two or three Climb cards this turn. If Climb carries over, dodge starts at 25% and the first play refreshes it. Canopy Knot adds 5 Block on the first Climb play each turn.
 * **Soar** adds 2 damage per hit per stack. Each Attack spends 1 Soar after all hits unless the card says otherwise. Dive Bomb, Cloudbreak and Solar Wheel spend all Soar for an extra 4 damage per stack on top of the regular bonus. Gain up to 5 Block from remaining stacks at turn end. Soar carries over without decay. Storm Plume grants 4 Block for the first area Attack each turn.
 

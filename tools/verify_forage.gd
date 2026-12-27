@@ -35,6 +35,7 @@ func _check() -> void:
 	_check_replay()
 	_check_compression()
 	_check_colony()
+	_check_powers()
 	check(run.deck == deck and run.max_hp == hp, "Temporary cards changed Living Deck or the permanent deck")
 	fight.stop_combat()
 	main.queue_free()
@@ -108,9 +109,9 @@ func _check_top_exhaust() -> void:
 	var guard = fight.enemies[1]
 	var boss_hp: int = boss.hp
 	var guard_hp: int = guard.hp
-	check(fight._calc_hit_damage(soil, boss) == 15, "Rich Soil preview missed the Exhaust pile")
+	check(fight._calc_hit_damage(soil, boss) == 18, "Rich Soil preview missed the Exhaust pile")
 	fight._play_card(soil, null)
-	check(boss.hp == boss_hp - 15 and guard.hp == guard_hp - 15, "Rich Soil bonus should hit all enemies")
+	check(boss.hp == boss_hp - 18 and guard.hp == guard_hp - 18, "Rich Soil bonus should hit all enemies")
 
 func _check_replay() -> void:
 	_start()
@@ -170,3 +171,44 @@ func _check_colony() -> void:
 	_start()
 	fight._play_card(_give("tunnel_rush"), fight.enemies[0])
 	check(fight.discard_pile.size() == 2, "Replication limit carried over to the next fight")
+
+func _check_powers() -> void:
+	for id in ["tunnel_rush", "anteater_moss_mantle"]:
+		check(run.deck.filter(func(c): return c.id == id).size() == 1, "Missing starting " + id)
+	check("twin_talons" in data.get_reward_card_pool("anteater","common"), "Twin Talons should be common")
+	for plus in [false, true]:
+		_start()
+		var level := 2 if plus else 1
+		check(data.make_card_instance("anteater_full_larder", plus).cost == 2 - level, "Full Larder cost")
+		fight._play_card(_give("deep_roots", plus), null)
+		for i in 6: fight.draw_pile.append(data.make_card_instance("anteater_strike"))
+		fight.Flow.exhaust(fight, data.make_card_instance("root_supper"))
+		fight.Flow.exhaust(fight, data.make_card_instance("root_supper"))
+		check(fight.hand.size() == level, "Deep Roots should draw on just the first Exhaust")
+		fight._commit_end_turn()
+		fight._start_player_turn()
+		fight.hand.clear()
+		for i in 2: fight.draw_pile.append(data.make_card_instance("anteater_strike"))
+		fight._play_card(_give("anteater_berry_pouch"), null)
+		check(fight.hand.size() == level, "Deep Roots should refresh next turn")
+
+		_start()
+		var before: int = fight.player_view.hp
+		fight._play_card(_give("bloodlust", plus), null)
+		fight._play_card(_give("blood_pact", plus), null)
+		for i in 2:
+			var attack := _give("anteater_crimson_hooks")
+			var target = fight.enemies[1]
+			var hp_before: int = target.hp
+			var preview: int = fight._calc_hit_damage(attack, target)
+			fight._play_card(attack, target)
+			check(preview == 8 + level and target.hp == hp_before - preview, "Bloodlust preview and damage should agree")
+		check(fight.player_view.get_status("strength") == level and run.hp == before - 6, "Bloodlust should trigger once")
+		fight._commit_end_turn()
+		check(run.hp == before - 6 + level + 1 and fight.player_view.hp == run.hp, "Blood Pact should heal once")
+		fight._start_player_turn()
+		var paid: int = run.hp
+		fight._lose_hero_hp(2)
+		run.hp = fight.player_view.hp
+		fight._commit_end_turn()
+		check(run.hp == paid - 2 and fight.player_view.get_status("strength") == level, "Other HP loss should not count")

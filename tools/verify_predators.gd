@@ -129,7 +129,16 @@ func _check() -> void:
 	quit(int(failures > 0))
 
 func _check_prowl(fight, data, foes) -> void:
+	var run = fight.run_state
+	var base = data.make_card_instance("predator_stance")
+	var upgraded = run.BlessingCards.restore({"id":base.id, "upgraded":true})
+	check(base.cost == 1 and not base.get("opening", false), "Base Prowl should draw normally")
+	check(upgraded.cost == 0 and upgraded.get("opening", false), "Prowl+ should open for free after a save or LAN restore")
+	check(data.get_card_description_bbcode(upgraded).contains("Opening hand") and not data.get_card_description(base).contains("Opening hand"), "Show opening hand on Prowl+ only")
+	run.deck.append(upgraded)
 	fight.start_combat(foes, "combat")
+	run.deck.pop_back()
+	check(fight.hand.size() == 5 and fight.hand[0].id == base.id and fight.hand[0].upgraded, "Prowl+ should take a normal opening slot")
 	var player = fight.player_view
 	var enemy = fight.enemies[0]
 	enemy.hp = 500

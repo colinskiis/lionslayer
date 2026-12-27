@@ -71,10 +71,10 @@ const CARDS := [
 	{"id":"python_reflect", "name":"Distill", "build":"Venom", "rarity":"uncommon", "cost":1, "target":"enemy", "special":"multiply_poison", "special_val":2, "exhaust":true, "upgrade":{"cost":0}},
 	{"id":"python_bronze", "name":"Antivenom", "build":"Venom", "rarity":"uncommon", "cost":1, "target":"enemy", "antivenom":true, "exhaust":true, "upgrade":{"cost":0}},
 	{"id":"python_ambush", "name":"Mist Ambush", "build":"Venom", "rarity":"common", "cost":1, "damage":7, "bonus_if":"poison", "bonus_damage":9, "upgrade":{"bonus_damage":14}},
-	{"id":"python_dew", "name":"Venom Drop", "build":"Venom", "rarity":"common", "cost":0, "target":"enemy", "debuffs":{"poison":3, "weak":1}, "upgrade":{"debuffs":{"poison":5}}},
+	{"id":"python_dew", "name":"Venom Drop", "build":"Venom", "rarity":"common", "cost":0, "target":"enemy", "debuffs":{"poison":2, "weak":1}, "upgrade":{"debuffs":{"poison":4}}},
 	{"id":"python_vines", "name":"Vine Runner", "build":"Venom", "rarity":"common", "cost":1, "damage":3, "hits":3, "block":4, "upgrade":{"damage":5}},
 	{"id":"python_descent", "name":"Contagion", "build":"Venom", "rarity":"uncommon", "cost":1, "target":"self", "power":true, "buffs":{"contagion":1}, "upgrade":{"cost":0}},
-	{"id":"python_whirlpool", "name":"Toxic Whirlpool", "build":"Venom", "rarity":"rare", "cost":2, "damage":8, "target":"all_enemies", "debuffs":{"poison":6}, "exhaust":true, "upgrade":{"cost":1}},
+	{"id":"python_whirlpool", "name":"Toxic Whirlpool", "build":"Venom", "rarity":"rare", "cost":2, "damage":8, "target":"all_enemies", "debuffs":{"poison":2}, "exhaust":true, "upgrade":{"cost":1}},
 	{"id":"python_moon", "name":"Emerald Moon", "build":"Venom", "rarity":"rare", "power":true, "cost":2, "buffs":{"emerald_moon":1}, "upgrade":{"cost":1}},
 	{"id":"python_stream", "name":"Venom Flow", "build":"Venom", "rarity":"common", "cost":1, "target":"enemy", "debuffs":{"poison":4}, "draw":1, "upgrade":{"draw":2}},
 ]
