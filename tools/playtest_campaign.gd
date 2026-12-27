@@ -5,7 +5,7 @@ const PythonDeck = preload("res://scripts/core/PythonCards.gd")
 const BUILDS := {
 	"tiger": {
 		"Combo": ["bleed_slash", "hemorrhage", "king_slayer", "primal_wrath"],
-		"Strength": ["predator_stance", "apex_fury", "apex_predator", "crimson_frenzy", "ferocious_swipe"],
+		"Prowl": ["predator_stance", "apex_fury", "apex_predator", "savage_bite", "primal_roar", "battle_trance"],
 		"Vulnerable": [ "maul", "hunters_mark", "intimidate", "reckless_charge"],
 	},
 	"chimp": {
@@ -270,11 +270,12 @@ func _card_value(card: Dictionary) -> float:
 	if card.get("special") in ["replay", "pursuit"]:
 		value += 3.0
 	var buff_values := {
+		"prowl": 19.0, "prowl_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
 		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
-		"slither": 2.6, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
+		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
-		"thousand_cuts": 5.2, "noxious": 6.0, "venom": 8.5, "regen": 2.5, "artifact": 1.0,
+		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
 	}
 	for status in buffs:
 		value += float(buff_values.get(status, 0.0)) * int(buffs[status])
@@ -298,9 +299,11 @@ func _card_value(card: Dictionary) -> float:
 			value += 4.0
 		"climb_counter":
 			value += 2.5
-	# Only count a fraction of the bonus when drafting a spender.
-	if card.has("constrict") or card.has("shed"):
-		value += PythonDeck.BONUS * 0.45
+	value += 0.8 * int(card.get("constrict", 0)) * (1.4 if area else 1.0)
+	if card.has("shed"): value += 3.5
+	if card.has("advance"): value += 4.0 * mini(4, run.deck.filter(func(c):return c.has("shed")).size())
+	if card.has("antivenom"): value += 10.0
+	if special == "squeeze": value += 4.0
 	if card.get("cleanse", false): value += 3.0
 	if card.get("bonus_if") == "poison": value += 0.5 * int(card.bonus_damage)
 	if card.has("colony"):
@@ -314,16 +317,22 @@ func _draft_value(card: Dictionary) -> float:
 	var value := _card_value(card)
 	if card.id in theme_cards:
 		value += 6.0
-	if run.hero_id == "python":
-		var balance := 0
+	if run.hero_id == "tiger":
+		var sources := 0
 		for owned in run.deck:
-			balance += int(owned.get("buffs", {}).get("slither", 0))
-			if owned.has("constrict") or owned.has("shed"):
-				balance -= PythonDeck.SPEND
-		if balance <= 0 and card.get("buffs", {}).has("slither"):
-			value += 4.0
-		elif balance > 2 and (card.has("constrict") or card.has("shed")):
-			value += 3.0
+			if owned.get("buffs",{}).has("prowl"): sources += 1
+		if card.get("buffs",{}).has("prowl"): value -= 6.0 * sources
+		if sources > 0:
+			if card.type == "attack": value += 2.0 * mini(3, card.cost)
+			if card.type == "skill" and card.cost <= 1: value += 2.0
+		elif card.cost > run.base_energy and card.type == "attack":
+			value -= 7.0
+	if run.hero_id == "python":
+		var effects: Dictionary = card.get("buffs", {})
+		if effects.has("contagion") or effects.has("emerald_moon"):
+			if run.deck.any(func(c): return c.id == card.id): value -= 12.0
+		if card.has("antivenom") or effects.has("emerald_moon") or effects.has("contagion"):
+			value += mini(4, run.deck.filter(func(c):return c.get("debuffs",{}).has("poison")).size())
 	var copies := 0
 	for owned in run.deck:
 		if owned.id == card.id:
@@ -546,6 +555,8 @@ func _fight() -> void:
 		"reserve_hp_start": 0,
 		"acacia_bark": run.has_relic("acacia_bark"),
 	}
+	if run.hero_id == "tiger":
+		entry.prowl = {"discounted": 0, "saved": 0, "free": 0, "repeated": 0, "power": false}
 	for card in run.deck:
 		if card.id in theme_cards:
 			entry.theme_cards += 1
@@ -581,6 +592,14 @@ func _fight() -> void:
 					entry.theme_plays += 1
 				if card.id == "wind_feather":
 					entry.feather_guard_block += combat.player_view.get_status("feather_guard")
+				if entry.has("prowl"):
+					if card.get("buffs", {}).has("prowl"): entry.prowl.power = true
+					if card.type == "attack":
+						if combat.player_view.get_status("twin_fangs") > 0: entry.prowl.repeated += 1
+						if not combat.Flow.is_x(card) and combat._play_cost(card) < card.cost:
+							entry.prowl.discounted += 1
+							entry.prowl.saved += card.cost - combat._play_cost(card)
+							if combat._play_cost(card) == 0: entry.prowl.free += 1
 				combat._play_card(card, move.target)
 				if trace:
 					entry.trace.append({"action": card.id, "before": snapshot, "after": _combat_snapshot()})
@@ -637,10 +656,10 @@ func _enemy_hp() -> int:
 	return remaining
 
 func _enemy_attack(enemy) -> float:
-	var hit: int = enemy.announced_hit(combat.player_view.get_status("vulnerable") > 0 and run.cub_hp == 0,
+	var hit: int = enemy.announced_total(combat.player_view.get_status("vulnerable") > 0 and run.cub_hp == 0,
 		combat.player_view.get_status("submerge") > 0 and run.cub_hp == 0,
 		combat.player_view.get_status("hunt_guard") > 0 and run.cub_hp == 0)
-	return hit * int(enemy.current_intent.get("hits", 1))
+	return hit
 
 func _unblocked_threat() -> float:
 	var incoming := 0.0
@@ -817,6 +836,9 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		defense_weight += 0.8
 	var possible_block := maxf(0.0, combat._calc_card_block(card, target))
 	var switched: bool = combat._is_partner_switch(card)
+	var discounted: bool = combat._discounted_attack(card)
+	if discounted and not combat._starter_triggers.has("prowl_guard"):
+		possible_block += player.get_status("prowl_guard")
 	if switched and combat._trail_bond_ready():
 		possible_block += 5.0
 	if card.target == "all_enemies" and card.type == "attack" and run.has_relic("storm_plume") and not combat._starter_triggers.has("gale"):
@@ -846,6 +868,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 			var hit: int = combat._calc_hit_damage(card, enemy)
 			var armor: int = 0 if card.id == "crown_sunder" else enemy.block
 			var hits := int(combat.energy) if card.has("x_damage") else int(card.get("hits", 1))
+			if card.type == "attack": hits *= 1 + player.get_status("twin_fangs")
 			var first := 5 if combat._first_bite(card, enemy) else 0
 			direct = maxi(0, (hit - first) * hits + first - armor)
 			if enemy.get_status("thorns") > 0 and direct < enemy.hp:
@@ -863,9 +886,12 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if enemy.get_status("artifact") > 0:
 			damage_value += 1.6 if not debuffs.is_empty() else 0.0
 			continue
+		if card.has("constrict"):
+			mitigation += minf(_enemy_attack(enemy), card.constrict)
+			if not enemy.current_intent.has("damage"): damage_value += 0.6 * card.constrict
 		var added_poison := int(debuffs.get("poison", 0))
-		if card.type == "attack":
-			added_poison += player.get_status("venom") * int(card.get("hits",1))
+		if player.get_status("contagion") and card.target == "enemy":
+			damage_value += 1.25 * added_poison * (alive.size() - 1)
 		if special == "multiply_poison":
 			added_poison += poison * (int(card.get("special_val", 2)) - 1)
 		var dot_value := minf(maxf(0, enemy.hp - direct - poison),
@@ -900,6 +926,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += 1.12 * minf(float(run.max_hp - run.hp), heal_amount)
 	var requested_draw := int(card.get("draw", 0))
 	if combat._hunts_vulnerable(card,target): requested_draw += player.get_status("hunt_draw")
+	if discounted: requested_draw += player.get_status("prowl_draw")
 	if switched:
 		requested_draw += int(card.get("relay_draw", 0))
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
@@ -943,17 +970,31 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += 4.0 * int(card.get("next_energy",0))
 	if card.has("compress") or card.has("play_exhaust"): value += 9.0
 	if card.has("play_top"): value += 6.0
+	if buffs.has("emerald_moon") and not player.get_status("emerald_moon"):
+		value += 1.8 * maxf(0, turns_left - 1)
+	if buffs.has("contagion") and not player.get_status("contagion"):
+		value += 2.0 * turns_left * (alive.size() - 1)
+	if buffs.has("shed_guard"): value += 0.45 * buffs.shed_guard * turns_left
+	if card.has("shed") or card.has("advance"):
+		var count := 1
+		if card.has("advance"):
+			var pool: Array = combat.hand
+			if card.advance == "all": pool = pool + combat.draw_pile + combat.discard_pile
+			count = pool.filter(func(c):return c.has("shed")).size()
+		var guard: int = player.get_status("shed_guard") + (3 if run.has_relic("opal_husk") else 0)
+		value += count * minf(3, turns_left) + minf(threat, guard * count)
 	if buffs.has("hunt_guard") and not player.get_status("hunt_guard"):
 		value += 3.0 * turns_left
 		for enemy in alive:
 			if enemy.get_status("vulnerable") > 0: value += 0.5 * _enemy_attack(enemy)
 	var scaling := {
+		"prowl": 4.0, "prowl_guard": 0.7, "prowl_draw": 2.5,
 		"bite_heal": 1.1, "circling_teeth": 5.0, "hunt_draw": 2.0,
 		"fortified": 0.42, "empty_draw": 1.2, "discard_energy": 1.6, "exhaust_block": 0.9, "exhaust_replay": 4.0,
 		"forage": 1.2, "blood_guard": 0.6, "crystal_guard": 0.45,
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
 		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
-		"thousand_cuts": 1.75, "noxious": 2.0, "venom": 3.0, "regen": 0.65, "artifact": 0.70,
+		"thousand_cuts": 1.75, "noxious": 2.0, "regen": 0.65, "artifact": 0.70,
 	}
 	for status in buffs:
 		value += float(scaling.get(status, 0.0)) * int(buffs[status]) * turns_left
@@ -991,27 +1032,27 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 	var buffs: Dictionary = card.get("buffs", {})
 	var debuffs: Dictionary = card.get("debuffs", {})
 	var value := 0.0
-	var bank: int = player.get_status("slither")
-	var gain := mini(6 - bank, int(buffs.get("slither", 0)))
 	if run.hero_id == "python":
-		value += gain * minf(2.4, turns)
 		if card.get("cleanse", false):
 			value += 2.0 * player.get_status("poison")
 			for effect in ["weak", "frail", "vulnerable"]:
 				if player.get_status(effect) > 0:
 					value += 4.0
-		if bank >= PythonDeck.SPEND and (card.has("constrict") or card.has("shed")):
-			value -= minf(turns, 1.5) * PythonDeck.SPEND
-			if card.has("shed") and run.has_relic("opal_husk"):
-				value += 2.5
 	if run.hero_id == "duo" and combat._is_partner_switch(card):
 		if run.has_relic("tandem_bell") and not combat._starter_triggers.has("bell"):
 			remaining += 1
 			value += 4
 	var best := 0.0
+	var reduction := int(buffs.get("prowl_discount", 0))
+	if card.type == "skill": reduction += player.get_status("prowl")
 	for follow in combat.hand:
-		if is_same(follow, card) or follow.cost > remaining or follow.get("unplayable", false):
-			continue
+		if is_same(follow, card) or follow.get("unplayable", false): continue
+		var price := int(follow.cost)
+		var saved := 0
+		if follow.type == "attack" and card.type != "attack" and not combat.Flow.is_x(follow):
+			price = combat._play_cost(follow)
+			saved = mini(reduction, price)
+		if price - saved > remaining: continue
 		var hits := int(follow.get("hits", 1)) if follow.type == "attack" else 0
 		var special: String = follow.get("special", "")
 		var extra := hits * int(buffs.get("strength", 0))
@@ -1019,6 +1060,9 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 			extra += int(follow.get("damage", 0)) * hits / 2
 		match run.hero_id:
 			"tiger":
+				extra += 7 * saved
+				if buffs.has("twin_fangs") and hits > 0:
+					extra += int(follow.get("damage", 0)) * (remaining if follow.has("x_damage") else hits)
 				if card.type == "attack" and follow.has("combo"):
 					extra += int(follow.combo.get("damage", 0))
 				if special == "double_if_vulnerable" and debuffs.has("vulnerable"):
@@ -1046,10 +1090,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 			"armadillo":
 				extra += int(buffs.get("momentum", 0)) * hits
 			"python":
-				if bank < PythonDeck.SPEND and bank + gain >= PythonDeck.SPEND:
-					if follow.has("constrict"): extra += PythonDeck.BONUS
-					if follow.has("shed"): extra += mini(int(threat), PythonDeck.BONUS)
-				extra += hits * int(buffs.get("venom", 0))
+				if special == "squeeze": extra += int(card.get("constrict", 0))
 				if debuffs.has("poison"):
 					if special == "multiply_poison": extra += int(debuffs.poison)
 					if follow.get("bonus_if") == "poison": extra += int(follow.bonus_damage)

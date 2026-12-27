@@ -38,6 +38,17 @@ static func run_all(bot):
 	assert(s.checkpoint() == cp and r.deck[0].cost != 99 and not r.potions.is_empty())
 	tests.append("binary round trip, nested isolation, map and inventory")
 
+	bot._scenario("tiger",["boss_lion_emperor"],["predator_stance","tiger_defend","tiger_trunk_splitter","tiger_heavy_paws"],[])
+	for i in 3: f._play_card(f.hand.front(),null)
+	var prowl_setup = s.checkpoint()
+	assert(f.energy == 0 and f._can_play_card(f.hand.front()))
+	var pounce = choose.solve()
+	assert(pounce.complete and pounce.best.damage == 26 and s.checkpoint() == prowl_setup)
+	f._play_card(f.hand.front(), f.enemies.front())
+	s.resume(bytes_to_var(var_to_bytes(prowl_setup)))
+	assert(f._play_cost(f.hand.front()) == 0 and f.player_view.get_status("twin_fangs") == 1)
+	tests.append("Prowl, Twin Fangs and zero-Energy attack checkpoint")
+
 	for hero in bot.BUILDS:
 		bot._scenario(hero,["boss_lion_emperor"],[],[])
 		f.player_view.gain_block(100)
@@ -243,21 +254,21 @@ static func run_all(bot):
 	var python = f.teammates[2]
 	var enemy = f.enemies[0]
 	f.hand = bot._cards(["tiger_strike"])
-	# Lend a Venom card to a teammate without Python's own Venom buff.
+	# Shared Poison can be doubled and converted to private Block by another player.
 	chimp.hand = bot._cards(["python_twins"])
-	python.hand = bot._cards(["python_moon","python_vines","python_reflect"])
+	python.hand = bot._cards(["python_moon+","python_bronze","python_reflect"])
 	python._play_card(python.hand[0], null)
 	chimp._play_card(chimp.hand[0], enemy)
 	f._play_card(f.hand[0], enemy)
-	assert(enemy.get_status("poison") == 5)
+	assert(enemy.get_status("poison") == 3)
 	var poisoned = s.checkpoint()
 	python._play_card(python.hand[0], enemy)
-	assert(enemy.get_status("poison") == 11)
+	assert(enemy.get_status("poison") == 3 and python.player_view.block == 3 and python.exhaust_pile.back().id == "python_bronze")
 	python._play_card(python.hand[0], enemy)
-	assert(enemy.get_status("poison") == 22)
+	assert(enemy.get_status("poison") == 6)
 	s.resume(poisoned)
-	assert(s.checkpoint() == poisoned and python.player_view.get_status("venom") == 2)
-	tests.append("Venom stays private, Distill uses shared Poison, both survive restore")
+	assert(s.checkpoint() == poisoned and python.player_view.get_status("emerald_moon") == 1)
+	tests.append("Antivenom, Emerald Moon and Distill use shared Poison and survive restore")
 	python.hand = bot._cards(["python_vortex"])
 	python.run_state.deck.append_array(bot._cards(["python_drop","python_sand"]))
 	var spiral = python.hand[0]
@@ -286,7 +297,6 @@ static func run_all(bot):
 	shell._buff_player("crystal", 2)
 	anteater.hand = bot._cards(["split_patrol","tongue_snap"])
 	snake.hand = bot._cards(["python_constrict","python_veil"])
-	snake._buff_player("slither", 5)
 	var setup = s.checkpoint()
 	shell._play_card(shell.hand[0],null)
 	anteater._play_card(anteater.hand[0], f.enemies[0])
@@ -294,15 +304,26 @@ static func run_all(bot):
 	assert(anteater.player_view.get_status("ants") == 1)
 	snake._play_card(snake.hand[0],f.enemies[0])
 	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 3 and shell.player_view.block == 8)
-	assert(snake.player_view.get_status("slither") == 3 and snake.player_view.block == 0)
+	assert(f.enemies[0].get_status("constrict") == 6 and snake.player_view.block == 0)
 	snake._play_card(snake.hand[0],null)
-	assert(snake.player_view.get_status("slither") == 0 and snake.player_view.block == 15)
+	assert(snake.player_view.block == 3 and snake.discard_pile.back().block == 7)
 	for member in s.party():
 		if member != shell: assert(member.player_view.get_status("plating") == 0 and member.player_view.get_status("crystal") == 0)
 		if member != anteater: assert(member.player_view.get_status("ants") == 0)
 		assert(member.player_view.get_status("strength") == 0 and member.player_view.get_status("dexterity") == 0)
-		if member != snake: assert(member.player_view.get_status("slither") == 0)
+		if member != snake: assert(not member.discard_pile.any(func(card):return card.name == "Silver Scales"))
+	var evolved = s.checkpoint()
+	f.enemies[0].current_intent = {"type":"attack", "label":"Test", "damage":5, "hits":3}
+	for member in s.party(): member.player_view.block = 0
+	shell.player_view.add_status("plating", -2)
+	var health = s.party().map(func(m):return m.player_view.hp)
+	choose.apply({"kind":"end"})
+	for i in 4:
+		assert(s.party()[i].player_view.hp == health[i] - 9)
+	assert(f.enemies[0].get_status("constrict") == 0)
+	s.resume(evolved)
+	assert(s.checkpoint() == evolved and snake.discard_pile.back().name == "Silver Scales")
 	s.resume(setup)
 	assert(s.checkpoint() == setup)
-	tests.append("co-op Momentum, Plating, Crystal, Colony, Living Deck and River Knot belong to the acting hero")
+	tests.append("co-op Momentum, Plating, Crystal, Colony, Living Deck, private Shed and shared Constrict")
 	return tests

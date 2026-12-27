@@ -258,6 +258,7 @@ func _inspect_card(widget: CardWidget, hovered: bool) -> void:
 		notes.append(hp)
 	var rules := GameData.get_card_description(card)
 	for keyword in KeywordTooltip.KEYWORD_DEFS:
+		if keyword == "Constrict" and rules.contains("Constrict card"): continue
 		if rules.contains(keyword):
 			var info: Dictionary = KeywordTooltip.KEYWORD_DEFS[keyword]
 			notes.append("[color=#%s]%s[/color]  %s" % [info.color.lightened(0.25).to_html(false), keyword, KeywordTooltip.description_for(keyword, card)])

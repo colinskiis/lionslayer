@@ -155,8 +155,8 @@ func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bo
 func playing_combo() -> bool:
 	return motion != null and _anim_state == "attack" and motion.hits > 1
 
-func stop_after_hit(index: int) -> void:
-	motion.hits = index + 1
+func set_strike_hits(count: int) -> void:
+	motion.hits = count
 	_anim_duration = motion.duration()
 
 func cancel_contacts() -> void:

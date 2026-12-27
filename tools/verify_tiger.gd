@@ -74,9 +74,11 @@ func _start() -> void:
 	var bite = combat.hand.filter(func(card): return card.id == "savage_bite")
 	check(not bite.is_empty(), "Missing second-hand bite")
 	if not bite.is_empty():
+		# Keep the target alive to verify both damage and Weak.
+		enemy.hp = enemy.max_hp
 		combat._play_card(bite[0], enemy)
 		await _frames(17)
-		check(enemy.hp == before - 38, "Crushing Jaws damage")
+		check(enemy.hp == enemy.max_hp - 19 and enemy.get_status("weak") == 2, "Crushing Jaws damage")
 
 	_swap()
 	await _frames(100)
@@ -132,6 +134,22 @@ func _start() -> void:
 	combat.player_view.receive_damage(99)
 	await _frames(48)
 	check(not combat.player_view.visible, "Tiger defeat did not finish")
+	picker.select(HANDS.size())
+	picker.item_selected.emit(picker.selected)
+	await _frames(40)
+	check(combat.energy == 3, "Prowl practice must use normal Energy")
+	for i in 3:
+		combat._play_card(combat.hand[0], null)
+		await _frames(30)
+	enemy = combat.enemies[0]
+	before = enemy.hp
+	check(combat.energy == 0 and combat._hand_widgets[0]._cost_label.text == "0", "Prowl practice discount")
+	combat._play_card(combat.hand[0], enemy)
+	check(enemy._pending_hits == 2 and enemy._hp_bar.value == before, "Twin Fangs early impact")
+	await _frames(22)
+	check(enemy._pending_hits == 1 and enemy._hp_bar.value == before - 13, "Twin Fangs first impact")
+	await _frames(38)
+	check(enemy.hp == before - 26 and enemy._hp_bar.value == enemy.hp, "Twin Fangs practice damage")
 	await _check_roster()
 	print("HERO TEST FAILED" if failed else "HERO TEST PASSED")
 	await _quit_practice(1 if failed else 0)
@@ -170,10 +188,10 @@ func _check_roster() -> void:
 		check(rig._anim_state == "attack" and rig.motion.move_id == attack.id, hero + " attack interrupted")
 		if hero == "duo":
 			check(rig.motion.bite and rig.motion.partner == "dog", "Dog attack assigned to wrong partner")
-		await _frames(50)
+		# Tumble now has two impacts. Include the return swing and recovery.
+		await _frames(ceili(rig.motion.duration() * 60) + 2)
 		check(enemy._pending_hits == 0 and rig._anim_state == "idle", hero + " did not settle")
 		if hero == "python":
-			combat.player_view.add_status("slither", 2)
 			var molt = root.get_node("GameData").make_card_instance("python_fire", false)
 			combat.hand.append(molt)
 			combat._play_card(molt, enemy)

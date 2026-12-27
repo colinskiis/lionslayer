@@ -1,7 +1,7 @@
 {
   "tiger": {
     "Combo": ["bleed_slash","hemorrhage","king_slayer","primal_wrath"],
-    "Strength": ["predator_stance","apex_fury","apex_predator","crimson_frenzy"],
+    "Prowl": ["predator_stance", "apex_fury", "apex_predator", "savage_bite", "primal_roar", "battle_trance"],
     "Vulnerable": ["blood_scent","maul"]
   },
   "chimp": {

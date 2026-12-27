@@ -89,7 +89,7 @@ func _init_heroes() -> void:
 			"starter_relic": "savage_fang",
 			"sprite": ART_HERO + "hero_tiger.png",
 			"accent": Color(0.95, 0.52, 0.16),
-			"description": "Strike the same enemy again this turn to activate Combo. Build Strength and exploit Vulnerable for crushing blows.",
+			"description": "Strike the same enemy again this turn to activate Combo. Use Prowl to turn Skills into cheaper Attacks. Exploit Vulnerable for crushing blows.",
 			"starter_deck": [
 				"tiger_strike", "tiger_strike", "tiger_strike", "tiger_strike", "bleed_slash",
 				"tiger_defend", "tiger_defend", "tiger_defend", "tiger_defend",
@@ -221,7 +221,7 @@ func _init_heroes() -> void:
 			"max_hp": 74, "energy": 3, "gold": 99,
 			"starter_relic": "river_knot", "sprite": ART_HERO + "hero_python.png",
 			"accent": Color("52e6a1"),
-			"description": "Bank up to 6 Slither. Spend 3 to Constrict for +12 damage or Shed for +12 Block. Venom cards build Poison instead.",
+			"description": "Constrict weakens the enemy’s next Attack. Shed cards evolve during combat. Spread Poison with Venom cards.",
 			"starter_deck": [
 				"python_snap", "python_snap", "python_veil", "python_poised",
 				"python_curl", "python_curl", "python_curl",
@@ -289,15 +289,15 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "savage_bite", "name": "Crushing Jaws", "hero": "tiger", "type": "attack", "rarity": "common",
-			"cost": 2, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 14, "hits": 1,
-			"upgrade": {"damage": 19}
+			"cost": 3, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
+			"damage": 19, "debuffs": {"weak": 2},
+			"upgrade": {"damage": 25}
 		},
 		{
-			"id": "predator_stance", "name": "Predator Stance", "hero": "tiger", "type": "skill", "rarity": "common",
+			"id": "predator_stance", "name": "Prowl", "hero": "tiger", "type": "power", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
-			"block": 7, "buffs": {"strength": 2},
-			"upgrade": {"block": 10, "buffs": {"strength": 3}}
+			"buffs": {"prowl": 1},
+			"upgrade": {"cost": 0}
 		},
 		{
 			"id": "crimson_frenzy", "name": "Crimson Frenzy", "hero": "tiger", "type": "attack", "rarity": "uncommon",
@@ -324,10 +324,10 @@ func _init_cards() -> void:
 			"upgrade": {"block": 17, "debuffs": {"weak": 2}}
 		},
 		{
-			"id": "apex_fury", "name": "Apex Fury", "hero": "tiger", "type": "power", "rarity": "uncommon",
+			"id": "apex_fury", "name": "Predator Stance", "hero": "tiger", "type": "power", "rarity": "uncommon",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_berserk.png",
-			"buffs": {"strength": 2},
-			"upgrade": {"buffs": {"strength": 3}}
+			"buffs": {"prowl_guard": 5},
+			"upgrade": {"buffs": {"prowl_guard": 8}}
 		},
 		{
 			"id": "blood_frenzy", "name": "Bloodplate", "hero": "tiger", "type": "power", "rarity": "uncommon",
@@ -348,10 +348,10 @@ func _init_cards() -> void:
 			"upgrade": {"damage": 12}
 		},
 		{
-			"id": "apex_predator", "name": "Apex Predator", "hero": "tiger", "type": "power", "rarity": "rare",
+			"id": "apex_predator", "name": "Perfect Ambush", "hero": "tiger", "type": "power", "rarity": "rare",
 			"cost": 2, "target": "self", "art": ART_CARD + "card_power.png",
-			"buffs": {"ritual": 2},
-			"upgrade": {"buffs": {"ritual": 3}}
+			"buffs": {"prowl_draw": 1},
+			"upgrade": {"cost": 1}
 		},
 		{
 			"id": "king_slayer", "name": "Killing Blow", "hero": "tiger", "type": "attack", "rarity": "rare",
@@ -1395,6 +1395,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		elif preview_blk >= 0 and blk < base_blk:
 			blk_str = "[color=#ff524d][b]%d[/b][/color]" % blk
 		parts.append(_block_text(card, blk_str, preview_blk))
+	if card.has("antivenom"):
+		parts.append("Gain Block equal to the target’s Poison.")
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
@@ -1413,6 +1415,14 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 					parts.append("Recruit %d %s." % [val, "Ant" if val == 1 else "Ants"])
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
+				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
+				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
+				"twin_fangs": parts.append("Play your next Attack this turn twice.")
+				"prowl_guard": parts.append("Gain %d Block on your first discounted Attack each turn." % val)
+				"prowl_draw": parts.append("Draw %d whenever you play a discounted Attack." % val)
+				"emerald_moon": parts.append("Poison on enemies no longer decreases.")
+				"contagion": parts.append("Single-target cards apply their Poison to ALL enemies.")
+				"shed_guard": parts.append("Gain %d Block whenever a card evolves." % val)
 				"hunt_guard": parts.append("Vulnerable enemies deal 50% less Attack damage to you. Does not stack.")
 				"hunt_draw": parts.append("Draw %d per Attack card against a Vulnerable enemy." % val)
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
@@ -1426,8 +1436,6 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 					parts.append("Whenever you pay HP for a card, gain %d Block." % val)
 				"crystal_guard":
 					parts.append("Whenever your Crystals burst, gain %d Block." % val)
-				"venom":
-					parts.append("Each Attack hit applies %d Poison." % val)
 				"noxious":
 					parts.append("At start of turn, apply %d Poison to ALL." % val)
 				"thousand_cuts":
@@ -1532,6 +1540,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("block"):
 		var blk := preview_blk if preview_blk >= 0 else int(card["block"])
 		parts.append(_block_text(card, str(blk), preview_blk))
+	if card.has("antivenom"):
+		parts.append("Gain Block equal to the target’s Poison.")
 	if card.has("heal"):
 		parts.append("Heal %d HP." % int(card["heal"]))
 	if card.has("climb"):
@@ -1550,6 +1560,14 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 					parts.append("Recruit %d %s." % [val, "Ant" if val == 1 else "Ants"])
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
+				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
+				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
+				"twin_fangs": parts.append("Play your next Attack this turn twice.")
+				"prowl_guard": parts.append("Gain %d Block on your first discounted Attack each turn." % val)
+				"prowl_draw": parts.append("Draw %d whenever you play a discounted Attack." % val)
+				"emerald_moon": parts.append("Poison on enemies no longer decreases.")
+				"contagion": parts.append("Single-target cards apply their Poison to ALL enemies.")
+				"shed_guard": parts.append("Gain %d Block whenever a card evolves." % val)
 				"hunt_guard": parts.append("Vulnerable enemies deal 50% less Attack damage to you. Does not stack.")
 				"hunt_draw": parts.append("Draw %d per Attack card against a Vulnerable enemy." % val)
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
@@ -1563,8 +1581,6 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 					parts.append("Whenever you pay HP for a card, gain %d Block." % val)
 				"crystal_guard":
 					parts.append("Whenever your Crystals burst, gain %d Block." % val)
-				"venom":
-					parts.append("Each Attack hit applies %d Poison." % val)
 				"noxious":
 					parts.append("At start of turn, apply %d Poison to ALL." % val)
 				"thousand_cuts":
@@ -1677,7 +1693,11 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.has("retain"): parts.append("Retain.")
 	if card.has("retain_gain"): parts.append("Gain %d damage each turn held." % card.retain_gain)
 	if card.has("constrict"):
-		parts.append("Constrict.")
+		parts.append("Constrict %d%s." % [card.constrict, " ALL enemies" if card.target == "all_enemies" else ""])
+	if card.get("special") == "squeeze":
+		parts.append("Add the enemy’s Constrict to this damage.")
+	if card.has("advance"):
+		parts.append("Evolve all Shed cards in your hand." if card.advance == "hand" else "Evolve all Shed cards in your hand, draw and discard piles.")
 	if card.has("shed"):
 		parts.append("Shed.")
 	if card.get("cleanse", false):
@@ -2047,8 +2067,8 @@ func _init_relics() -> void:
 		{"id":"sun_vessel", "name":"Sun Vessel", "rarity":"rare", "desc":"Keep unspent Energy between turns.", "color":Color("ffe077")},
 		{"id":"resting_stone", "name":"Resting Stone", "rarity":"uncommon", "desc":"At turn end, gain 3 Block per unspent Energy.", "color":Color("65e4b4")},
 		{"id":"second_sunrise", "name":"Second Sunrise", "rarity":"rare", "desc":"After turn 1, the party takes an extra turn with 1 base Energy. Keep Block. Once per combat.", "color":Color("ffe077")},
-		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "Gain 1 Slither at the start of each turn. Keep up to 6 between turns.", "hero": "python", "color": Color("65e4b4")},
-		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Draw 1 card each time you spend Slither to Shed.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "The first time you reshuffle each combat, draw 2 cards and gain 1 Energy.", "hero": "python", "color": Color("65e4b4")},
+		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Gain 3 Block whenever a card evolves.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "ember_talon", "name": "Raking Claw", "rarity": "uncommon", "desc": "Draw 1 card the first time you trigger Combo each turn.", "hero": "tiger", "color": Color("65e4b4")},
 		{"id": "vine_knot", "name": "Canopy Knot", "rarity": "uncommon", "desc": "Gain 5 Block on your first Climb card each turn.", "hero": "chimp", "color": Color("65e4b4")},
 		{"id": "sky_ring", "name": "Sky Ring", "rarity": "uncommon", "desc": "Start each combat with 3 Soar.", "hero": "eagle", "color": Color("65e4b4")},
@@ -2504,6 +2524,8 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 		tags.append("Slash")
 	if card.has("build"):
 		tags.append(card.build + " build" if card.get("hero") == "python" else card.build)
+	if card.get("id") in ["predator_stance","apex_fury","apex_predator","savage_bite"]:
+		tags.append("Prowl")
 	if card.has("partner"):
 		tags.append(str(card.partner).capitalize())
 	if card.get("buffs", {}).has("ants"):
@@ -2515,8 +2537,8 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("spectral_copy"): tags.append("Spectral")
 	if card.has("fuse"): tags.append("Fuse")
 	var description := get_card_description(card).to_lower()
-	for keyword in ["Retain", "Discard", "Slither", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
-		if keyword == "Constrict" and not card.has("constrict"):
+	for keyword in ["Retain", "Discard", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
+		if keyword == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":
 			continue
 		if keyword not in tags and description.contains(keyword.to_lower()):
 			tags.append(keyword)

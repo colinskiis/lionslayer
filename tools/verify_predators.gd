@@ -48,6 +48,7 @@ func _check() -> void:
 	check(fight._calc_card_block(grip) == 6, "Untargeted Combo persisted")
 	check(fight._calc_hit_damage(gouge, a) == 7, "Combo persisted between turns")
 
+	_check_prowl(fight, data, foes)
 	run.start_new_run("shark")
 	fight.start_combat(foes, "combat")
 	fight.try_use_potion(0)
@@ -123,6 +124,55 @@ func _check() -> void:
 	await create_timer(2).timeout
 	print("Tiger, Shark and victory checks · %d failures" % failures)
 	quit(int(failures > 0))
+
+func _check_prowl(fight, data, foes) -> void:
+	fight.start_combat(foes, "combat")
+	var player = fight.player_view
+	var enemy = fight.enemies[0]
+	enemy.hp = 500
+	enemy.max_hp = 500
+	fight.hand.clear()
+	for id in ["tiger_defend", "predator_stance", "tiger_defend", "apex_fury", "apex_predator", "tiger_trunk_splitter", "tiger_heavy_paws", "tiger_strike"]:
+		fight.hand.append(data.make_card_instance(id))
+	fight.energy = 7
+	var heavy = fight.hand[6]
+	fight._play_card(fight.hand[0], null)
+	fight._play_card(fight.hand[0], null)
+	check(fight._play_cost(heavy) == 2, "Prowl counted an earlier Skill")
+	fight._play_card(fight.hand[0], null)
+	check(fight._play_cost(heavy) == 1 and heavy.cost == 2, "Prowl mutated the card")
+	for i in 3: fight._play_card(fight.hand[0], null)
+	check(fight.energy == 0 and fight._can_play_card(heavy) and fight._hand_widgets[0]._cost_label.text == "0", "Zero-cost Attack")
+	check("replay" in fight._attack_preview(heavy,enemy), "Missing Twin Fangs preview")
+	fight._play_card(heavy, enemy)
+	check(enemy.hp == 474 and fight.attacks_played_this_turn == 1 and fight.discard_pile.count(heavy) == 1, "Repeat must resolve twice and spend one card")
+	check(player.block == 15 and fight.hand.size() == 2, "Prowl Powers should trigger once")
+	check(not fight._can_play_card(fight.hand[0]) and fight._hand_widgets[0]._cost_label.text == "1", "Discount persisted after Attack")
+	fight.energy = 5
+	fight.hand.assign([data.make_card_instance("tiger_sunlit_hide"),data.make_card_instance("tiger_trunk_splitter",true)])
+	fight.draw_pile.append(data.make_card_instance("tiger_strike"))
+	fight._play_card(fight.hand[0],null)
+	check(fight._play_cost(fight.hand.back()) == 0, "New draw did not receive Prowl")
+	fight._play_card(fight.hand.back(),enemy)
+	check(player.block == 22 and fight.hand.size() == 2 and enemy.hp == 468, "Second discount, Block limit or repeat reset")
+	fight._play_card(fight.hand[0],null)
+	fight._commit_end_turn()
+	check(player.get_status("prowl_discount") == 0 and player.get_status("twin_fangs") == 0 and player.get_status("prowl") == 1, "Turn boundary")
+	fight.start_combat(foes, "combat")
+	fight.hand.clear()
+	for id in ["tiger_boulder_lift","tiger_dawn_ritual","tiger_fault_line","tiger_trunk_splitter","tiger_low_ambush"]:
+		fight.hand.append(data.make_card_instance(id))
+	fight.energy = 6
+	for i in 2: fight._play_card(fight.hand[0],null)
+	check(player.get_status("prowl") == 0 and fight._play_cost(fight.hand[0]) == 0, "Standalone discounts or combat reset")
+	var other = fight.enemies[1]
+	var hp = other.hp
+	fight._play_card(fight.hand[0],null)
+	check(other.hp == hp - 16 and player.get_status("prowl_discount") == 0, "AoE discount")
+	fight._play_card(fight.hand[0],null)
+	fight.enemies[0].hp = 200
+	fight._play_card(fight.hand[0],fight.enemies[0])
+	check(fight.enemies[0].hp == 152 and fight.energy == 0, "Repeated X Attack must reuse actual Energy paid")
 
 func _check_transform(fight, data, foes) -> void:
 	check("shark_bite" not in data.get_reward_card_pool("shark"), "Bite leaked into rewards")

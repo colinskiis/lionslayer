@@ -53,9 +53,9 @@ func _prepare_opener(test_balance: bool) -> void:
 	if test_balance and slot == 3:
 		run.deck.clear()
 		run.add_relic("opal_husk")
-		for id in ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]:
-			var card = root.get_node("GameData").make_card_instance(id)
-			card.opening = id != "python_vines"
+		for id in ["python_veil","python_moon","python_dew","python_bronze","python_constrict"]:
+			var card = root.get_node("GameData").make_card_instance(id, id == "python_moon")
+			card.opening = true
 			run.add_card_to_deck(card)
 	if test_balance and count == 3 and not host:
 		# Give both guests predictable opening hands before the host imports them.
@@ -436,6 +436,19 @@ func _check_predators() -> void:
 			screen._play_card(screen.hand[0], enemy)
 		assert(enemy.hp == 39)
 		print("TIGER COMBO PASS")
+		# Queue both players' setups. Only the guest spends theirs.
+		for member in [screen, shark]:
+			member.hand.clear()
+			member.energy = 3
+			for id in ["predator_stance", "tiger_defend", "tiger_trunk_splitter", "tiger_heavy_paws", "tiger_strike"]:
+				member.hand.append(root.get_node("GameData").make_card_instance(id))
+		for i in 2: screen._play_card(screen.hand[0], null)
+		net._publish()
+		while shark.hand.size() != 1 or not shark.turn_ready: await process_frame
+		assert(enemy.hp == 13 and shark.energy == 0)
+		assert(shark.player_view.get_status("prowl_discount") == 0 and shark.player_view.get_status("twin_fangs") == 0)
+		assert(screen.player_view.get_status("prowl_discount") == 1 and screen._play_cost(screen.hand[1]) == 1)
+		print("INDEPENDENT PROWL PASS")
 	else:
 		while enemy.max_hp != 200: await process_frame
 		var energy = screen.energy
@@ -472,6 +485,22 @@ func _check_predators() -> void:
 		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 60)
 		print("SHARK GUEST PASS")
 		screen._on_end_turn_pressed()
+		while net.pending or not screen.hand.any(func(c): return c.id == "predator_stance"): await process_frame
+		screen._on_end_turn_pressed()
+		while net.pending: await process_frame
+		for id in ["predator_stance", "tiger_defend", "tiger_trunk_splitter"]:
+			await _play_named(id)
+		assert(screen.energy == 0 and screen._hand_widgets[0]._cost_label.text == "0")
+		screen._on_end_turn_pressed()
+		while net.pending: await process_frame
+		screen._on_end_turn_pressed()
+		while net.pending: await process_frame
+		assert(screen._can_play_card(screen.hand[0]) and screen.player_view.get_status("twin_fangs") == 1)
+		await _play_named("tiger_heavy_paws")
+		assert(enemy.hp == 13 and not screen._can_play_card(screen.hand[0]))
+		assert(screen._hand_widgets[0]._cost_label.text == "1")
+		print("GUEST PROWL PASS")
+		screen._on_end_turn_pressed()
 
 # A real guest plays all three Python mechanics. The host checks the shared
 # enemy and the guest state before allowing the scripted team defeat.
@@ -479,23 +508,21 @@ func _check_python_guest() -> void:
 	if slot == 3:
 		while not screen.is_player_turn or net.pending: await process_frame
 		var player = screen.player_view
-		assert(player.get_status("slither") == 1 and screen.hand.size() == 5)
-		var ids = ["python_escape","python_glide","python_veil","python_drop","python_moon","python_vines"]
-		for i in ids.size():
-			var card = screen.hand.filter(func(c): return c.id == ids[i]).front()
-			if i == 2: assert(screen._calc_card_block(card) == 15)
-			if i == 3: assert(screen._calc_card_damage(card,screen.enemies[0]) == 21)
-			screen._play_card(card,screen.enemies[0] if card.target == "enemy" else null)
-			while net.pending: await process_frame
-			assert(player.get_status("slither") == [4,6,3,0,0,0][i])
-		assert(player.block == 21 and screen.enemies[0].get_status("poison") == 6)
+		assert(screen.hand.size() == 5)
+		for id in ["python_veil","python_moon","python_dew","python_bronze","python_constrict"]:
+			await _play_named(id)
+		assert(player.block == 9 and screen.enemies[0].get_status("poison") == 3)
+		assert(screen.enemies[0].get_status("constrict") == 6 and player.get_status("emerald_moon") == 1)
+		assert(screen.discard_pile.any(func(card): return card.name == "Silver Scales" and card.block == 7))
+		assert(screen.exhaust_pile.back().id == "python_bronze")
 		screen._on_end_turn_pressed()
 	if host:
 		var snake = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
 		while not snake.turn_ready: await process_frame
-		assert(snake.player_view.block == 21 and snake.player_view.get_status("slither") == 0)
-		assert(snake.player_view.get_status("venom") == 2 and screen.player_view.get_status("venom") == 0)
-		assert(screen.enemies[0].get_status("poison") == 6)
+		assert(snake.player_view.block == 9 and snake.energy == 0)
+		assert(snake.player_view.get_status("emerald_moon") == 1 and screen.player_view.get_status("emerald_moon") == 0)
+		assert(screen.enemies[0].get_status("poison") == 3 and screen.enemies[0].get_status("constrict") == 6)
+		assert(snake.discard_pile.any(func(card):return card.name == "Silver Scales" and not card.has("shed")))
 		print("PYTHON GUEST PASS")
 
 func _play_named(id: String) -> void:

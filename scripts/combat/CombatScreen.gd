@@ -72,7 +72,7 @@ var _hand_arc: Control
 var _hand_widgets: Array[CardWidget] = []
 var _hovered_hand_widget: CardWidget = null
 var _newly_drawn_cards: Array = []
-const TURN_RELICS := {"river_knot":"slither", "moon_paw":"pack", "geode_shell":"crystal"}
+const TURN_RELICS := {"moon_paw":"pack", "geode_shell":"crystal"}
 const ENERGY_ART := preload("res://assets/art/icons/ui/hero_energy.png")
 const ENERGY_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo"]
 var _energy_hero := ""
@@ -768,6 +768,16 @@ func _ensure_draw() -> void:
 		draw_pile = discard_pile.duplicate(true)
 		discard_pile.clear()
 		draw_pile.shuffle()
+		if run_state.has_relic("river_knot") and not _guardian_state.has("river_knot"):
+			_guardian_state.river_knot = true
+			_guardian_state.knot_draw = true
+			energy += 1
+			run_state.trigger_relic("river_knot")
+
+# Finish the action that caused the reshuffle (including play/exhaust top)
+# before drawing the bonus cards. The ordinary hand limit still applies.
+func _finish_reshuffle() -> void:
+	if _guardian_state.erase("knot_draw"): _draw_cards(2)
 
 func _draw_cards(count: int) -> void:
 	var drawn: Array = []
@@ -783,6 +793,7 @@ func _draw_cards(count: int) -> void:
 	if not drawn.is_empty():
 		AudioManager.play("card_draw")
 		_pulse_control(_draw_btn, 1.07)
+	_finish_reshuffle()
 
 func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 	var condition := str(card.bonus_if)
@@ -827,8 +838,6 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 		dmg *= 2.0
 	if run_state.slash_active():
 		dmg += int(card.get("slash_damage", 0))
-	if card.has("constrict") and _slither_ready():
-		dmg += Rivercoil.BONUS
 	if _is_partner_switch(card):
 		dmg += int(card.get("relay_damage", 0))
 	if player_view.get_status("weak") > 0:
@@ -851,6 +860,8 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 
 func _calc_hit_damage(card: Dictionary, target: FighterView, bonus = null) -> int:
 	var damage := _calc_card_damage(card, target, _predator_bonus(card, target) if bonus == null else bonus)
+	if card.get("special") == "squeeze" and target:
+		damage += target.get_status("constrict")
 	# The hand lists conditional damage separately. Include it once in the arrow and hit.
 	if card.has("bonus_if") and _bonus_ready(card, target):
 		damage += int(card.bonus_damage)
@@ -867,10 +878,9 @@ func _calc_hit_damage(card: Dictionary, target: FighterView, bonus = null) -> in
 			damage += floori(damage * 0.15)
 	return damage + (5 if _first_bite(card, target) else 0)
 
-func _slither_ready() -> bool:
-	return player_view.get_status("slither") >= Rivercoil.SPEND
-
 func _calc_card_block(card: Dictionary, target: FighterView = null) -> int:
+	if card.has("antivenom"):
+		return target.get_status("poison") if target else -1
 	if not card.has("block"):
 		return -1
 	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
@@ -878,8 +888,6 @@ func _calc_card_block(card: Dictionary, target: FighterView = null) -> int:
 	blk += int(_predator_bonus(card, target).get("block", 0))
 	if run_state.slash_active():
 		blk += int(card.get("slash_block", 0))
-	if card.has("shed") and _slither_ready():
-		blk += Rivercoil.BONUS
 	if _colony_ready(card):
 		blk += int(card.colony.get("block", 0))
 	if _is_partner_switch(card):
@@ -920,7 +928,7 @@ func _refresh_all_ui() -> void:
 		e.update_intent_display(p_vuln, cub_hp, submerged, player_view.get_status("hunt_guard") > 0)
 		e.update_ui()
 		if cub_hp > 0:
-			cub_hp = maxi(0, cub_hp - e.announced_hit(false, false) * int(e.current_intent.get("hits", 1)))
+			cub_hp = maxi(0, cub_hp - e.announced_total(false, false))
 		if e.hp > e.get_status("poison") or e.get_reserve_hp() > 0:
 			for debuff in e.current_intent.get("debuffs", {}):
 				if artifact > 0 and debuff in ["vulnerable", "weak", "frail", "poison"]:
@@ -1003,7 +1011,7 @@ func _refresh_all_ui() -> void:
 		var p_dmg := _calc_card_damage(card, single_target)
 		var p_blk := _calc_card_block(card)
 		cw.setup(card, p_dmg, p_blk, can_play, is_cond, true)
-		if not Flow.is_x(card) and _play_cost(card) != card.cost: cw._cost_label.text = str(_play_cost(card))
+		_show_play_cost(cw)
 		if is_same(card, sel_card_ref):
 			selected_card_widget = cw
 			cw.set_selected(true)
@@ -1037,8 +1045,8 @@ func _reveal_bite(widget: CardWidget) -> void:
 	widget.create_tween().tween_property(widget, "modulate", widget.modulate, 0.3).from(Color(1.8, 1.25, 0.9)).set_ease(Tween.EASE_OUT)
 
 func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -> bool:
-	if card.has("constrict") or card.has("shed"):
-		return _slither_ready()
+	if card.has("antivenom"): return living.any(func(e): return e.get_status("poison") > 0)
+	if card.get("special") == "squeeze": return living.any(func(e): return e.get_status("constrict") > 0)
 	if card.get("fetch", false) and _fetch_index() >= 0:
 		return true
 	match card.get("special"):
@@ -1181,7 +1189,13 @@ func _soar_cost(card: Dictionary) -> int:
 		return stacks
 	return 1
 
+func _twin_fangs_hint() -> String:
+	var extra := player_view.get_status("twin_fangs")
+	return "+%d replay%s" % [extra, "s" if extra > 1 else ""]
+
 func _turn_hint(card: Dictionary) -> String:
+	if card.get("type") == "attack" and player_view.get_status("twin_fangs") > 0:
+		return "Twin Fangs · " + _twin_fangs_hint()
 	if card.has("transform_hand") or card.get("buffs",{}).has("circling_teeth") or "shark_bite" in card.get("add_cards",[]):
 		return "Next Bite · %d damage" % Flow.next_bite_damage(self)
 	if card.has("damage_per_bite"):
@@ -1264,6 +1278,7 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 	var single_t: FighterView = living[0] if living.size() == 1 else null
 	_drag_ghost.setup(_dragging_card, _calc_card_damage(_dragging_card, single_t),
 			_calc_card_block(_dragging_card), true, widget.conditional_active)
+	_show_play_cost(_drag_ghost)
 	_drag_ghost.set_selected(true)
 	_drag_ghost.scale = Vector2(1.08, 1.08)
 	_drag_ghost.position = widget.get_global_rect().position - _drag_layer.global_position
@@ -1463,14 +1478,17 @@ func _process(delta: float) -> void:
 
 func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 	if not card.has("damage"):
-		if card.has("block"): return "%d Block" % _calc_card_block(card, enemy)
+		if card.has("block") or card.has("antivenom"): return "%d Block" % _calc_card_block(card, enemy)
 		if not _predator_bonus(card, enemy).is_empty(): return "Combo"
 		return GameData.get_card_display_name(card)
 	var damage := _calc_hit_damage(card, enemy)
 	var hits := energy if card.has("x_damage") else int(card.get("hits", 1))
+	var preview := str(damage) if hits == 1 else "%d × %d" % [damage, hits]
 	if hits > 1 and _first_bite(card, enemy):
-		return "%d + %d × %d" % [damage, damage - 5, hits - 1]
-	return str(damage) if hits == 1 else "%d × %d" % [damage, hits]
+		preview = "%d + %d × %d" % [damage, damage - 5, hits - 1]
+	if card.get("type") == "attack" and player_view.get_status("twin_fangs") > 0:
+		preview += " " + _twin_fangs_hint()
+	return preview
 
 func _execute_potion(potion_idx: int, target: FighterView) -> void:
 	if Flow.pick(self) != "": return
@@ -1563,7 +1581,29 @@ func _is_partner_switch(card: Dictionary) -> bool:
 func _play_cost(card: Dictionary) -> int:
 	if Flow.is_x(card): return energy
 	if card.type == "power" and _guardian_state.has("free_power"): return 0
-	return int(card.get("cost",0))
+	var cost := int(card.get("cost",0))
+	if card.type == "attack":
+		return maxi(0, cost - player_view.get_status("prowl_discount"))
+	return cost
+
+func _show_play_cost(widget: CardWidget) -> void:
+	var card := widget.card_data
+	if Flow.is_x(card): return
+	var cost := _play_cost(card)
+	if cost < card.cost:
+		widget._cost_label.text = str(cost)
+		if cost <= energy: widget._cost_label.add_theme_color_override("font_color", Color("69ff91"))
+
+func _discounted_attack(card: Dictionary) -> bool:
+	return card.type == "attack" and not Flow.is_x(card) and _play_cost(card) < int(card.get("normal_cost",card.cost))
+
+# These are per-play bonuses. Spending them once here keeps repeats, hits and
+# targets from charging the next card or triggering extra draws.
+func _consume_attack_setup() -> int:
+	var repeats := player_view.get_status("twin_fangs")
+	player_view.add_status("twin_fangs", -repeats)
+	player_view.add_status("prowl_discount", -player_view.get_status("prowl_discount"))
+	return repeats
 
 func _can_play_card(card: Dictionary) -> bool:
 	return (
@@ -1716,7 +1756,15 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 	# Snapshot before damage or debuffs. A kill counts, but hits, echoes and targets never multiply the draw.
 	var hunt_draw := player_view.get_status("hunt_draw")
 	if hunt_draw > 0 and not _hunts_vulnerable(card,target): hunt_draw = 0
+	var discounted := not automatic and _discounted_attack(card)
 	var repeats := Blessings.before_play(self,card,target)
+	if card.type == "skill":
+		player_view.add_status("prowl_discount", player_view.get_status("prowl"))
+	elif card.type == "attack":
+		repeats += _consume_attack_setup()
+		if discounted and not _starter_triggers.has("prowl_guard"):
+			_starter_triggers.prowl_guard = true
+			player_view.gain_block(player_view.get_status("prowl_guard"))
 	Flow.spectral(self,card)
 	Flow.empty(self)
 	Blessings.refill(self)
@@ -1738,6 +1786,7 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 			_heal_player(bite_heal)
 			run_state.hp = player_view.hp
 			run_state.state_changed.emit()
+	if discounted: hunt_draw += player_view.get_status("prowl_draw")
 	if hunt_draw > 0 and not player_view.dead: _draw_cards(hunt_draw)
 	_card_gifts(card.type)
 	Blessings.Cards.grow(self,card)
@@ -1771,26 +1820,34 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 		Flow.exhaust(self,card)
 		_animate_card_exhaust(card, play_origin)
 	else:
-		discard_pile.append(card)
+		# Replays resolve the same form. Evolve the discarded copy once per play.
+		if card.has("shed"):
+			discard_pile.append(Rivercoil.evolved(card))
+			_on_shed(1)
+		else:
+			discard_pile.append(card)
 		_animate_card_discard(card, play_origin)
 
 	_check_combat_end()
 	if not combat_over:
 		_refresh_all_ui()
 
-func _spend_slither(shed: bool) -> void:
-	if not _slither_ready():
-		return
-	player_view.add_status("slither", -Rivercoil.SPEND)
-	_entries.append("%s · Spent %d Slither" % ["Shed" if shed else "Constrict", Rivercoil.SPEND])
-	if not shed:
-		player_view.spawn_floating_text("Constrict!", Color("ffcc5d"))
-		return
+func _shed_forms(piles: Array) -> void:
+	var count := 0
+	for pile in piles:
+		for i in pile.size():
+			if pile[i].has("shed"):
+				pile[i] = Rivercoil.evolved(pile[i])
+				count += 1
+	if count > 0: _on_shed(count)
+
+func _on_shed(count: int) -> void:
 	player_view.play_shed()
-	AudioManager.play("buff")
+	var guard := player_view.get_status("shed_guard")
 	if run_state.has_relic("opal_husk"):
-		_draw_cards(1)
+		guard += 3
 		run_state.trigger_relic("opal_husk")
+	player_view.gain_block(guard * count)
 
 func _animate_solo() -> bool:
 	return not network and not secondary and DisplayServer.get_name() != "headless" \
@@ -1820,7 +1877,7 @@ func _hero_impact(enemy: FighterView, beat: int, damage: int, sound: bool, kille
 	# The return cut starts by the jaw, above the low end of the downward rake.
 	var center := enemy._rig.get_global_rect().get_center() + Vector2(-21, -16 if upward else 19)
 	CombatVFX.hero_hit(self, center, upward, strong, damage == 0, swing.bite, swing.effect, swing.accent)
-	if (swing.poisons or player_view.get_status("venom") > 0) and not killed:
+	if swing.poisons and not killed:
 		CombatVFX.spawn_on(self, center, "poison", Color(0.32, 0.95, 0.36))
 	if sound and damage > 0:
 		if strong and swing.hits == 1:
@@ -1897,7 +1954,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				run_state.trigger_relic("lunar_fang")
 
 	# Block
-	if card.has("block"):
+	if card.has("block") or card.has("antivenom"):
 		var blk := _calc_card_block(card, target)
 		player_view.gain_block(blk)
 		AudioManager.play("block")
@@ -1931,6 +1988,13 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	var struck := _living_enemies().size() if card.get("id") == "tidal_rush" else 0
 	if card.has("damage"):
 		var hits: int = int(card.get("x_paid",energy)) if card.has("x_damage") else int(card.get("hits", 1))
+		# Schedule replays after the original impacts. Combat still resolves
+		# synchronously, just like the separate hits of a multi-hit Attack.
+		var first_beat := 0
+		if repeated and is_attack and hits > 0 and _animate_solo() and not card.get("slash", false):
+			strike = player_view._rig
+			first_beat = strike.motion.hits
+			strike.set_strike_hits(first_beat + hits)
 		var targets: Array = _living_enemies() if card.get("target") == "all_enemies" else ([target] if target != null else [])
 		var bonuses := {}
 		for t in targets:
@@ -1938,7 +2002,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			if card.has("combo") and not bonuses[t].is_empty():
 				combo_active = true
 		var bit := false
-		for _h in range(hits):
+		for beat in range(first_beat, first_beat + hits):
 			for t in targets:
 				if t.dead:
 					continue
@@ -1950,14 +2014,14 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				var hit := mini(t.hp, maxi(0, dmg - t.block))
 				run_state.report.best = maxi(int(run_state.report.best), hit)
 				_entries.append("Hit %s for %d" % [t.display_name, hit])
-				var dealt: int = int(t.receive_damage(dmg, false, strike, _h))
+				var dealt: int = int(t.receive_damage(dmg, false, strike, beat))
 				run_state.stats_damage_dealt += dealt
 				if t.dead and card.has("fatal_hp"):
-					_award_max_hp(card.fatal_hp, card.name, strike, _h)
+					_award_max_hp(card.fatal_hp, card.name, strike, beat)
 				if strike:
-					strike.at_contact(_h, _hero_impact.bind(t, _h, dealt, t == targets[0], t.dead))
+					strike.at_contact(beat, _hero_impact.bind(t, beat, dealt, t == targets[0], t.dead))
 					if t.dead and targets.size() == 1:
-						strike.stop_after_hit(_h)
+						strike.set_strike_hits(beat + 1)
 				else:
 					var fx_kind := "dagger" if run_state.hero_id in ["chimp", "eagle"] else "claw"
 					var fx_col := Color(0.74, 0.58, 1.0) if run_state.hero_id == "wolf" else (Color(0.22, 0.78, 0.94) if run_state.hero_id == "shark" else (Color(0.36, 0.84, 1.0) if run_state.hero_id == "eagle" else (Color(0.32, 0.96, 0.58) if run_state.hero_id == "chimp" else Color(1.0, 0.52, 0.16))))
@@ -1965,8 +2029,6 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 					if dmg >= 12:
 						_shake_arena(7.0)
 					AudioManager.play("slash" if dmg < 14 else "heavy_hit")
-				if is_attack and not t.dead and player_view.get_status("venom") > 0:
-					_apply_debuff(t, "poison", player_view.get_status("venom"))
 				# Enemy Thorns retaliation
 				if not t.dead and t.get_status("thorns") > 0:
 					_receive_party_damage(t.get_status("thorns"), false, t.display_name + " · Thorns")
@@ -1995,10 +2057,16 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	if card.get("cleanse", false):
 		for status in Rivercoil.CLEANSE:
 			player_view.add_status(status, -player_view.get_status(status))
-		player_view.play_shed()
-	# Resolve all hits and Block against the same Slither amount, then spend once.
-	if card.has("constrict") or card.has("shed"):
-		_spend_slither(card.has("shed"))
+		player_view.play_shed("Cleansed")
+	if card.has("advance"):
+		var piles := [hand]
+		if card.advance == "all":
+			piles.append_array([draw_pile, discard_pile, _guardian_state.get("reserve", [])])
+		_shed_forms(piles)
+	if card.has("constrict"):
+		for foe in _living_enemies():
+			if foe == target or card.target == "all_enemies":
+				_apply_debuff(foe, "constrict", card.constrict)
 
 	# Special effects
 	if card.get("special") == "climb_counter" and player_view.get_status("climb_counter") == 0:
@@ -2024,6 +2092,11 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			target.add_status("poison", cur_p * (mult - 1))
 			AudioManager.play("poison")
 
+	# Contagion copies only printed single-target Poison. Each recipient
+	# checks Artifact separately, even when the original target died.
+	if card.get("target") == "enemy" and card.get("debuffs", {}).has("poison") and player_view.get_status("contagion") > 0:
+		for foe in _living_enemies():
+			if foe != target: _apply_debuff(foe, "poison", card.debuffs.poison)
 	# Debuffs to enemy/all
 	if card.has("debuffs"):
 		var targets: Array = _living_enemies() if card.get("target") == "all_enemies" else ([target] if target != null else [])
@@ -2084,6 +2157,7 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 				Compendium.mark_card(cid)
 				hand.append(GameData.make_card_instance(cid, false))
 	Flow.effects(self,card,target)
+	_finish_reshuffle()
 	if card.has("partner"):
 		last_partner = card["partner"]
 
@@ -2151,6 +2225,7 @@ func _end_party_turn() -> void:
 	_run_enemy_turns()
 
 func _commit_end_turn() -> void:
+	_consume_attack_setup()
 	# Shelved cards still take all normal end-of-turn effects.
 	hand.append_array(_guardian_state.get("reserve",[]))
 	var retained := []
@@ -2287,7 +2362,8 @@ func _run_enemy_turns() -> void:
 			var p_dmg := e.get_status("poison")
 			e.receive_damage(p_dmg, true)
 			AudioManager.play("poison")
-			e.add_status("poison", -1)
+			if player_view.get_status("emerald_moon") == 0 and not teammates.any(func(m): return m.player_view.get_status("emerald_moon") > 0):
+				e.add_status("poison", -1)
 			_check_combat_end()
 			if combat_over or e.dead:
 				await get_tree().create_timer(0.22).timeout
@@ -2324,6 +2400,8 @@ func _run_enemy_turns() -> void:
 			if generation != _combat_generation:
 				return
 
+		# Every seat receives the same reduction. Consume it after the whole attack.
+		if intent.has("damage"): e.add_status("constrict", -e.get_status("constrict"))
 		if not e.dead:
 			e.decay_debuffs()
 			e.pick_next_intent()
@@ -2346,6 +2424,7 @@ func _run_enemy_turns() -> void:
 
 func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generation: int) -> void:
 	var counter_killed_attacker := false
+	var reduction := e.get_status("constrict")
 	if intent.has("damage"):
 		var hits: int = int(intent.get("hits", 1))
 		for _h in range(hits):
@@ -2377,6 +2456,9 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if run_state.cub_hp == 0 and player_view.get_status("submerge") > 0:
 				dmg = FighterView.submerged_damage(dmg)
 				player_view.spawn_floating_text("Submerged! -25%", Color(0.26, 0.84, 0.98))
+			var prevented := mini(dmg, reduction)
+			reduction -= prevented
+			dmg -= prevented
 			var guarded := _animate_solo() and run_state.cub_hp == 0 and player_view.block >= dmg
 			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
 			if guarded:
@@ -2855,6 +2937,7 @@ func _select_card_by_hotkey(widget: CardWidget) -> void:
 		_aim_left_bottom = false
 		_hide_drag_source(widget)
 		_drag_ghost = _spawn_anim_card(card, widget.global_position + Vector2(77, 111))
+		_show_play_cost(_drag_ghost)
 		_drag_ghost.set_selected(true)
 		_cancel_aim_btn.visible = true
 

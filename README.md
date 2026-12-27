@@ -6,7 +6,9 @@ Choose a profile the first time you play. After that, the game opens on the hero
 
 ## Tiger animation prototype
 
-Double-click **Try Tiger.command** on Mac for a standalone practice fight. It uses a separate save directory and requires Godot. The opening hand is fixed and you have eight energy each turn in practice. Play **Crimson Frenzy** in slow motion to see each impact. Try **Savage Pounce** to leap and draw **Rending Claw**. Combine **Iron Guard** and **Primal Roar**, then end the turn to parry the lioness. Use **Fight boss** for a longer encounter or **Restart** to reset the hand.
+Double-click **Try Tiger.command** on Mac for a standalone practice fight. It uses a separate save directory and requires Godot. The default practice fight gives you a fixed hand and eight Energy each turn. Play **Crimson Frenzy** in slow motion to see each impact. Try **Savage Pounce** to leap and draw **Rending Claw**. Combine **Iron Guard** and **Primal Roar**, then end the turn to parry the lioness. Use **Fight boss** for a longer encounter or **Restart** to reset the hand.
+
+Choose **Tiger · Prowl** in the practice menu to try a normal three-Energy turn. Play **Prowl**, **Iron Guard**, then **Twin Fangs**. **Heavy Paws** now costs zero and hits twice for 13 damage. The other Attack goes back to full cost.
 
 For a regular run, launch **Play.command** and choose Bengal Ravager. The new poses also appear in hero selection. Solo combat uses the new timing. Co-op keeps its existing network timing. The practice controls and extra energy are exclusive to the practice launcher.
 
@@ -161,8 +163,8 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 ## Features
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
 - **9 Playable Heroes** (3 starter + 6 unlockable)
-  - **Rivercoil (Python)** — Spend Slither on Constrict or Shed, or stack Poison with Venom.
-  - **Bengal Ravager (Tiger)** — Combo, Strength, Vulnerable. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
+  - **Rivercoil (Python)** — Suppress attacks with Constrict, evolve cards with Shed or spread Poison with Venom.
+  - **Bengal Ravager (Tiger)** — Combo, Prowl, Vulnerable. **Prowl** is a Power. Each Skill reduces the cost of your next Attack this turn by 1, down to zero. Any Attack spends the discount, including free and X-cost Attacks. X still spends your available Energy. **Twin Fangs** repeats the next Attack this turn for free. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
   - **Canopy Trickster (Chimpanzee)** — The starting deck includes Sap Toss and two copies of Agile Feint. Choose **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
   - **Sky Talon (Eagle)** — **Soar** for harder hits, **Cycling** for empty-hand bonuses, or **Foresight** to see and play the top card.
   - **Tidebreaker (Shark)** — *Unlock by beating the Act I Boss with Tiger, Chimp, and Eagle* — **Submerge**, **Transform** or **Armor & Thorns**.
@@ -192,15 +194,15 @@ The Anteater starts with two copies of **Shield Ants**. When you play Shield Ant
 
 ### Rivercoil the Python
 
-Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot grants 1 Slither at the start of each turn. You keep up to 6 between turns. At 3 or more, playing a card with the **Constrict** or **Shed** keyword automatically spends 3. Below 3, the card still works and you keep your Slither. Your hand shows the current damage and Block totals.
+Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot draws two cards and grants 1 Energy on the first reshuffle of each combat.
 
 Python has ten reward cards in each build. Mix them freely.
 
-- **Constrict** adds 12 damage to each target for one payment. Golden Spiral protects you without spending Slither. It grants 4 Block (9 upgraded) plus 2 for every card with the Constrict keyword in your permanent deck. Each copy counts.
-- **Shed** adds 12 Block. Opal Husk draws a card when you spend Slither this way. To clear debuffs, play Shed Skin or Fresh Start. Neither needs Slither.
-- **Venom** uses Poison and repeated hits. Venom Drop applies Weak as well as Poison. Vine Runner grants 6 Block once before its three hits. With Emerald Moon in play, each hit applies 2 Poison. Distill doubles the target’s Poison.
+- **Constrict** reduces the enemy’s next Attack. Constrict 6 on a 5 × 3 attack prevents 6 total damage, leaving hits of 0, 4 and 5. It waits through non-attacking moves. Golden Spiral counts copies that apply Constrict in your permanent deck.
+- **Shed** evolves a card when you play it. Young Fang grows from 6 to 11 to 18 damage. Quick Molt advances cards in hand, and Rebirth also reaches the draw and discard piles. River Shrine grants Block each time a card evolves, as does Opal Husk. Forms reset after combat.
+- **Venom** builds Poison. Emerald Moon stops enemy Poison from decreasing. Contagion spreads the printed Poison of single-target cards once to every enemy. Damage, Weak and Distill still affect only the selected target. Antivenom grants Block equal to that enemy’s Poison and Exhausts.
 
-In co-op, each player keeps their own Slither and powers. Poison belongs to the enemy, so Distill can double Poison applied by a teammate.
+In co-op, Constrict protects each player and expires after the entire enemy attack. Emerald Moon preserves the party’s shared Poison. Contagion, Shed, Block and reshuffle bonuses belong to the player who triggered them.
 
 Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards. The Tiger gets Raking Claw, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone, along with six new finds. Wild Honeycomb and Porcupine Quills aid survival. Sparrow Whistle and Copper Buckle draw cards. Spotted Fang poisons enemies and Rainbow Scarab rewards five-card turns.
 

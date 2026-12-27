@@ -39,6 +39,10 @@ const HANDS := {
 		["python_poised", "python_drop", "python_slap", "python_glide", "python_crush"],
 	],
 }
+const PROWL_HANDS := [
+	["predator_stance", "tiger_defend", "tiger_trunk_splitter", "tiger_heavy_paws", "tiger_strike"],
+	["tiger_stampede", "tiger_sunlit_hide", "tiger_pridebreaker", "tiger_boulder_lift", "tiger_fault_line"],
+]
 var picker := OptionButton.new()
 var combat
 var deck_view
@@ -77,6 +81,7 @@ func _start() -> void:
 	var data = root.get_node("GameData")
 	for hero in HANDS:
 		picker.add_item(data.HEROES[hero].name)
+	picker.add_item("Tiger · Prowl")
 	picker.custom_minimum_size = Vector2(224, 38)
 	picker.add_theme_color_override("font_color", Color("ffdc8d"))
 	picker.add_theme_stylebox_override("normal", load("res://scripts/ui/UITheme.gd").make_panel_style(Color("241910ec"), Color("e7b451"), 7))
@@ -112,11 +117,13 @@ func _restart() -> void:
 		combat.queue_free()
 	var run = root.get_node("RunState")
 	var data = root.get_node("GameData")
-	var hero: String = HANDS.keys()[picker.selected]
+	var prowl := picker.selected == HANDS.size()
+	var hero: String = "tiger" if prowl else HANDS.keys()[picker.selected]
 	run.start_new_run(hero)
-	run.base_energy = 8
+	if not prowl: run.base_energy = 8
 	run.deck.clear()
-	for cards in HANDS[hero]:
+	var hands: Array = PROWL_HANDS if prowl else HANDS[hero]
+	for cards in hands:
 		for id in cards:
 			run.deck.append(data.make_card_instance(id, false))
 	combat = load("res://scripts/combat/CombatScreen.gd").new()
@@ -151,6 +158,6 @@ func _journal(entries: String) -> void:
 	dialog.popup_centered()
 
 func _quit_practice(code := 0) -> void:
-	root.get_node("AudioManager").stop_score()
+	root.get_node("AudioManager").stop_all()
 	await create_timer(0.15, true, false, true).timeout
 	quit(code)

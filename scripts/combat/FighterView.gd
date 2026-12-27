@@ -1,7 +1,6 @@
 class_name FighterView
 extends Control
 
-const MAX_SLITHER := 6
 const MAX_ANTS := 9
 const CRYSTAL_DAMAGE := 20
 
@@ -53,7 +52,10 @@ const STATUS_INFO := {
 	"destiny":{"gift":"destiny_thread","desc":"Your next Attack resolves three times."},
 	"free_power":{"label":"Second Sight","gift":"second_sight","desc":"Your next Power costs 0 Energy."},
 	"vulnerable": {"icon": "💔", "color": Color(0.95, 0.35, 0.25), "desc": "Takes 50% more damage from Attacks."},
-	"slither": {"color": Color("5cefa9"), "desc": "Keep up to 6. At 3 or more, Constrict spends 3 for +12 damage and Shed spends 3 for +12 Block."},
+	"constrict": {"icon_id":"weak", "desc":"Reduce the next Attack by X total damage against each player."},
+	"emerald_moon": {"icon_id":"poison", "label":"Emerald Moon", "desc":"Enemies keep all Poison after taking damage."},
+	"contagion": {"icon_id":"poison", "desc":"Single-target cards apply their printed Poison to all enemies."},
+	"shed_guard": {"icon_id":"metallicize", "label":"River Shrine", "desc":"Gain X Block each time a card evolves."},
 	"weak": {"icon_id": "broken_blade.svg", "icon": "💫", "color": Color(0.75, 0.55, 0.92), "desc": "Deals 25% less damage with Attacks."},
 	"frail": {"icon": "🛡", "color": Color(0.62, 0.72, 0.85), "desc": "Gains 25% less Block from cards."},
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
@@ -64,7 +66,6 @@ const STATUS_INFO := {
 	"ritual": {"icon": "🔥", "color": Color(0.95, 0.78, 0.22), "desc": "Gains X Strength at the start of each turn."},
 	"artifact": {"icon": "✨", "color": Color(0.88, 0.84, 0.45), "desc": "Negates the next X debuffs."},
 	"regen": {"icon": "❤", "color": Color(0.95, 0.45, 0.62), "desc": "Heals X HP at start of turn, then decreases by 1."},
-	"venom": {"icon_id": "poison", "color": Color("5cefa9"), "desc": "Your Attack hits apply X Poison each."},
 	"noxious": {"icon": "☁", "color": Color(0.35, 0.88, 0.48), "desc": "Applies X Poison to all enemies at start of turn."},
 	"thousand_cuts": {"icon": "🗡", "color": Color(0.95, 0.62, 0.32), "desc": "Deals X damage to all enemies whenever you play a card."},
 	"climb": {"icon": "🌿", "color": Color(0.30, 0.94, 0.58), "desc": KeywordTooltip.KEYWORD_DEFS.Climb.desc},
@@ -79,6 +80,11 @@ const STATUS_INFO := {
 	"bite_heal": {"icon_id":"regen", "label":"Blood in the Water", "desc":"Heal X HP when you play a Bite."},
 	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your hand each turn."},
 	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
+	"prowl": {"icon_id":"ritual", "desc":"Each Skill reduces your next Attack’s cost by X this turn, down to 0."},
+	"prowl_discount": {"icon_id":"dexterity", "label":"Attack discount", "desc":"Your next Attack this turn costs less. X-cost Attacks still spend all Energy."},
+	"twin_fangs": {"icon_id":"strength", "desc":"Your next Attack this turn resolves X extra times."},
+	"prowl_guard": {"icon_id":"metallicize", "label":"Predator Stance", "desc":"Gain X Block on your first discounted Attack each turn."},
+	"prowl_draw": {"icon_id":"regen", "label":"Perfect Ambush", "desc":"Draw X whenever you play a discounted Attack."},
 	"hunt_guard": {"icon_id":"weak", "label":"Dread Call", "desc":"Vulnerable enemies deal 50% less Attack damage to you."},
 	"hunt_draw": {"icon_id":"vulnerable", "label":"Open Season", "desc":"Draw X per Attack card against a Vulnerable enemy."},
 	"fortified": {"icon_id":"plating", "desc":"Keep up to X Block between turns."},
@@ -329,7 +335,7 @@ func add_status(s_name: String, amount: int) -> bool:
 	if amount == 0:
 		return false
 	# Check Artifact for debuffs
-	if s_name in ["vulnerable", "weak", "frail", "poison", "scent"] and amount > 0:
+	if s_name in ["vulnerable", "weak", "frail", "poison", "scent", "constrict"] and amount > 0:
 		if get_status("artifact") > 0:
 			statuses["artifact"] = get_status("artifact") - 1
 			if statuses["artifact"] <= 0:
@@ -338,10 +344,8 @@ func add_status(s_name: String, amount: int) -> bool:
 			update_ui()
 			return false
 	statuses[s_name] = get_status(s_name) + amount
-	if s_name == "hunt_guard":
+	if s_name in ["hunt_guard", "contagion", "emerald_moon"]:
 		statuses[s_name] = mini(1, statuses[s_name])
-	if s_name == "slither":
-		statuses[s_name] = mini(statuses[s_name], MAX_SLITHER)
 	if s_name == "ants":
 		statuses[s_name] = mini(statuses[s_name], MAX_ANTS)
 	if s_name == "scent":
@@ -530,6 +534,15 @@ func announced_hit(vulnerable: bool, submerged: bool, hunt_guard := false) -> in
 	var hit := calc_intent_damage(vulnerable, strength, hunt_guard)
 	return submerged_damage(hit) if submerged else hit
 
+func announced_total(vulnerable: bool, submerged: bool, hunt_guard := false) -> int:
+	var damage := announced_hit(vulnerable, submerged, hunt_guard) * int(current_intent.get("hits", 1))
+	return maxi(0, damage - get_status("constrict"))
+
+static func _intent_group(amounts: Array, target: String) -> String:
+	if amounts.count(amounts[0]) == amounts.size():
+		return _intent_damage_text(amounts[0], amounts.size(), target)
+	return "Deal %s damage%s." % [" + ".join(amounts.map(func(v): return str(v))), " to " + target if target else ""]
+
 static func _intent_damage_text(damage: int, hits: int, target := "") -> String:
 	var amount := str(damage) if hits == 1 else "%d × %d" % [damage, hits]
 	return "Deal %s damage%s." % [amount, " to " + target if target != "" else ""]
@@ -547,26 +560,37 @@ func update_intent_display(player_vuln: bool, cub_hp: int = 0, submerged: bool =
 		var d := announced_hit(player_vuln, submerged, hunt_guard)
 		var hits := int(current_intent.get("hits", 1))
 		var cub_damage := announced_hit(false, false)
+		# Constrict absorbs the first points of the whole move, once per seat.
+		var reduction := get_status("constrict")
 		var cub_hits := 0
-		if cub_hp > 0:
-			cub_hits = hits if cub_damage == 0 else mini(hits, ceili(float(cub_hp) / cub_damage))
+		var total := 0
+		var amounts: Array[int] = []
+		for i in hits:
+			var hit := cub_damage if cub_hp > 0 else d
+			var prevented := mini(hit, reduction)
+			reduction -= prevented
+			hit -= prevented
+			if cub_hp > 0:
+				cub_hits += 1
+				cub_hp -= hit
+			amounts.append(hit)
+			total += hit
 		var hero_hits := hits - cub_hits
-		var total := cub_hits * cub_damage + hero_hits * d
 		heavy_attack = total >= 16
 		var weapon := "scythe.svg" if heavy_attack else ("sword.svg" if total >= 8 else "knife.svg")
 		_intent_row.add_child(UITheme.make_icon("intents", weapon, 30 if heavy_attack else 27))
 		var amount := Label.new()
 		# A single per-hit number would be misleading when Slash takes different damage.
 		amount.text = str(total)
-		if hits > 1 and (cub_hits == 0 or hero_hits == 0 or d == cub_damage):
-			amount.text = "%d×%d" % [cub_damage if cub_hits else d, hits]
+		if hits > 1 and amounts.count(amounts[0]) == hits:
+			amount.text = "%d×%d" % [amounts[0], hits]
 		amount.add_theme_font_size_override("font_size", 18)
 		amount.add_theme_color_override("font_color", Color("fff1d5"))
 		_intent_row.add_child(amount)
 		if cub_hits > 0:
-			tip.append(_intent_damage_text(cub_damage, cub_hits, "Slash"))
+			tip.append(_intent_group(amounts.slice(0, cub_hits), "Slash"))
 		if hero_hits > 0:
-			tip.append(_intent_damage_text(d, hero_hits, "you" if cub_hits else ""))
+			tip.append(_intent_group(amounts.slice(cub_hits), "you" if cub_hits else ""))
 		if cub_hits > 0:
 			tip.append("Your Block protects Slash. Excess damage hits you.")
 
@@ -628,13 +652,11 @@ func update_ui() -> void:
 	if visible_statuses.has("crystal_bursts"):
 		visible_statuses.erase("crystal_bursts")
 		if not visible_statuses.has("crystal"): visible_statuses.append("crystal")
-	if fighter_id == "python" and not visible_statuses.has("slither"):
-		visible_statuses.push_front("slither")
 	if fighter_id == "anteater" and not visible_statuses.has("ants"):
 		visible_statuses.push_front("ants")
 	for k in visible_statuses:
 		var val := get_status(k)
-		if val == 0 and k not in ["ants", "slither", "crystal"]:
+		if val == 0 and k not in ["ants", "crystal"]:
 			continue
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
@@ -655,21 +677,21 @@ func update_ui() -> void:
 			prow.add_child(icon)
 		elif k == "ants":
 			prow.add_child(UITheme.make_icon("relics", "amber_ant", 22))
-		elif k == "slither":
+		elif k == "constrict":
 			prow.add_child(UITheme.make_icon("relics", "river_knot", 22))
 		else:
 			prow.add_child(UITheme.make_icon("statuses", info.get("icon_id", k), 23 if k == "weak" else 20))
 		var lbl := Label.new()
 		lbl.text = ("%d%%·%dt" % [climb_dodge_pct, val]) if k == "climb" else ("%d" % val)
-		if k == "slither":
-			lbl.text = "Slither %d/%d" % [val, MAX_SLITHER]
-		if k == "venom":
-			lbl.text = "Venom %d" % val
+		if k == "constrict": lbl.text = "−%d" % val
+		if k in ["contagion", "emerald_moon"]: lbl.text = info.get("label", k.capitalize())
 		if k == "crystal":
 			lbl.text = "%d/3 · %d dmg" % [val, crystal_damage()]
 		if k == "ants":
 			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
-		if k in ["forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
+		if k == "prowl_discount":
+			lbl.text = "Next Attack −%d" % val
+		if k in ["prowl", "twin_fangs", "forage", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
 			lbl.text = "%s %d" % [info.get("label",k.capitalize()), val]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)
@@ -710,9 +732,9 @@ func play_attack_lunge(_dir_x: float) -> void:
 	if _rig != null:
 		_rig.play_attack()
 
-func play_shed() -> void:
-	spawn_floating_text("Shed!", Color("abffeb"))
-	# Fire Molt spends Slither and attacks with the same card.
+func play_shed(message := "Shed!") -> void:
+	spawn_floating_text(message, Color("abffeb"))
+	# Let a shedding Attack finish its strike.
 	if _rig and _rig._anim_state != "attack":
 		_rig.play_roar()
 	if DisplayServer.get_name() == "headless":

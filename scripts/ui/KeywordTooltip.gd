@@ -30,11 +30,10 @@ const KEYWORD_DEFS := {
 	"Ants": {"color": Color("ffc562"), "desc": "Keep up to 9 between turns. Only cards that say Spend use Ants. Your hand shows the total."},
 	"Scent": {"color": Color("ff8055"), "desc": "All players deal 2 more damage per Attack hit per stack this turn. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
-	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison. No Slither required."},
-	"Slither": {"color": Color("5cefa9"), "desc": "Keep up to 6 between turns. Constrict and Shed each use 3 if available."},
-	"Constrict": {"color": Color("ffd16f"), "desc": "If you have 3 Slither, spend 3 for +12 damage per enemy. Your hand shows the total."},
-	"Constrict card": {"color": Color("ffd16f"), "desc": "Count each copy with the Constrict keyword in your permanent deck. Golden Spiral spends no Slither."},
-	"Shed": {"color": Color("a3ffea"), "desc": "If you have 3 Slither, spend 3 for +12 Block. Your hand shows the total."},
+	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison."},
+	"Constrict": {"color": Color("ffd16f"), "desc": "Reduce the enemy’s next Attack by this much in total, even across multiple hits. Protects each player."},
+	"Constrict card": {"color": Color("ffd16f"), "desc": "Count cards that apply Constrict in your permanent deck. Each copy counts."},
+	"Shed": {"color": Color("a3ffea"), "desc": "After play, this card evolves in your discard pile. Forms last until combat ends."},
 	"Momentum": {"color": Color("ff9849"), "desc": "Each stack adds 1 damage per Attack hit. Lose 1 at turn end."},
 	"Plating": {"color": Color("7bdd91"), "desc": "At turn end gain Block equal to Plating, then lose 1 Plating. Max 10."},
 	"Crystal": {"color": Color("d599ff"), "desc": "Every 3 Crystals hit all enemies for 20 damage. Each burst adds 2 damage to later bursts this combat."},
@@ -60,6 +59,19 @@ func _ready() -> void:
 	add_child(_vbox)
 
 static func description_for(keyword: String, card: Dictionary) -> String:
+	if keyword == "Poison" and card.get("buffs", {}).has("contagion"):
+		return "Only printed Poison spreads. Distill, Weak and damage keep their original targets."
+	if keyword == "Poison" and card.get("buffs", {}).has("emerald_moon"):
+		return "Enemies take Poison damage each turn without losing Poison. Applies to the whole party."
+	if keyword == "Shed" and card.has("shed"):
+		var form := card
+		var forms := PackedStringArray()
+		while form.has("shed"):
+			form = preload("res://scripts/core/PythonCards.gd").evolved(form)
+			forms.append(GameData.get_card_display_name(form) + " · " + GameData.get_card_description(form).trim_suffix(" Shed."))
+		return KEYWORD_DEFS.Shed.desc + " " + " → ".join(forms)
+	if keyword == "Shed" and card.has("advance"):
+		return "Advance each eligible card by one form without playing it. Forms last until combat ends."
 	if keyword == "Combo" and card.get("target") == "self":
 		return "Gain the bonus once if you played an Attack this turn."
 	if keyword == "Bite" and card.has("return_bites"):
@@ -71,7 +83,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var width := 412 if AudioManager.reading_size >= 16 else 322
 	var found: Array[String] = []
 	for kw in KEYWORD_DEFS.keys():
-		if kw == "Constrict" and not card.has("constrict"):
+		if kw == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":
 			continue
 		if kw == "Discard":
 			if card.has("discard_hand") or card.has("damage_per_discard") or card.has("on_discard_draw") or card.has("on_discard_energy") or card.get("buffs",{}).has("discard_energy"): found.append(kw)
@@ -101,6 +113,13 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var sbody := Label.new()
 	var tags := GameData.mechanic_tags(card)
 	sbody.text = ("  ·  ".join(tags) + "\n" if not tags.is_empty() else "") + desc
+	var buffs: Dictionary = card.get("buffs", {})
+	if buffs.has("prowl") or buffs.has("prowl_discount"):
+		sbody.text += "\nDiscounts stack down to 0. Any Attack spends them. X still spends all Energy."
+	if buffs.has("twin_fangs"):
+		sbody.text += "\nPay once. Each Twin Fangs adds one replay."
+	if buffs.has("prowl_guard") or buffs.has("prowl_draw"):
+		sbody.text += "\nUse Prowl, Boulder Lift or Dawn Ritual to lower an Attack’s cost."
 	if card.has("fuse"):
 		var fused := preload("res://scripts/combat/CardFlow.gd").fused(card,card)
 		sbody.text += "\nTwo copies → %s. %s" % [fused.name,GameData.get_card_description(fused)]
