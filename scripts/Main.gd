@@ -93,7 +93,6 @@ func _build_screens() -> void:
 
 	_event_screen = EventScreen.new()
 	_event_screen.finished.connect(_open_map)
-	_event_screen.treasure_found.connect(_open_treasure)
 	_event_screen.run_lost.connect(_on_combat_lost)
 	_event_screen.start_event_combat.connect(func(enemy_ids: Array, reward_kind: String, cub_reward_hp: int):
 		_show_screen(_combat_screen)
@@ -493,8 +492,12 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 	if coop.active:
 		if coop.hosting:
 			coop.choose(node_data)
-		if ntype in ["combat", "elite", "boss"]:
-			return
+		return
+	if ntype == "event":
+		ntype = RunState.next_mystery_kind()
+	_enter_room(ntype)
+
+func _enter_room(ntype: String, shared_event := "") -> void:
 	match ntype:
 		"combat", "elite", "boss":
 			var enemy_ids := RunState.next_encounter(ntype)
@@ -510,7 +513,7 @@ func _on_map_node_selected(node_data: Dictionary) -> void:
 			_open_treasure()
 		"event":
 			_show_screen(_event_screen)
-			_event_screen.open_random_event()
+			_event_screen.open_random_event({}, shared_event)
 
 func _open_treasure() -> void:
 	_show_screen(_reward_screen)

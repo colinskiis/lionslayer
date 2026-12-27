@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+ <defs>
+  <linearGradient id="brass">
+   <stop stop-color="#652000"/><stop offset=".1" stop-color="#ce6608"/><stop offset=".26" stop-color="#ffe17d"/><stop offset=".34" stop-color="#fff7be"/><stop offset=".49" stop-color="#eda22e"/><stop offset=".72" stop-color="#a74305"/><stop offset=".9" stop-color="#6e2305"/><stop offset="1" stop-color="#ffbc38"/>
+  </linearGradient>
+  <linearGradient id="silk" x2=".3" y2="1">
+   <stop stop-color="#a2fff0"/><stop offset=".22" stop-color="#21d6b6"/><stop offset=".66" stop-color="#016d6a"/><stop offset="1" stop-color="#01282f"/>
+  </linearGradient>
+ </defs>
+ <g transform="rotate(18 256 256)" stroke="#230f12" stroke-width="10" stroke-linejoin="round">
+  <circle cx="256" cy="80" r="54" fill="url(#brass)"/>
+  <circle cx="256" cy="80" r="26" fill="#411711"/>
+  <path fill="url(#brass)" d="M59 368Q119 311 122 232C127 138 181 112 256 112S385 138 390 232Q393 311 453 368Z"/>
+  <path fill="none" stroke="#75320c" stroke-width="7" d="M124 208Q256 163 388 208M104 301Q256 242 408 301"/>
+  <path fill="none" stroke="#ffd76c" stroke-width="5" d="M125 216Q256 171 387 216M105 308Q256 249 407 308"/>
+  <path fill="#a35211" stroke="#60260a" stroke-width="5" d="m150 257 20-39 15 31-20 30zM319 246l17-32 24 34-15 30Z"/>
+  <path fill="url(#brass)" d="M193 141Q174 119 196 104Q253 86 316 104Q338 119 319 141Q256 126 193 141Z"/>
+  <path fill="url(#brass)" d="M43 378Q32 336 84 322Q256 270 428 322Q480 336 469 378Q256 446 43 378Z"/>
+  <ellipse fill="#71250b" cx="256" cy="377" rx="213" ry="45"/>
+  <ellipse fill="#210e14" stroke="#f59722" stroke-width="4" cx="256" cy="379" rx="192" ry="30"/>
+  <path fill="url(#silk)" d="M256 411C192 327 71 379 70 478L140 449 169 488Q195 422 256 434Q326 422 362 471L372 437 444 446Q377 330 256 411Z"/>
+  <circle fill="url(#brass)" cx="256" cy="419" r="59"/>
+  <path fill="url(#silk)" d="M199 393Q242 434 317 413L313 451Q234 474 185 428Z"/>
+  <path fill="url(#silk)" d="M183 438Q247 411 303 375L322 411Q264 456 202 461Z"/>
+  <path fill="url(#brass)" stroke-width="7" d="m256 147 51 80-51 75-51-75Z"/>
+  <path fill="url(#silk)" stroke-width="6" d="m256 177 31 50-31 45-31-45Z"/>
+  <path fill="#fffce5" stroke="none" d="m151 145 7 34 32 8-32 8-7 34-7-34-32-8 32-8Zm99 55 11 16-23 14ZM83 308l5 18 23 7-23 5-5 22-5-22-22-5 22-7Z"/>
+ </g>
+</svg>

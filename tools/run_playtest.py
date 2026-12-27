@@ -81,7 +81,7 @@ def prepare(project):
         src = strip_presentation(src, (
             "spawn_floating_text", "play_block_flash", "play_attack_lunge",
             "play_roar_anim", "play_hit_flash", "update_ui", "play_shed", "_build_ui",
-            "update_intent_display", "show_bloodmoon",
+            "update_intent_display", "show_bloodmoon", "play_enemy_defeat",
         ))
         # Preserve the two cosmetic draws (breathing and rig phase) so the
         # seeded shuffle stream stays aligned with the original test harness.

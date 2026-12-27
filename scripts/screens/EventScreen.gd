@@ -2,7 +2,6 @@ class_name EventScreen
 extends Control
 
 signal finished
-signal treasure_found
 signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: int)
 signal run_lost
 
@@ -157,8 +156,6 @@ func _build_ui() -> void:
 		_leave_btn.show()
 	)
 
-var shared_event := ""
-
 # Only independent, nonlethal choices belong in the shared rotation.
 const COOP_EVENTS := [
 	"coin_nests", "scale_scribe", "berry_stall", "honey_bridge", "mask_drum", "violet_crater",
@@ -166,8 +163,6 @@ const COOP_EVENTS := [
 	"whispering_idol", "starlit_library", "root_supper", "reed_ferry",
 	"ash_steps", "buried_toll", "echo_choir", "dust_tracks", "night_watch", "thorn_school",
 ]
-
-const TREASURE := "treasure"
 
 func _draw_event(ids: Array) -> String:
 	var available := ids.filter(func(id): return id not in RunState.event_history)
@@ -179,14 +174,12 @@ func _draw_event(ids: Array) -> String:
 	return available[RunState.rng.randi_range(0, available.size() - 1)]
 
 func pick_coop_event() -> String:
-	return TREASURE if RunState.next_mystery_is_chest() else _draw_event(COOP_EVENTS)
+	return _draw_event(COOP_EVENTS)
 
-func _pick_event(resume_id: String = "") -> Dictionary:
+func _pick_event(resume_id := "", requested := "") -> Dictionary:
 	var by_id := {}
 	for ev in GameData.EVENTS:
 		by_id[ev.id] = ev
-	var requested := shared_event
-	shared_event = ""
 	# A resume keeps the original encounter without spending a new mystery slot.
 	if resume_id in by_id and (resume_id not in GameData.SLASH_LESSONS or RunState.slash_active()):
 		return by_id[resume_id]
@@ -216,18 +209,13 @@ func _pick_event(resume_id: String = "") -> Dictionary:
 		if can_visit_den: return den
 	return by_id[_draw_event(ordinary)]
 
-func open_random_event(saved: Dictionary = {}) -> void:
+func open_random_event(saved: Dictionary = {}, shared_event := "") -> void:
 	_picker.hide()
 	_reveal.reset()
 	_pending = {}
 	_deck_result = saved.get("deck_result", "")
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act()["bg"])
-	if shared_event == TREASURE or (shared_event.is_empty() and saved.is_empty() and RunState.next_mystery_is_chest()):
-		shared_event = ""
-		_last_event_id = ""
-		treasure_found.emit()
-		return
-	var ev := _pick_event(saved.get("id", ""))
+	var ev := _pick_event(saved.get("id", ""), shared_event)
 	_last_event_id = str(ev["id"])
 	if _last_event_id == "orphaned_lion_cub":
 		RunState.cub_den_seen = true

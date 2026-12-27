@@ -11,6 +11,7 @@ var conditional_active: bool = false
 var in_combat_hand: bool = false
 var selected: bool = false
 var transform_target := false
+var merge_ready := false
 var hover_lift: bool = true
 var base_scale: Vector2 = Vector2.ONE
 
@@ -240,7 +241,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 
 	var ctype_raw: String = str(card_data.get("type", "skill"))
 	var ctype: String = ctype_raw.to_upper()
-	_type_label.text = (str(card_data.giver).to_upper() + " · " if card_data.has("giver") else "") + ctype
+	_type_label.text = ctype
 	_type_label.add_theme_color_override("font_color", UITheme.rarity_color(str(card_data.get("rarity", "common"))).lightened(0.3))
 	if card_data.get("hero") == "duo":
 		var partner: String = card_data.get("partner", "shared")
@@ -328,6 +329,11 @@ func _apply_frame_glow(hovered: bool) -> void:
 		border_col = Color("fff1bf") if hovered else Color("ff926e")
 		_frame_style.shadow_color = Color("ff6839ba") if hovered else Color("ff643487")
 		_frame_style.shadow_size = 11 if hovered else 8
+		_frame_style.set_border_width_all(3)
+	elif merge_ready:
+		border_col = Color("fff799") if hovered or selected else Color("ffea28")
+		_frame_style.shadow_color = Color("ffdc16ce")
+		_frame_style.shadow_size = 16 if hovered or selected else 12
 		_frame_style.set_border_width_all(3)
 	elif selected or hovered:
 		border_col = Color("f3ca70")

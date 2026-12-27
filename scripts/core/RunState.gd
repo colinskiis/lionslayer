@@ -309,9 +309,20 @@ func peek_mystery_is_chest() -> bool:
 		mystery_chests[rng.randi_range(0, 4)] = true
 	return mystery_chests.back()
 
-func next_mystery_is_chest() -> bool:
+# Only new visits roll. Keep the chest bag intact for Hidden Path and old saves.
+func next_mystery_kind(allies: Array = []) -> String:
 	peek_mystery_is_chest()
-	return mystery_chests.pop_back()
+	if mystery_chests.pop_back(): return "treasure"
+	# One quarter of the remaining four fifths gives a 20% overall fight rate.
+	if rng.randi_range(1, 4) != 1: return "event"
+	if has_relic("hushbell"):
+		trigger_relic("hushbell")
+		return "event"
+	for ally in allies:
+		if ally.run_state.has_relic("hushbell"):
+			ally.run_state.trigger_relic("hushbell")
+			return "event"
+	return "combat"
 
 func can_offer_relic(id: String, source: String = "", giver: String = "") -> bool:
 	var relic: Dictionary = GameData.RELICS[id]

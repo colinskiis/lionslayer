@@ -211,6 +211,8 @@ static func icon(category: String, id: String) -> Texture2D:
 		var index := STARTER_RELICS.find(id)
 		var cell := atlas.get_size() / Vector2(3, 2)
 		return _atlas_icon(id, atlas, Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell))
+	if category == "relics" and id == "hushbell":
+		return load_tex("res://assets/art/icons/relics/hushbell.svg")
 	if category == "relics" and id in TURN_RELICS:
 		var atlas := load_tex("res://assets/art/icons/relics/turn_relics.svg")
 		var index := TURN_RELICS.find(id)

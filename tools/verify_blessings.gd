@@ -133,6 +133,14 @@ func _run() -> void:
 	_check_variable_edits()
 	_check_living_deck()
 	print("Checked 104 blessings, 13 givers, 9 heroes, deck saves and choice UI")
+	var face = load("res://scripts/ui/CardWidget.gd").new()
+	for card_data in gd.CARDS.values():
+		if not card_data.has("giver"): continue
+		face.setup(card_data)
+		check(not face._type_label.text.contains(card_data.giver.to_upper()), "Ancient on card face " + card_data.id)
+		if card_data.name == "Tidal Rush":
+			check(face._type_label.text == "ATTACK", "Tidal Rush type label")
+	face.free()
 	main._show_screen(cs)
 	for giver in gifts.Cards.PAIRS:
 		for id in gifts.Cards.PAIRS[giver]:
@@ -261,6 +269,32 @@ func _play(id: String) -> void:
 	_use(c)
 
 func _edge_cases() -> void:
+	_fight()
+	rs.add_relic("scale_trial")
+	var trial = gifts.catalog("Kito").filter(func(o): return o.id == "scale_trial")[0]
+	trial.label = "old rules"
+	var restored = gifts.restore_offers([trial],"Kito")[0]
+	check("8 Block" in restored.label and "2 starting Thorns" in restored.label,"Trial by Fire should explain both rewards on resume")
+	for i in 2: _play("tiger_strike")
+	cs._commit_end_turn()
+	cs._start_player_turn()
+	_play("tiger_strike")
+	cs._finish_victory()
+	check(int(rs.relic_counters.get("scale_trial",0)) == 0,"Attacks on different turns cannot be added together")
+	for win in 2:
+		cs.start_combat(["boss_lion_emperor"],"boss")
+		cs.hand.clear()
+		cs.energy = 10
+		for i in 4: _play("tiger_strike")
+		cs._finish_victory()
+		check(rs.relic_counters.get("scale_trial") == win + 1 and rs.has_relic("coal_scale") == (win == 1),"One trial credit per qualifying victory")
+	cs.start_combat(["boss_lion_emperor"],"boss")
+	cs.hand.clear()
+	cs.energy = 10
+	check(cs.player_view.get_status("thorns") == 2, "Trial starting Thorns")
+	_play("predator_stance")
+	_play("predator_stance")
+	check(cs.player_view.block == 8, "Coal Scale grants Block only on the first Power")
 	_fight()
 	cs.start_combat(["royal_lion_guard","royal_lion_guard"],"combat")
 	cs.hand.clear()

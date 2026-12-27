@@ -1258,7 +1258,7 @@ func _init_cards() -> void:
 			"id": "ancient_totem", "name": "Ancient Totem", "hero": "neutral", "type": "power", "rarity": "rare",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_power.png",
 			"buffs": {"metallicize": 2, "regen": 2},
-			"upgrade": {"buffs": {"metallicize": 4, "regen": 3}}
+			"upgrade": {"buffs": {"metallicize": 3, "regen": 3}}
 		},
 
 		{
@@ -1432,6 +1432,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
+				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
 				"twin_fangs": parts.append("Play your next Attack this turn twice.")
 				"prowl_guard": parts.append("Gain %d Block on your first discounted Attack each turn." % val)
@@ -1580,6 +1581,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
+				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
 				"twin_fangs": parts.append("Play your next Attack this turn twice.")
 				"prowl_guard": parts.append("Gain %d Block on your first discounted Attack each turn." % val)
@@ -1703,7 +1705,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.has("exhaust_top"): parts.append("Exhaust the top %d of your draw pile." % card.exhaust_top)
 	if card.has("play_exhaust"): parts.append("Replay an exhausted Attack for free. Once per card.")
 	if card.has("compress"): parts.append("Exhaust a matching pair in hand. Add an upgraded copy costing 0.")
-	if card.has("fuse"): parts.append("Fuse.")
+	if card.has("fuse"): parts.append("Merge.")
 	if card.has("spectral_copy"): parts.append("Add a spectral copy to hand." if not card.has("spectral") else "Add another spectral copy.")
 	if card.has("replicate"): parts.append("Copy to discard (max 6).")
 	if card.has("reveal_top"): parts.append("See the top card of your deck this combat.")
@@ -2115,6 +2117,7 @@ func _init_relics() -> void:
 		{"id": "cracked_fang", "name": "Cracked Fang", "rarity": "common", "icon": "🦴", "color": Color(0.88, 0.82, 0.72), "desc": "All enemies start combat with 1 Vulnerable."},
 		{"id": "thorny_collar", "name": "Thorny Collar", "rarity": "common", "icon": "🌿", "color": Color(0.35, 0.78, 0.4), "desc": "Start each combat with 3 Thorns."},
 		{"id": "swift_anklet", "name": "Swift Anklet", "rarity": "common", "icon": "🪶", "color": Color(0.45, 0.78, 0.95), "desc": "Draw 1 additional card on turn 1."},
+		{"id": "hushbell", "name": "Hushbell", "rarity": "common", "color": Color("68d6bc"), "desc": "Prevent surprise fights in mystery rooms for the whole party."},
 		{"id": "hunters_compass", "name": "Hunter's Compass", "rarity": "common", "icon": "🧭", "color": Color(0.85, 0.72, 0.32), "desc": "Gain 15 bonus Gold after every combat."},
 		{"id": "crimson_vial", "name": "Crimson Vial", "rarity": "uncommon", "icon": "🩸", "color": Color(0.85, 0.2, 0.25), "desc": "Heal 3 HP at the end of every combat."},
 		{"id": "venom_gland", "name": "Venom Gland", "rarity": "uncommon", "icon": "☠", "color": Color(0.35, 0.9, 0.35), "desc": "All enemies start combat with 3 Poison."},
@@ -2557,7 +2560,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("x_damage") or card.has("x_block"): tags.append("X cost")
 	if card.has("delayed_damage"): tags.append("Delayed")
 	if card.has("spectral_copy"): tags.append("Spectral")
-	if card.has("fuse"): tags.append("Fuse")
+	if card.has("fuse"): tags.append("Merge")
 	var description := get_card_description(card).to_lower()
 	for keyword in ["Retain", "Discard", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":

@@ -203,7 +203,7 @@ func refresh_map(is_peek: bool = false) -> void:
 	var chest := false
 	if RunState.knows_path():
 		chest = RunState.peek_mystery_is_chest()
-		_sub_label.text = "Next mystery · " + ("Chest" if chest else "Event") + ("   /   Cross once" if RunState.can_cross() else "   /   Crossed")
+		_sub_label.text = "Next mystery · " + ("Chest" if chest else "No chest") + ("   /   Cross once" if RunState.can_cross() else "   /   Crossed")
 	# Update Act Boss preview portrait
 	var boss_enc_key: String = str(act.get("boss_encounter", "act1_boss"))
 	var boss_ids: Array = GameData.ENCOUNTERS.get(boss_enc_key, ["boss_sun_mane"])

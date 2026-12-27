@@ -175,6 +175,7 @@ static func run_all(bot):
 		match room:
 			"map": bot.game._open_map()
 			"event":
+				r.add_relic("hushbell")
 				r.mystery_chests.assign([false])
 				bot.game._on_map_node_selected({"type":"event"})
 			"shop","rest": bot.game._on_map_node_selected({"type":room})

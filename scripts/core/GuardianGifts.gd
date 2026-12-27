@@ -48,7 +48,7 @@ const EDITS := {
 	"rewrite":["Read the Stars","Replace a card with your choice of 3 rare cards.",1,"read_the_stars"],
 	"prophecy":["Written in Stars","Choose an Attack to also draw a card.",1,"written_in_stars"],
 	"wash":["Wash Away","Remove a card. Gain 6 Max HP and heal 6.",1,"wash_away"],
-	"tide":["High Tide","Give a Skill +4 Block. Torrent Stone grants 10 Block and 1 Energy on turn 3.",1,"torrent_stone"],
+	"tide":["High Tide","Give a Skill +4 Block. Also receive Torrent Stone, which grants 10 Block and 1 Energy on turn 3.",1,"torrent_stone"],
 	"purify":["Still Waters","Remove any 2 cards, including Curses.",2,"still_waters"],
 	"poise":["Silent Wing","Reduce a Skill’s Energy cost by 1 permanently.",1,"silent_wing"],
 	"prune":["Prune and Grow","Remove one card, then upgrade a different card.",2,"prune_and_grow"],
@@ -64,7 +64,7 @@ const EDITS := {
 	"destiny":["Change Your Destiny","Transform 3 chosen cards into different random upgraded cards.",3,"change_your_destiny"],
 	"unwind":["Unravel","Remove up to 3 Curses or starter cards. Choose at least 1.",3,"unravel"],
 	"prepare":["Battle Plan","Choose 2 cards to always draw in your opening hand.",2,"battle_plan"],
-	"guard":["Tower Guard","Upgrade a card. Watchtower Aegis grants 12 Block and 1 Artifact every fight.",1,"rhino_aegis"]
+	"guard":["Tower Guard","Upgrade a card. Also receive Watchtower Aegis, which grants 12 Block and 1 Artifact every fight.",1,"rhino_aegis"]
 }
 
 # Boons are persistent HUD badges. Trials award their relic only after
@@ -74,11 +74,11 @@ const BOONS := {
 	"river_life":["River of Life","Give up 10 Max HP. Heal 2 HP at the start of each of your first 5 turns.","spring_gourd"],
 	"phoenix":["Phoenix Rising","Once per run, survive lethal combat damage with 30% Max HP.","burning_hooves"],
 	"kings_weakness":["The King’s Weakness","Choose a weakness for both phases of the Emperor. Different party choices stack.","emperors_bane"],
-	"quill_trial":["Three Readings","Win 3 fights after playing a Skill. Earn Amethyst Quill and 2 opening draws every fight.","amethyst_quill"],
-	"reed_trial":["Patient Hunter","Win 2 fights without losing HP on turn 1. Earn Reed Flute and 1 permanent starting Strength.","reed_flute"],
-	"lily_trial":["Deep Roots","End 3 fights with at least 5 Block. Earn Moon Lily and 15 Max HP.","moon_lily"],
-	"scale_trial":["Trial by Fire","Win 2 fights after playing 3 Attacks in one turn. Earn Coal Scale and 2 starting Thorns.","coal_scale"],
-	"sky_trial":["Count the Stars","Win 2 fights after playing 5 cards in one turn. Start every fight with 2 extra Energy.","comet_pendant"]
+	"quill_trial":["Three Readings","Play a Skill and win the fight. Do this 3 times.\nDraw 2 extra cards on turn 1. Gain Amethyst Quill (draw 1 on your first Power each turn).","amethyst_quill"],
+	"reed_trial":["Patient Hunter","Win 2 fights without losing HP on turn 1.\nGain 1 starting Strength and Reed Flute (2 Dexterity on your first Skill each fight).","reed_flute"],
+	"lily_trial":["Deep Roots","Win 3 fights with at least 5 Block remaining.\nGain 15 Max HP and Moon Lily (3 Regen at the start of each fight).","moon_lily"],
+	"scale_trial":["Trial by Fire","Play 3 Attacks in one turn and win the fight. Do this twice.\nGain 2 starting Thorns and Coal Scale (8 Block on your first Power each turn).","coal_scale"],
+	"sky_trial":["Count the Stars","Play 5 cards in one turn and win the fight. Do this twice.\nStart each fight with 2 extra Energy.","comet_pendant"]
 }
 const TRIALS := {"quill_trial":3,"reed_trial":2,"lily_trial":3,"scale_trial":2,"sky_trial":2}
 const WEAKNESSES := ["Reduce Max HP by 15%","Reduce each hit by 4 damage","Start with 4 Vulnerable"]
@@ -135,10 +135,10 @@ static func catalog(giver: String) -> Array:
 		var item := {"relic":id,"id":id,"kind":kind,"name":relic.name,"rules":relic.desc,"icon_cat":"relics","icon_id":id}
 		if id == "tusk_charm":
 			item.bonus = "dawn_dial"
-			item.rules += " Also gain 1 opening Energy from Dawn Dial."
+			item.rules += " Also receive Dawn Dial, which grants 1 extra Energy on turn 1."
 		if id == "ancient_footprints":
 			item.bonus = "trail_satchel"
-			item.rules += " Trail Satchel adds 2 opening cards."
+			item.rules += " Also receive Trail Satchel, which draws 2 extra cards on turn 1."
 		result.append(item)
 	for id in spec[1]:
 		var row: Array = EDITS[id]
@@ -174,6 +174,9 @@ static func restore_offers(saved: Array, giver: String) -> Array:
 			var old_card: bool = item.has("card") and opt.get("card") == item.id and not opt.has("relic")
 			if old_edit or old_card:
 				opt.merge(item, true)
+			elif item.id in TRIALS or item.id in ["tide", "guard", "ancient_footprints", "tusk_charm"]:
+				# Keep the saved choices and targets, but update their reward explanations.
+				for field in ["rules", "label", "tip"]: opt[field] = item[field]
 	return result
 
 # Preserve the saved roll (including rare card choices) only for its own giver.

@@ -146,7 +146,7 @@ static func choose(f, index: int) -> void:
 	f._check_combat_end()
 	if not f.combat_over: f._refresh_all_ui()
 
-# Fuse is optional and consumes the pair without playing either half.
+# Merge is optional and consumes the pair without playing either half.
 # Compression remains separate and explicitly triggers Exhaust effects.
 static func pairs(f) -> Array:
 	# One option per species. Combine upgraded copies first.
@@ -160,6 +160,9 @@ static func pairs(f) -> Array:
 	var choices := []
 	for slots in by_id.values():
 		if slots.size() >= 2:
+			# Save a lone upgraded copy when two base cards can merge instead.
+			if slots.size() >= 3 and f.hand[slots[0]].get("upgraded",false) and not f.hand[slots[1]].get("upgraded",false):
+				slots.pop_front()
 			choices.append([mini(slots[0],slots[1]),maxi(slots[0],slots[1])])
 	return choices
 
@@ -179,23 +182,33 @@ static func exact_pair(f, first: int, second: int) -> Array:
 	return [mini(first,second),maxi(first,second)]
 
 static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
-	var result: Dictionary = (b if b.get("upgraded",false) else a).duplicate(true)
+	# A mixed pair uses the base card, regardless of drag direction.
+	var mixed: bool = a.get("upgraded", false) != b.get("upgraded", false)
+	var result: Dictionary = (b if mixed and a.get("upgraded", false) else a).duplicate(true)
+	# Remove just the single upgrade bonus. Permanent edits to either half
+	# still contribute exactly once.
+	var bonus := 0
+	if mixed and a.fuse != "moss":
+		var stat := "block" if a.fuse == "shield" else "damage"
+		var base: Dictionary = GameData.CARDS[a.id]
+		bonus = base.upgrade[stat] - base[stat]
+	result.upgraded = a.get("upgraded", false) and b.get("upgraded", false)
 	for key in ["fuse","replicate","retain","normal_cost","starlit","upgrade","exhaust"]:
 		result.erase(key)
 	result.cost = 0
 	match a.fuse:
 		"shield":
 			result.name = "United Shield"
-			result.block = a.block + b.block + 5
+			result.block = a.block + b.block + 5 - bonus
 			result.draw = 2
 		"tunnel":
 			result.name = "Tunnel Collapse"
 			result.target = "all_enemies"
-			result.damage = a.damage + b.damage + 8
+			result.damage = a.damage + b.damage + 8 - bonus
 		"moss":
 			result.name = "Moss Queen"
 			result.buffs.ants = FighterView.MAX_ANTS
-			result.gain_energy = 1
+			result.gain_energy = 2 if result.upgraded else 1
 	return result
 
 static func fuse(f, matches: Array) -> void:
@@ -203,7 +216,7 @@ static func fuse(f, matches: Array) -> void:
 	var a: Dictionary = f.hand.pop_at(matches[0])
 	var result := fused(a,b)
 	f.hand.insert(matches[0],result)
-	f._entries.append("%s → %s" % [a.name,result.name])
+	f._entries.append("%s → %s" % [a.name,GameData.get_card_display_name(result)])
 	f._refresh_all_ui()
 
 static func spectral(f, card: Dictionary) -> void:

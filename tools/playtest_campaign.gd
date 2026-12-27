@@ -270,7 +270,7 @@ func _card_value(card: Dictionary) -> float:
 	if card.get("special") in ["replay", "pursuit"]:
 		value += 3.0
 	var buff_values := {
-		"prowl": 19.0, "prowl_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
+		"prowl": 19.0, "prowl_discount": 4.0, "boulder_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
 		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "deep_roots": 8.0, "bloodlust": 6.0, "blood_pact": 3.5,
 		"forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
 		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
@@ -1048,7 +1048,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 			remaining += 1
 			value += 4
 	var best := 0.0
-	var reduction := int(buffs.get("prowl_discount", 0))
+	var reduction := int(buffs.get("prowl_discount", 0)) + int(buffs.get("boulder_discount", 0))
 	if card.type == "skill": reduction += player.get_status("prowl")
 	for follow in combat.hand:
 		if is_same(follow, card) or follow.get("unplayable", false): continue

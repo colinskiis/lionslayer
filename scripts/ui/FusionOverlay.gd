@@ -35,7 +35,7 @@ func _ready() -> void:
 	stack.add_theme_constant_override("separation", 16)
 	panel.add_child(stack)
 	var title := Label.new()
-	title.text = "Fuse cards?"
+	title.text = "Merge cards?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 25)
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
@@ -50,7 +50,7 @@ func _ready() -> void:
 		button.custom_minimum_size = Vector2(120, 42)
 		buttons.add_child(button)
 	cancel.text = "Cancel"
-	accept.text = "Fuse"
+	accept.text = "Merge"
 	UITheme.style_button(cancel, UITheme.COL_TEXT_DIM)
 	UITheme.style_button(accept, UITheme.COL_GOLD)
 	cancel.pressed.connect(clear)

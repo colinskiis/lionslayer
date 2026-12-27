@@ -21,7 +21,7 @@ const KEYWORD_DEFS := {
 	"Retain": {"color": Color("ffc562"), "desc": "Keep this card in hand between turns."},
 	"Discard": {"color": Color("ffbd83"), "desc": "Choose a card to discard. End-of-turn cleanup never triggers discard bonuses."},
 	"Spectral": {"color": Color("92d8ff"), "desc": "A temporary copy costing 1 Energy. Exhausts when played or at turn end."},
-	"Fuse": {"color": Color("ffc562"), "desc": "Combine two matching cards in hand for free. The result costs 0 and loses Retain and copying. Each type can create 6 copies per combat."},
+	"Merge": {"color": Color("ffeb43"), "desc": "Combine two matches for free. Both must be upgraded to make a + card. The result costs 0, loses Retain and stops copying itself."},
 	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Set aside for this combat. A replay effect can play an eligible Attack once more."},
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
@@ -114,6 +114,8 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 	var tags := GameData.mechanic_tags(card)
 	sbody.text = ("  ·  ".join(tags) + "\n" if not tags.is_empty() else "") + desc
 	var buffs: Dictionary = card.get("buffs", {})
+	if buffs.has("boulder_discount"):
+		sbody.text += "\nCarries over between turns. Any Attack spends it. X still spends all Energy."
 	if buffs.has("prowl") or buffs.has("prowl_discount"):
 		sbody.text += "\nDiscounts stack down to 0. Any Attack spends them. X still spends all Energy."
 	if buffs.has("twin_fangs"):
@@ -122,7 +124,8 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 		sbody.text += "\nUse Prowl, Boulder Lift or Dawn Ritual to lower an Attack’s cost."
 	if card.has("fuse"):
 		var fused := preload("res://scripts/combat/CardFlow.gd").fused(card,card)
-		sbody.text += "\nDrag onto a match → %s. %s" % [fused.name,GameData.get_card_description(fused)]
+		var match_hint := "With another upgraded copy" if fused.upgraded else "Drag onto a match"
+		sbody.text += "\n%s → %s. %s" % [match_hint, GameData.get_card_display_name(fused), GameData.get_card_description(fused)]
 	if card.has("play_top") or card.has("play_exhaust") or card.get("buffs",{}).has("exhaust_replay"):
 		sbody.text += "\nAuto-targets the lowest HP enemy. Skips X, HP costs and chained top plays."
 	if card.has("delayed_damage"):

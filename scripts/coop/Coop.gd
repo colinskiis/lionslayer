@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-29"
+const BEACON := "LionSlayer-LAN-30"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -690,16 +690,12 @@ func _receive(kind: String, data: Array) -> void:
 		"room":
 			if at_map and data[0] in RunState.get_available_next_node_ids():
 				_depart()
-				chest_choices = data[3]
-				var node := RunState.visit_node(data[0])
-				if node.type == "event":
-					main._event_screen.shared_event = data[2]
-				if not data[1].is_empty():
-					_fight(data[1], node.type)
-				else:
-					main._on_map_node_selected(node)
+				RunState.visit_node(data[0])
+				if RunState.knows_path(): RunState.mystery_chests.assign(data[5])
+				chest_choices = data[4]
+				_enter_room(data[1], data[2], data[3])
 		"relic":
-			if fighting and data.size() == 1:
+			if data.size() == 1 and (fighting or data[0] == "hushbell"):
 				RunState.trigger_relic(data[0])
 		"reward_text":
 			if fighting and data.size() == 1:
@@ -789,10 +785,12 @@ func _restore(target: Object, keys: Array, values: Dictionary) -> void:
 		target.set(key, values[key])
 
 func arrive() -> void:
-	main._map_screen.can_choose = false
+	# A new act has independently generated maps until the host shares its layout.
+	# Mid-act, players can mark a stop before everyone has finished this room.
+	main._map_screen.can_choose = hosting or not RunState.current_node_id.is_empty()
 	main._top_hud._potion_popup.set_item_disabled(1, true)
 	at_map = true
-	status.text = "Waiting for party…"
+	status.text = "Choose a stop" if main._map_screen.can_choose else "Waiting for party…"
 	if hosting:
 		_try_map()
 	else:
@@ -883,18 +881,22 @@ func _depart() -> void:
 
 func choose(node: Dictionary) -> void:
 	_depart()
-	var ids := []
-	if node.type in ["combat", "elite", "boss"]:
-		ids = RunState.next_encounter(node.type)
-	var event_id := ""
-	if node.type == "event":
-		event_id = main._event_screen.pick_coop_event()
-		main._event_screen.shared_event = event_id
-	if node.type == "treasure" or event_id == "treasure":
+	# Resolve a question mark once, on the host. Keep the original map node intact.
+	var kind: String = RunState.next_mystery_kind(local.teammates) if node.type == "event" else node.type
+	var ids := RunState.next_encounter(kind) if kind in ["combat", "elite", "boss"] else []
+	var event_id: String = main._event_screen.pick_coop_event() if kind == "event" else ""
+	if kind == "treasure":
 		chest_choices = _shared_relics()
-	_send("room", [node.id, ids, event_id, chest_choices])
+	# Hidden Path must show the next chest even before the next map checkpoint.
+	if RunState.knows_path(): RunState.peek_mystery_is_chest()
+	_send("room", [node.id, kind, ids, event_id, chest_choices, RunState.mystery_chests])
+	_enter_room(kind, ids, event_id)
+
+func _enter_room(kind: String, ids: Array, event_id: String) -> void:
 	if not ids.is_empty():
-		_fight(ids, node.type)
+		_fight(ids, kind)
+	else:
+		main._enter_room(kind, event_id)
 
 func _clear_ally() -> void:
 	if is_instance_valid(ally):
@@ -935,7 +937,7 @@ func _fight(ids: Array, kind: String, saved_guide := -1) -> void:
 	local.start_combat(ids, kind)
 
 func _relay_relic(relic_id: String, id: int) -> void:
-	if fighting and hosting:
+	if hosting and (fighting or relic_id == "hushbell"):
 		_send("relic", [relic_id], id)
 
 func _relay_reward(label: String, id: int) -> void:
@@ -1082,6 +1084,7 @@ func _publish() -> void:
 			_send("state", state, id)
 
 func _sync_fighter(view: FighterView, values: Dictionary) -> void:
+	var was_dead := view.dead
 	var loss: int = view.hp - values.hp
 	if values._phase_name != view._phase_name:
 		local._bloodmoon(view)
@@ -1089,7 +1092,11 @@ func _sync_fighter(view: FighterView, values: Dictionary) -> void:
 		view.spawn_floating_text("-%d" % loss, UITheme.COL_CRIMSON)
 		view.play_hit_flash()
 	_restore(view, FIGHTER, values)
-	view.visible = not view.dead
+	# Later snapshots must neither restart nor cut short a guest's death animation.
+	if not view.is_player and view.dead:
+		if not was_dead: view.play_enemy_defeat()
+	else:
+		view.visible = not view.dead
 	view.update_ui()
 
 func _sync(data: Array) -> void:
@@ -1153,15 +1160,23 @@ func _reset_ballots() -> void:
 	main._map_screen.ink.queue_redraw()
 
 func _open_ballot() -> void:
+	var early: String = ballots.get(my_slot, "")
 	_reset_ballots()
 	voting_open = true
 	main._map_screen.can_choose = true
 	main._map_screen.refresh_map(false)
 	status.text = "Vote for the next stop  ·  0/%d" % party_size
+	if early != "": vote(early)
 
 func vote(id: String) -> void:
-	if quitting or not voting_open or resolving or ballots.get(my_slot) == id: return
+	if quitting or not at_map or not main._map_screen.can_choose or resolving or ballots.get(my_slot) == id: return
 	if not id in RunState.get_available_next_node_ids(): return
+	if not voting_open:
+		# Queue locally until all players have saved the same checkpoint.
+		# Revalidate the latest choice against the host map in _open_ballot.
+		_display_votes({my_slot:id}, "")
+		status.text = "Vote queued  ·  Waiting for party"
+		return
 	if hosting:
 		_record_vote(0, id)
 	else:
@@ -1183,7 +1198,8 @@ func _record_vote(slot: int, id: String) -> void:
 func _display_votes(votes: Dictionary, winner: String) -> void:
 	ballots = votes.duplicate()
 	var ink = main._map_screen.ink
-	ink.votes = ballots
+	# Refreshing party portraits clears the ink layer at checkpoint sync.
+	ink.votes = ballots.duplicate()
 	ink.queue_redraw()
 	status.text = ("Vote cast" if ballots.has(my_slot) else "Choose a stop") + "  ·  %d/%d" % [ballots.size(), party_size]
 	if winner.is_empty(): return

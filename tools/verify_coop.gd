@@ -29,6 +29,7 @@ func _prepare_opener(test_balance: bool) -> void:
 		run.add_card_to_deck(stars)
 		if count == 3 and slot == 1:
 			run.add_relic("hidden_path")
+			run.add_relic("hushbell")
 			run.add_relic("reed_trial")
 			run.set_relic_counter("reed_trial",1)
 			run.add_relic("kings_weakness")
@@ -369,8 +370,45 @@ func _test() -> void:
 	await _check_chest(false)
 	await _check_chest(true, true)
 	var fight_id = run.get_available_next_node_ids()[0]
-	run.get_node_by_id(fight_id).type = "combat"
+	# Force the same ambush roll with and without a guest carrying Hushbell.
+	run.get_node_by_id(fight_id).type = "event"
+	# Earlier random chest loot must not protect the unguarded test case.
+	if count != 3 or slot != 1:
+		run.relics.erase("hushbell")
+	if host:
+		if count != 3:
+			for member in screen.teammates:
+				member.run_state.relics.erase("hushbell")
+		run.mystery_chests.assign([false])
+		var roll: int = run.rng.state
+		while run.rng.randi_range(1, 4) != 1:
+			roll = run.rng.state
+		run.rng.state = roll
 	net.vote(fight_id)
+	while main._current_screen == main._map_screen: await process_frame
+	if count == 3:
+		assert(main._current_screen == main._event_screen and main._event_screen._last_event_id in main._event_screen.COOP_EVENTS)
+		print("GUEST HUSHBELL PASS")
+		# Host and first guest finish early and revise their choices while
+		# the last guest is still reading the event.
+		if slot == 2:
+			await create_timer(0.65).timeout
+			assert(main._current_screen == main._event_screen and not net.at_map)
+		main._event_screen.finished.emit()
+		var options_now = run.get_available_next_node_ids()
+		fight_id = options_now[0]
+		run.get_node_by_id(fight_id).type = "combat"
+		if slot != 2:
+			assert(main._map_screen.can_choose and not net.voting_open)
+			net.vote(options_now.back())
+			net.vote(fight_id)
+			assert(net.ballots.get(net.my_slot) == fight_id and main._current_screen == main._map_screen)
+			print("EARLY VOTE PASS")
+		else:
+			net.vote(fight_id)
+	else:
+		assert(net.fighting and screen.encounter_kind == "combat")
+		print("MYSTERY FIGHT PASS")
 	while not net.fighting: await process_frame
 	var ids = screen.current_enemy_ids.duplicate()
 	await create_timer(0.4).timeout

@@ -34,7 +34,7 @@ const SETS := {
 			{"id": "tiger_sunlit_hide", "name": "Sunlit Hide", "tile": 13, "rarity": "common", "cost": 1, "block": 7, "draw": 1, "type": "skill", "target": "self", "upgrade": {"block": 10}},
 			{"id": "tiger_fault_line", "name": "Fault Line", "tile": 14, "rarity": "common", "cost": 3, "damage": 16, "type": "attack", "target": "all_enemies", "upgrade": {"damage": 21}},
 			{"id": "tiger_stampede", "name": "Stalking Steps", "tile": 15, "rarity": "uncommon", "cost": 1, "block": 9, "retain": true, "type": "skill", "target": "self", "upgrade": {"block": 13}},
-			{"id": "tiger_boulder_lift", "name": "Boulder Lift", "tile": 16, "rarity": "uncommon", "cost": 1, "block": 7, "buffs": {"prowl_discount": 1}, "type": "skill", "target": "self", "upgrade": {"block": 10}},
+			{"id": "tiger_boulder_lift", "name": "Boulder Lift", "tile": 16, "rarity": "uncommon", "cost": 1, "block": 7, "buffs": {"boulder_discount": 1}, "type": "skill", "target": "self", "upgrade": {"block": 10}},
 			{"id": "tiger_trunk_splitter", "name": "Twin Fangs", "tile": 17, "rarity": "uncommon", "cost": 1, "buffs": {"twin_fangs": 1}, "type": "skill", "target": "self", "upgrade": {"cost": 0}},
 			{"id": "tiger_dawn_ritual", "name": "Dawn Ritual", "tile": 18, "rarity": "uncommon", "cost": 1, "draw": 1, "buffs": {"prowl_discount": 2}, "type": "skill", "target": "self", "upgrade": {"buffs": {"prowl_discount": 3}}},
 			{"id": "tiger_thunder_paw", "name": "King of the Jungle", "tile": 19, "rarity": "rare", "cost": 4, "damage": 36, "retain": true, "type": "attack", "target": "enemy", "upgrade": {"damage": 46}},

@@ -26,6 +26,7 @@ var _second_phase: Dictionary = {}
 var _phase_name: String = ""
 
 var _rig: FighterRig
+var _ground_shadow: Control
 # The game resolves immediately. Solo hero hits reveal one HP snapshot per contact.
 var _shown_hp := -1
 var _shown_block := -1
@@ -81,6 +82,7 @@ const STATUS_INFO := {
 	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your hand each turn."},
 	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
 	"prowl": {"icon_id":"ritual", "desc":"Each Skill reduces your next Attack’s cost by X this turn, down to 0."},
+	"boulder_discount": {"icon_id":"dexterity", "label":"Boulder Lift", "desc":"Your next Attack costs less, even on a later turn. X-cost Attacks still spend all Energy."},
 	"prowl_discount": {"icon_id":"dexterity", "label":"Attack discount", "desc":"Your next Attack this turn costs less. X-cost Attacks still spend all Energy."},
 	"twin_fangs": {"icon_id":"strength", "desc":"Your next Attack this turn resolves X extra times."},
 	"prowl_guard": {"icon_id":"metallicize", "label":"Predator Stance", "desc":"Gain X Block on your first discounted Attack each turn."},
@@ -191,6 +193,7 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	vbox.add_child(sprite_wrap)
 
 	var shadow := UITheme.wash(Color(0.02, 0.01, 0.02, 0.78))
+	_ground_shadow = shadow
 	shadow.size = Vector2(sprite_w, 28)
 	shadow.position = Vector2(0, frame_height - 20)
 	sprite_wrap.add_child(shadow)
@@ -238,6 +241,9 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		intent_wrap.position = Vector2(0, frame_height - drawn_height - 46)
 		intent_wrap.size = Vector2(sprite_w, 36)
 	_rig.setup(texture, sprite_w, sprite_h, is_player, mirror_sprite)
+	if fighter_id == "anteater":
+		_rig.pivot_offset = Vector2(sprite_w * 0.5, sprite_h)
+		_rig.scale = Vector2.ONE * _moundwarden_size()
 	if _rig.motion:
 		_rig.motion.shadow = shadow
 		_rig.z_index = 3
@@ -325,8 +331,19 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_status_row.add_theme_constant_override("v_separation", 3)
 	vbox.add_child(_status_row)
 
-func _process(_delta: float) -> void:
-	pass
+# 40 → 140 Max HP adds up to 35% to the sprite. Leave the hit area,
+# health bar and party layout alone. Use the foot pivot on both player sizes.
+func _moundwarden_size() -> float:
+	var extra := max_hp - int(GameData.HEROES.anteater.max_hp)
+	return 1.0 + clampf(extra * 0.0035, 0.0, 0.35)
+
+func _process(delta: float) -> void:
+	if fighter_id != "anteater" or not _rig or dead or not is_visible_in_tree(): return
+	var feet := _rig.get_parent_control().global_position + _rig.position + _rig.pivot_offset
+	var room := minf(feet.x, get_viewport_rect().size.x - feet.x)
+	var limit := maxf(1.0, minf((room - 4.0) / _rig.pivot_offset.x, (feet.y - 85.0) / (_rig.pivot_offset.y * 0.73)))
+	var growth := minf(limit, move_toward(_rig.scale.x, _moundwarden_size(), delta * 0.45))
+	_rig.scale = Vector2.ONE * growth
 
 func crystal_damage() -> int:
 	return CRYSTAL_DAMAGE + 2 * get_status("crystal_bursts")
@@ -458,10 +475,17 @@ func _show_damage(damage: int, absorbed: int, after: int, armor: int, beat: int,
 	if after == 0:
 		if fighter_id == "lion_cub":
 			show_fallen_cub()
+		elif not is_player:
+			play_enemy_defeat()
 		elif _rig:
-			_rig.play_death(_hide_defeated, timed and GameData.ENEMIES.get(fighter_id, {}).get("is_boss", false))
+			_rig.play_death(_hide_defeated)
 		else:
 			hide()
+
+func play_enemy_defeat() -> void:
+	set_targetable(false)
+	_intent_panel.hide()
+	_rig.play_enemy_defeat(fighter_id, _ground_shadow, _hide_defeated)
 
 func _hide_defeated() -> void:
 	if dead:
@@ -692,6 +716,8 @@ func update_ui() -> void:
 			lbl.text = "%d/3 · %d dmg" % [val, crystal_damage()]
 		if k == "ants":
 			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
+		if k == "boulder_discount":
+			lbl.text = "Boulder −%d" % val
 		if k == "prowl_discount":
 			lbl.text = "Next Attack −%d" % val
 		if k in ["prowl", "twin_fangs", "forage", "deep_roots", "bloodlust", "blood_pact", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:

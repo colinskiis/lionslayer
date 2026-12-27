@@ -25,6 +25,7 @@ func _check() -> void:
 	var fight = main._combat_screen
 	run.start_new_run("tiger")
 	main._show_screen(fight)
+	await _check_poses(main, fight, data)
 	var foes = ["royal_lion_guard", "royal_lion_guard"]
 	fight.start_combat(foes, "combat")
 	var a = fight.enemies[0]
@@ -129,6 +130,21 @@ func _check() -> void:
 	quit(int(failures > 0))
 
 func _check_prowl(fight, data, foes) -> void:
+	var totem = data.make_card_instance("ancient_totem", true)
+	check(totem.buffs.metallicize == 3 and totem.buffs.regen == 3, "Ancient Totem+ should add one of each")
+	fight.start_combat(foes,"combat")
+	var lift = data.make_card_instance("tiger_boulder_lift", true)
+	check(not "this turn" in data.get_card_description(lift), "Boulder Lift text")
+	fight.hand.assign([lift, data.make_card_instance("tiger_dawn_ritual")])
+	fight._play_card(lift,null)
+	fight._play_card(fight.hand[0],null)
+	fight._commit_end_turn()
+	fight._start_player_turn()
+	var next = data.make_card_instance("tiger_heavy_paws")
+	fight.hand.assign([next])
+	check(fight._play_cost(next) == 1 and fight.player_view.get_status("prowl_discount") == 0, "Only Boulder Lift should carry over")
+	fight._play_card(next,fight.enemies[0])
+	check(fight._play_cost(next) == 2, "Boulder Lift should apply once")
 	var run = fight.run_state
 	var base = data.make_card_instance("predator_stance")
 	var upgraded = run.BlessingCards.restore({"id":base.id, "upgraded":true})
@@ -299,3 +315,35 @@ func _check_transform(fight, data, foes) -> void:
 	for i in 9: fight.hand.append(data.make_card_instance("shark_strike"))
 	fight._play_card(recall, null)
 	check(fight.hand.size() == 10 and fight.Flow.exhausted_bites(fight) == 1, "Excess Bites stay exhausted")
+
+
+func _check_poses(main, fight, data) -> void:
+	var ally = fight.player_view
+	ally.setup_player(data.HEROES.anteater,40,40,0.78)
+	await process_frame
+	await process_frame
+	check(ally._rig.scale == Vector2.ONE, "Moundwarden starting scale")
+	ally.max_hp = 79
+	ally._process(1.0)
+	check(ally._rig.scale.x > 1.0 and ally._rig.scale.x < 1.35, "Max HP should increase ally size")
+	ally.max_hp = 300
+	ally._process(1.0)
+	check(is_equal_approx(ally._rig.scale.x,1.35), "Moundwarden size cap")
+	fight.start_combat(["reed_stalker","bone_kite","royal_lion_guard","boss_jade_queen","royal_rhino"],"combat")
+	var styles = {}
+	for e in fight.enemies:
+		# A guest may receive many snapshots of the same kill.
+		var packet = main.coop._fields(e,main.coop.FIGHTER)
+		packet.dead = true
+		packet.hp = 0
+		main.coop._sync_fighter(e,packet)
+		var pose = e._rig.defeat
+		main.coop._sync_fighter(e,packet)
+		check(e.visible and e._rig.defeat == pose and not e.targetable,"Repeated sync interrupted defeat")
+		styles[pose.style] = true
+		pose.pose(e._rig,0.6)
+		check(e._rig._deformed_verts != e._rig._rest_verts and pose.colors.size() == e._rig._uvs.size(), "Missing enemy pose")
+	check(styles.size() == 5, "Enemy defeat variety")
+	await create_timer(1.25).timeout
+	for e in fight.enemies:
+		check(not e.visible, "Enemy did not finish fading")

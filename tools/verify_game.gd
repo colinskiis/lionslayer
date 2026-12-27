@@ -1227,6 +1227,8 @@ func _check_hero_after_defeat(main, errors: Array[String]) -> void:
 	cs.start_combat(["lioness_scout"], "combat")
 	cs.player_view.receive_damage(999, true)
 	await create_timer(0.7).timeout
+	# Timers run before the final tween callback in the same frame.
+	await process_frame
 	if cs.player_view.visible:
 		errors.append("Defeated hero did not finish fading out")
 	main._return_to_title()
@@ -1276,22 +1278,46 @@ func _check_rotation(main, rs, gd, errors: Array[String]) -> void:
 		if key in illustrations or not Rect2(Vector2.ZERO, art.atlas.get_size()).encloses(art.region):
 			errors.append("Repeated or invalid event illustration for " + event.id)
 		illustrations[key] = true
+	main._return_to_title()
+	main._on_hero_chosen("tiger")
+	rs.rng.seed = 2823
+	var outcomes := {"event":0, "treasure":0, "combat":0}
+	for i in 10000:
+		outcomes[rs.next_mystery_kind()] += 1
+	if outcomes.treasure != 2000 or abs(outcomes.combat - 2000) > 150:
+		errors.append("Unexpected mystery distribution " + str(outcomes))
+	print("Mystery rooms over 10000 visits ", outcomes)
+	if gd.RELICS.hushbell.rarity != "common" or not rs.can_offer_relic("hushbell"):
+		errors.append("Hushbell missing from common rewards")
+	# Replay a known fight roll through the actual map selection path.
+	rs.mystery_chests.assign([false])
+	var roll: int = rs.rng.state
+	while rs.rng.randi_range(1, 4) != 1:
+		roll = rs.rng.state
+	rs.rng.state = roll
+	main._on_map_node_selected({"type":"event"})
+	await process_frame
+	var fight = main._capture_resume_info()
+	if fight.screen != "combat" or fight.kind != "combat" or fight.enemies.is_empty() or not rs.mystery_chests.is_empty() or not rs.event_history.is_empty():
+		errors.append("Surprise battle did not start a normal fight")
 	for shared in [false, true]:
 		main._return_to_title()
 		main._on_hero_chosen("tiger")
 		main._show_screen(screen)
 		rs.cub_den_seen = true
+		rs.add_relic("hushbell")
 		var count: int = screen.COOP_EVENTS.size() if shared else gd.EVENTS.size() - 1 - gd.SLASH_LESSONS.size()
 		var seen := {}
 		var chests := 0
 		var lessons := {}
 		for i in 50:
-			main._show_screen(screen)
-			if shared:
-				screen.shared_event = screen.pick_coop_event()
-			screen.open_random_event()
+			var kind: String = rs.next_mystery_kind()
+			if kind == "combat":
+				errors.append("Hushbell allowed a surprise fight")
+				return
+			main._enter_room(kind, screen.pick_coop_event() if shared and kind == "event" else "")
 			await process_frame
-			var id: String = screen._last_event_id
+			var id: String = screen._last_event_id if kind == "event" else ""
 			if id.is_empty():
 				chests += 1
 				if main._current_screen != main._reward_screen or main._reward_screen.offer.kind != "treasure":

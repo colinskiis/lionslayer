@@ -119,6 +119,20 @@ func _check_volley() -> void:
 
 func _check_fuse() -> void:
 	for id in ["anteater_shale_coat", "tunnel_rush", "anteater_moss_mantle"]:
+		var base = data.make_card_instance(id)
+		var plus = data.make_card_instance(id,true)
+		var normal = fight.Flow.fused(base,base)
+		for mixed in [fight.Flow.fused(base,plus),fight.Flow.fused(plus,base)]:
+			check(mixed == normal, "Mixed Merge differs by order or keeps an upgrade " + id)
+		var improved = fight.Flow.fused(plus,plus)
+		check(improved.upgraded and data.get_card_display_name(improved).ends_with("+"), "Merged upgrade missing " + id)
+		if id == "tunnel_rush": check(improved.damage == 20, "Tunnel Collapse+")
+		if id == "anteater_moss_mantle": check(improved.gain_energy == 2, "Moss Queen+")
+		if id == "anteater_shale_coat":
+			var edited = base.duplicate(true)
+			edited.block += 4
+			check(fight.Flow.fused(plus,edited).block == 19, "A single edit must contribute once")
+		check("Merge" in data.get_card_description(base) and "Merge" in data.mechanic_tags(base), "Missing Merge keyword")
 		_start("anteater", [id, "anteater_defend"])
 		fight._commit_end_turn()
 		check(fight.hand.size() == 1 and fight.hand[0].id == id, "Unpaired Ants should Retain")
@@ -154,7 +168,7 @@ func _check_fuse() -> void:
 		_start("anteater", ["anteater_shale_coat","anteater_shale_coat"])
 		for i in upgrades: data.upgrade_card_instance(fight.hand[i])
 		fight._refresh_all_ui()
-		var amount = 15 + 2 * upgrades
+		var amount = 19 if upgrades == 2 else 15
 		check(fight._fuse_btn.tooltip_text.contains("Gain %d Block" % amount), "Preview combined Block")
 		fight._fuse_btn.pressed.emit()
 		fight._fusion.accept.pressed.emit()
@@ -179,10 +193,10 @@ func _check_fuse() -> void:
 	check(fight.energy==4 and fight.player_view.get_status("ants")==9, "Moss Queen recruits and grants Energy")
 	fight._fuse_btn.pressed.emit()
 	fight._fusion.accept.pressed.emit()
-	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==18, "Mixed Tunnel pair")
+	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==16, "Mixed Tunnel pair")
 	var before: int = fight.enemies[0].hp
 	_play(1)
-	check(before-fight.enemies[0].hp==18 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
+	check(before-fight.enemies[0].hp==16 and fight.discard_pile.size()==2, "Tunnel Collapse does not copy")
 
 func _drag_over(source: int, target: int) -> Vector2:
 	var a = fight._hand_widgets[source]
@@ -201,6 +215,9 @@ func _check_drag_fusion() -> void:
 	data.upgrade_card_instance(fight.hand[2])
 	fight.energy = 0
 	fight._refresh_all_ui()
+	check(fight.Flow.pair(fight) == [0,3], "Merge pair should save the only upgraded copy")
+	for i in 4:
+		check(fight._hand_widgets[i].merge_ready == (i != 1), "All matches should glow, including third copy")
 	var point := _drag_over(0, 1)
 	fight._finish_card_drag(point)
 	check(not fight._fusion.visible and fight.hand.size() == 4, "Mismatched drop should cancel")
@@ -221,6 +238,7 @@ func _check_drag_fusion() -> void:
 	fight._refresh_all_ui()
 	fight._fusion.accept.pressed.emit()
 	check(fight.hand.size() == 3 and fight.hand[0].block == 15 and fight.hand[2].upgraded and fight.energy == 0, "Leave unselected upgrade untouched")
+	check(not fight._hand_widgets[0].merge_ready and not fight._hand_widgets[2].merge_ready, "Old glow after merging")
 	_start("anteater", ["tunnel_rush", "tunnel_rush"])
 	point = _drag_over(0, 1)
 	fight._refresh_all_ui()

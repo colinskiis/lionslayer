@@ -286,7 +286,7 @@ func _build_layout() -> void:
 	_transform_hint.add_theme_stylebox_override("normal", hint_style)
 	right_col.add_child(_transform_hint)
 	_fuse_btn.hide()
-	_fuse_btn.text = "Fuse pair"
+	_fuse_btn.text = "Merge pair"
 	_fuse_btn.pressed.connect(_choose_fusion)
 	_fuse_btn.add_child(_fuse_menu)
 	_fuse_menu.id_pressed.connect(_preview_fusion)
@@ -1018,12 +1018,14 @@ func _refresh_all_ui() -> void:
 	_end_turn_btn.disabled = not (is_player_turn or turn_ready) or combat_over or _end_after_combo or Flow.pick(self) != ""
 	_end_turn_btn.set_cancel(turn_ready and not combat_over)
 	var pairs := Flow.pairs(self)
+	var merge_ids := {}
 	_fuse_btn.visible = is_player_turn and not combat_over and Flow.pick(self) == "" and not pairs.is_empty()
 	if _fuse_btn.visible:
 		var tips := PackedStringArray()
 		for slots in pairs:
+			merge_ids[hand[slots[0]].id] = true
 			var fused := Flow.fused(hand[slots[0]],hand[slots[1]])
-			tips.append("%s → %s. 0 Energy. %s" % [hand[slots[0]].name,fused.name,GameData.get_card_description(fused)])
+			tips.append("%s → %s. 0 Energy. %s" % [hand[slots[0]].name,GameData.get_card_display_name(fused),GameData.get_card_description(fused)])
 		_fuse_btn.tooltip_text = "\n".join(tips)
 
 	_cancel_aim_btn.visible = pending_potion_idx >= 0 or selected_card_widget != null or _sticky_card_mode
@@ -1055,6 +1057,7 @@ func _refresh_all_ui() -> void:
 		var card: Dictionary = hand[i]
 		var cw := CardWidget.new()
 		cw.transform_target = i in targets
+		cw.merge_ready = card.id in merge_ids and card.has("fuse") and not card.has("batch")
 		if cw.transform_target: cw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var can_play := cw.transform_target or _can_play_card(card)
 		if can_play:
@@ -1681,7 +1684,7 @@ func _play_cost(card: Dictionary) -> int:
 	if card.type == "power" and _guardian_state.has("free_power"): return 0
 	var cost := int(card.get("cost",0))
 	if card.type == "attack":
-		return maxi(0, cost - player_view.get_status("prowl_discount"))
+		return maxi(0, cost - player_view.get_status("prowl_discount") - player_view.get_status("boulder_discount"))
 	return cost
 
 func _show_play_cost(widget: CardWidget) -> void:
@@ -1697,7 +1700,9 @@ func _discounted_attack(card: Dictionary) -> bool:
 
 # These are per-play bonuses. Spending them once here keeps repeats, hits and
 # targets from charging the next card or triggering extra draws.
-func _consume_attack_setup() -> int:
+func _consume_attack_setup(end_turn := false) -> int:
+	if not end_turn:
+		player_view.add_status("boulder_discount", -player_view.get_status("boulder_discount"))
 	var repeats := player_view.get_status("twin_fangs")
 	player_view.add_status("twin_fangs", -repeats)
 	player_view.add_status("prowl_discount", -player_view.get_status("prowl_discount"))
@@ -1775,7 +1780,7 @@ func _choose_fusion() -> void:
 	_fuse_menu.clear()
 	for slots in options:
 		var result := Flow.fused(hand[slots[0]],hand[slots[1]])
-		_fuse_menu.add_item("%s   →   %s   ·   %s" % [hand[slots[0]].name,result.name,GameData.get_card_description(result)],slots[0])
+		_fuse_menu.add_item("%s   →   %s   ·   %s" % [hand[slots[0]].name,GameData.get_card_display_name(result),GameData.get_card_description(result)],slots[0])
 	_fuse_menu.reset_size()
 	var rect := _fuse_btn.get_screen_transform().origin
 	_fuse_menu.popup(Rect2i(Vector2i(rect) - Vector2i(_fuse_menu.size.x,0),_fuse_menu.size))
@@ -2348,7 +2353,7 @@ func _end_party_turn() -> void:
 	_run_enemy_turns()
 
 func _commit_end_turn() -> void:
-	_consume_attack_setup()
+	_consume_attack_setup(true)
 	var pact := player_view.get_status("blood_pact")
 	if pact > 0 and _starter_triggers.has("paid_hp") and not player_view.dead:
 		_heal_player(pact)

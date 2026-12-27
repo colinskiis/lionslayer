@@ -22,6 +22,8 @@ var _contacts: Array[Dictionary] = []
 var _recoil_duration := 0.0
 var _recoil_weight := 1.0
 var _tint_tween: Tween
+const EnemyDefeat = preload("res://scripts/combat/motion/EnemyDefeat.gd")
+var defeat: EnemyDefeat
 
 var facing_right: bool = true
 var _tex: Texture2D = null
@@ -45,6 +47,7 @@ var _anim_time: float = 0.0
 var _anim_duration: float = 0.0
 
 func setup(tex: Texture2D, target_w: float, target_h: float, is_facing_right: bool, mirror_texture: bool = false) -> void:
+	defeat = null
 	facing_right = is_facing_right
 	_contacts.clear()
 	motion = null
@@ -227,6 +230,17 @@ func play_hit(damage := 6, blocked := false, timed := false) -> void:
 	_tint_tween = create_tween()
 	_tint_tween.tween_property(self, "_tint", Color.WHITE, 0.12 if timed or motion else 0.24)
 
+func play_enemy_defeat(id: String, ground: Control, on_done: Callable) -> void:
+	if defeat: return
+	defeat = EnemyDefeat.new(id, GameData.ENEMIES.get(id, {}).get("is_boss", false), ground)
+	_anim_state = "death"
+	_anim_time = 0.0
+	_anim_duration = defeat.duration
+	if _tint_tween: _tint_tween.kill()
+	_tint_tween = create_tween()
+	_tint_tween.tween_interval(_anim_duration)
+	_tint_tween.tween_callback(on_done)
+
 func play_death(on_done: Callable, dramatic := false) -> void:
 	finish_contacts()
 	_anim_state = "death"
@@ -242,6 +256,12 @@ func play_death(on_done: Callable, dramatic := false) -> void:
 
 func _process(delta: float) -> void:
 	if _tex == null or (not motion and _rest_verts.is_empty()):
+		return
+	if defeat:
+		if _anim_time < _anim_duration:
+			_anim_time = minf(_anim_duration, _anim_time + delta)
+			defeat.pose(self, _anim_time / _anim_duration)
+			queue_redraw()
 		return
 	_t += delta
 	if motion:
@@ -377,6 +397,7 @@ func _draw() -> void:
 		return
 	# Use the rest mesh's triangles throughout the animation.
 	RenderingServer.canvas_item_add_triangle_array(
-		get_canvas_item(), _triangle_indices, _deformed_verts, PackedColorArray([_tint]), _uvs,
+		get_canvas_item(), _triangle_indices, _deformed_verts, defeat.colors if defeat and not defeat.colors.is_empty() else PackedColorArray([_tint]), _uvs,
 		PackedInt32Array(), PackedFloat32Array(), _tex.get_rid()
 	)
+	if defeat: defeat.draw_trail(self)
