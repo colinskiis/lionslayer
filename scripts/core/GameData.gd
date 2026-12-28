@@ -1002,7 +1002,7 @@ func _init_cards() -> void:
 		{
 			"id": "grub_hunt", "name": "Grub Hunt", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_grub_hunt.png",
-			"damage": 6, "heal": 4, "exhaust": true, "upgrade": {"damage": 9, "heal": 6},
+			"damage": 6, "heal": 3, "exhaust": true, "upgrade": {"damage": 9, "heal": 5},
 		},
 		{
 			"id": "hollow_log", "name": "Hollow Log", "hero": "anteater", "type": "skill", "rarity": "common",

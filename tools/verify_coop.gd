@@ -502,7 +502,7 @@ func _check_predators() -> void:
 		for damage in [7, 18]:
 			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
 			screen._play_card(screen.hand[0], enemy)
-			assert(screen.player_view.block == initial_block + (3 if damage == 18 else 0))
+			assert(screen.player_view.block == initial_block + (4 if damage == 18 else 0))
 		assert(shark.player_view.block == 8 and shark.player_view.get_status("unstoppable") == 0)
 		assert(enemy.hp == 40)
 		print("TIGER COMBO PASS")

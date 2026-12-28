@@ -19,7 +19,7 @@ static func register(cards: Dictionary) -> void:
 		"id":"tiger_unstoppable", "name":"Unstoppable", "hero":"tiger", "build":"Combo",
 		"rarity":"uncommon", "type":"power", "target":"self", "cost":0,
 		"art":"res://assets/art/cards/card_berserk.png",
-		"buffs":{"unstoppable":3}, "upgrade":{"opening":true},
+		"buffs":{"unstoppable":4}, "upgrade":{"opening":true},
 	}
 	cards.anteater_colony_instinct = {
 		"id":"anteater_colony_instinct", "name":"Colony Instinct", "hero":"anteater", "build":"Colony",
@@ -33,7 +33,7 @@ const SETS := {
 		"Combo": [
 			{"id": "tiger_first_scratch", "name": "First Scratch", "tile": 1, "rarity": "common", "cost": 0, "type": "attack", "target": "enemy", "damage": 4, "upgrade": {"damage": 7}},
 			{"id": "tiger_red_arc", "name": "Red Arc", "tile": 2, "rarity": "common", "cost": 1, "type": "attack", "target": "all_enemies", "damage": 5, "combo": {"damage": 4}, "upgrade": {"damage": 8}},
-			{"id": "tiger_barbed_grip", "name": "Barbed Grip", "tile": 3, "rarity": "common", "cost": 1, "type": "skill", "target": "self", "block": 6, "combo": {"block": 6}, "upgrade": {"block": 9}},
+			{"id": "tiger_barbed_grip", "name": "Barbed Grip", "tile": 3, "rarity": "common", "cost": 1, "type": "skill", "target": "self", "block": 8, "combo": {"block": 6}, "upgrade": {"block": 11}},
 			{"id": "tiger_track_the_wound", "name": "Track the Wound", "tile": 4, "rarity": "common", "cost": 0, "type": "skill", "target": "self", "draw": 1, "combo": {"energy": 1}, "exhaust": true, "upgrade": {"draw": 2}},
 			{"id": "tiger_scarlet_oath", "name": "Scarlet Oath", "tile": 5, "rarity": "uncommon", "cost": 1, "type": "skill", "target": "enemy", "debuffs": {"weak": 2}, "combo": {"draw": 2}, "upgrade": {"debuffs": {"weak": 3}}},
 			{"id": "tiger_briar_rush", "name": "Briar Rush", "tile": 6, "rarity": "uncommon", "cost": 2, "type": "attack", "target": "enemy", "damage": 15, "combo": {"energy": 1}, "upgrade": {"damage": 20}},
@@ -223,7 +223,7 @@ const SETS := {
 		"Forage": [
 			{"id": "anteater_golden_roots", "name": "Golden Roots", "tile": 1, "rarity": "common", "cost": 1, "block": 6, "heal": 3, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"block": 9}},
 			{"id": "anteater_sniff_it_out", "name": "Sniff It Out", "tile": 2, "rarity": "common", "cost": 1, "draw": 2, "exhaust_top": 2, "type": "skill", "target": "self", "upgrade": {"draw": 3}},
-			{"id": "anteater_wild_honey", "name": "Wild Honey", "tile": 3, "rarity": "common", "cost": 1, "heal": 5, "draw": 1, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"heal": 8}},
+			{"id": "anteater_wild_honey", "name": "Wild Honey", "tile": 3, "rarity": "common", "cost": 1, "heal": 4, "draw": 1, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"heal": 6}},
 			{"id": "anteater_berry_pouch", "name": "Berry Pouch", "tile": 4, "rarity": "common", "cost": 0, "heal": 3, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"heal": 5}},
 			{"id": "anteater_nectar_sip", "name": "Nectar Sip", "tile": 5, "rarity": "uncommon", "cost": 0, "buffs": {"regen": 2}, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"buffs": {"regen": 3}}},
 			{"id": "anteater_beetle_feast", "name": "Beetle Feast", "tile": 6, "rarity": "uncommon", "cost": 1, "damage": 4, "hits": 2, "heal": 3, "exhaust": true, "type": "attack", "target": "enemy", "upgrade": {"damage": 6}},

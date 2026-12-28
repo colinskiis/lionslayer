@@ -238,7 +238,7 @@ The Ivory Colossus, an armored elephant, guards the Ember Gate in Act IV. The Li
 
 ## Tiger and Shark
 
-Tiger’s targeted Combo cards check whether you attacked that enemy this turn. When Combo triggers on an Attack, each qualifying hit deals 4 extra damage after multipliers. The card text includes this bonus. Barbed Grip, Track the Wound and Red Harvest need no target and gain their Combo bonus if you attacked this turn. A teammate's Attack and extra hits from the same card don't count. **Unstoppable** is a free Power that grants 3 Block once per card that triggers Combo, including Skills. Its upgrade starts in your opening hand. Savage Fang heals 6 HP after each victory.
+Tiger’s targeted Combo cards check whether you attacked that enemy this turn. When Combo triggers on an Attack, each qualifying hit deals 4 extra damage after multipliers. The card text includes this bonus. Barbed Grip, Track the Wound and Red Harvest need no target and gain their Combo bonus if you attacked this turn. A teammate's Attack and extra hits from the same card don't count. **Unstoppable** is a free Power that grants 4 Block once per card that triggers Combo, including Skills. Its upgrade starts in your opening hand. Savage Fang heals 6 HP after each victory.
 
 Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged. **Surface Break** costs 1 Energy, grants 4 Block and deals 10 damage (14 upgraded). Submerge doubles that damage.
 
