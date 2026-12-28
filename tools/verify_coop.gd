@@ -488,12 +488,12 @@ func _check_predators() -> void:
 			shark.hand.append(root.get_node("GameData").make_card_instance(id))
 		net._publish()
 		while not shark.turn_ready: await process_frame
-		assert(enemy.hp == 62 and shark.player_view.block == 8)
+		assert(enemy.hp == 65 and shark.player_view.block == 8)
 		assert(shark.player_view.hp == shark.player_view.max_hp - 2 and shark.run_state.hp == shark.player_view.hp)
 		assert(screen.player_view.get_status("bite_heal") == 0)
 		assert(shark.Flow.bites_played(shark) == 3 and screen.Flow.bites_played(screen) == 0)
 		assert(shark.draw_pile.is_empty() and shark.exhaust_pile.map(func(card): return card.id) == ["shark_dredge","blood_trail"])
-		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 6)
+		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 6)
 		var power = root.get_node("GameData").make_card_instance("tiger_unstoppable")
 		screen.hand.append(power)
 		screen._play_card(power,null)
@@ -504,7 +504,7 @@ func _check_predators() -> void:
 			screen._play_card(screen.hand[0], enemy)
 			assert(screen.player_view.block == initial_block + (3 if damage == 18 else 0))
 		assert(shark.player_view.block == 8 and shark.player_view.get_status("unstoppable") == 0)
-		assert(enemy.hp == 37)
+		assert(enemy.hp == 40)
 		print("TIGER COMBO PASS")
 		# Queue both players' setups. Only the guest spends theirs.
 		for member in [screen, shark]:
@@ -513,7 +513,7 @@ func _check_predators() -> void:
 			for id in ["predator_stance", "tiger_defend", "tiger_trunk_splitter", "tiger_heavy_paws", "tiger_strike"]:
 				member.hand.append(root.get_node("GameData").make_card_instance(id))
 		# Leave the same enemy HP for the Prowl sequence after the guest's submerged strike.
-		enemy.hp += 24
+		enemy.hp = 61
 		shark.energy += 1
 		shark.player_view.add_status("submerge", 1)
 		shark.hand.append(root.get_node("GameData").make_card_instance("shark_surface_break"))
@@ -543,28 +543,29 @@ func _check_predators() -> void:
 		var before_bite = enemy.hp
 		await _play_named("shark_bite")
 		assert(enemy.hp == before_bite and screen.player_view.hp == screen.player_view.max_hp - 4)
-		assert(screen.Flow.next_bite_damage(screen) == 2 and screen.Flow.exhausted_bites(screen) == 1)
+		assert(screen.Flow.next_bite_damage(screen) == 1 and screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_bite")
+		assert(enemy.hp == before_bite - 1 and screen.Flow.next_bite_damage(screen) == 2)
 		await _play_named("shark_hunting_run")
-		assert(screen.energy == energy - 4 and enemy.hp == 71)
+		assert(screen.energy == energy - 4 and enemy.hp == 72)
 		await _play_named("shark_red_bloom")
 		assert(screen.exhaust_pile.any(func(c): return c.id == "shark_red_bloom"))
 		assert(screen.player_view.hp == screen.player_view.max_hp - 3)
 		await _play_named("shark_bite")
-		assert(screen.energy == energy - 7 and enemy.hp == 67 and screen.player_view.hp == screen.player_view.max_hp - 2)
+		assert(screen.energy == energy - 7 and enemy.hp == 70 and screen.player_view.hp == screen.player_view.max_hp - 2)
 		assert(screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_dredge")
 		assert(screen.energy == energy - 9 and screen.draw_pile.is_empty())
-		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 2)
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 2)
 		await _play_named("blood_trail")
-		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 4)
-		assert(screen._bite_label.text == "Bite · 6 dmg")
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 4)
+		assert(screen._bite_label.text == "Bite · 3 dmg")
 		await _play_named("shark_red_wake")
 		await _guest_pick("transform_hand", "shark_strike")
 		var size_before = screen.hand.size()
 		await _play_named("shark_taste_of_iron")
 		await _guest_pick("transform_hand", "shark_defend")
-		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 62)
+		assert(screen.hand.size() == size_before - 1 and screen.energy == energy - 11 and enemy.hp == 65)
 		print("SHARK GUEST PASS")
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "predator_stance"): await process_frame

@@ -247,6 +247,7 @@ func _check_prowl(fight, data, foes) -> void:
 
 func _check_transform(fight, data, foes) -> void:
 	check("shark_bite" not in data.get_reward_card_pool("shark"), "Bite leaked into rewards")
+	check("All Bites gain 1 damage this combat." in data.get_card_description(data.make_card_instance("shark_bite")), "Bite describes per-play growth")
 	for card in data.CARDS.values():
 		if card.hero == "shark":
 			check(not card.has("frenzy") and "Frenzy" not in data.get_card_description(card), "Retired Shark bonus on " + card.id)
@@ -289,19 +290,19 @@ func _check_transform(fight, data, foes) -> void:
 		var hp = target.hp
 		var energy = fight.energy
 		fight._play_card(second, target)
-		check(first.damage == 2 and second.damage == 2 and fight._calc_hit_damage(hunt,target) == 10, "First play strengthens every Bite")
+		check(first.damage == 1 and second.damage == 1 and fight._calc_hit_damage(hunt,target) == 10, "First play strengthens every Bite")
 		fight._play_card(first, target)
-		check(first.damage == 4 and second.damage == 4 and fight.Flow.next_bite_damage(fight) == 4 and fight._calc_hit_damage(hunt,target) == 13, "Second play strengthens exhausted and future Bites")
+		check(first.damage == 2 and second.damage == 2 and fight.Flow.next_bite_damage(fight) == 2 and fight._calc_hit_damage(hunt,target) == 13, "Second play strengthens exhausted and future Bites")
 		check(fight._calc_hit_damage(data.make_card_instance("thrash"), target) == 10, "Thrash gains 2 per played Bite")
-		check(target.hp == hp - 7 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
+		check(target.hp == hp - 6 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
 		check(fight.exhaust_pile.has(first) and fight.exhaust_pile.has(second), "Both Bites Exhaust")
 		check(fight.run_state.deck == deck, "Combat transformations edited permanent deck")
-		check(fight._bite_label.text == "Bite · 4 dmg", "Live Bite damage indicator")
+		check(fight._bite_label.text == "Bite · 2 dmg", "Live Bite damage indicator")
 		var trail = data.make_card_instance("blood_trail",upgraded)
 		fight.energy = 5
 		fight.hand.assign([trail])
 		fight._play_card(trail,null)
-		check(fight.hand.size() == (3 if upgraded else 2) and fight.hand.all(func(c): return c.id == "shark_bite" and c.damage == 4), "Blood Trail gives current Bites")
+		check(fight.hand.size() == (3 if upgraded else 2) and fight.hand.all(func(c): return c.id == "shark_bite" and c.damage == 2), "Blood Trail gives current Bites")
 		check(fight.exhaust_pile.has(trail) and fight.Flow.bites_played(fight) == 2, "Blood Trail Exhausts without growing Bites")
 		var taste = data.make_card_instance("shark_taste_of_iron",upgraded)
 		fight.hand.assign([taste, data.make_card_instance("dazed")])
@@ -340,18 +341,18 @@ func _check_transform(fight, data, foes) -> void:
 	fight._guardian_state.destiny = 1
 	fight.player_view.add_status("destiny", 1)
 	fight._play_card(bite, fight.enemies[0])
-	check(run.hp == wounded + 1 and fight.player_view.hp == run.hp and bite.damage == 2, "Echoed Bite heals and grows once")
+	check(run.hp == wounded + 1 and fight.player_view.hp == run.hp and bite.damage == 1, "Echoed Bite heals and grows once")
 	fight._commit_end_turn()
 	fight._start_player_turn()
 	var created = fight.hand.filter(func(c): return c.id == "shark_bite")
-	check(created.size() == 1 and created[0].damage == 2 and run.hp == wounded + 1, "Circling Teeth adds one current Bite without healing")
+	check(created.size() == 1 and created[0].damage == 1 and run.hp == wounded + 1, "Circling Teeth adds one current Bite without healing")
 	fight.hand.append(recall)
 	fight._play_card(recall, null)
 	check(fight.exhaust_pile.has(recall) and not fight.discard_pile.has(recall), "Feeding Time must Exhaust after resolving")
 	check(fight.energy == 0 and fight.hand.has(bite) and fight.Flow.exhausted_bites(fight) == 0 and run.hp == wounded + 1, "Feeding Time returns Bites without healing")
 	fight._play_card(bite, fight.enemies[0])
 	fight._play_card(created[0], fight.enemies[0])
-	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 6, "Recovered Bites heal up to Max HP")
+	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 3, "Recovered Bites heal up to Max HP")
 	fight.energy = 3
 	recall = data.make_card_instance("shark_red_bloom", true)
 	fight.hand.assign([recall])

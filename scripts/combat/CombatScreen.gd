@@ -230,7 +230,7 @@ func _build_layout() -> void:
 	_bite_label.add_theme_color_override("font_color", Color("ffaf90"))
 	_bite_label.add_theme_constant_override("outline_size", 4)
 	_bite_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	_bite_label.tooltip_text = "Base damage of all your Bites. Each Bite played adds 2 for this combat."
+	_bite_label.tooltip_text = "Base damage of all your Bites. Each Bite played adds 1 for this combat."
 	left_col.add_child(_bite_label)
 	_forecast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_forecast.add_theme_font_size_override("font_size", 13)

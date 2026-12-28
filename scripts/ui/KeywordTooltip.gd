@@ -5,7 +5,7 @@ extends PanelContainer
 
 const KEYWORD_DEFS := {
 	"Combo": {"color": Color("ffb451"), "desc": "Activates if you already attacked this enemy with another card this turn. Each player sets up their own Combo."},
-	"Bite": {"color": Color("ff8268"), "desc": "0 Energy. Starts at 0 damage. Draw 1. Exhaust. Each play adds 2 damage to all Bites this combat, including future and exhausted ones."},
+	"Bite": {"color": Color("ff8268"), "desc": "0 Energy. Starts at 0 damage. Draw 1. Exhaust. Each play adds 1 damage to all Bites this combat, including future and exhausted ones."},
 	"Transform": {"color": Color("ff8268"), "desc": "Replace a card in hand for this combat."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more damage from Attacks."},
 	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less damage with Attacks."},

@@ -23,7 +23,7 @@ static func pick(f) -> String:
 	return "" if queue.is_empty() else queue[0]
 
 static func next_bite_damage(f) -> int:
-	return int(GameData.CARDS.shark_bite.damage) + 2 * bites_played(f)
+	return int(GameData.CARDS.shark_bite.damage) + bites_played(f)
 
 static func bites_played(f) -> int:
 	return int(f._guardian_state.get("bites_played", 0))
@@ -38,10 +38,10 @@ static func make_bite(f) -> Dictionary:
 # pile viewers, replay effects and co-op snapshots all show the same damage.
 static func grow_bites(f, played: Dictionary) -> void:
 	f._guardian_state.bites_played = bites_played(f) + 1
-	played.damage += 2
+	played.damage += 1
 	for pile in [f.hand, f.draw_pile, f.discard_pile, f.exhaust_pile, f._guardian_state.get("reserve", [])]:
 		for card in pile:
-			if card.id == "shark_bite": card.damage += 2
+			if card.id == "shark_bite": card.damage += 1
 
 static func exhausted_bites(f) -> int:
 	return f.exhaust_pile.filter(func(c): return c.id == "shark_bite").size()

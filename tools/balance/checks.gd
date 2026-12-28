@@ -219,7 +219,7 @@ static func run_all(bot):
 	var pre_bite_hand = f.hand.size()
 	f._play_card(f.hand[0], f.enemies[0])
 	assert(f.enemies[0].hp == pre_bite_hp and f.hand.size() == pre_bite_hand)
-	assert(f.hand[0].damage == 2 and f.exhaust_pile.back().damage == 2 and f.Flow.next_bite_damage(f) == 2)
+	assert(f.hand[0].damage == 1 and f.exhaust_pile.back().damage == 1 and f.Flow.next_bite_damage(f) == 1)
 	s.resume(second_bite)
 	assert(f.Flow.next_bite_damage(f) == 0 and f.hand[0].damage == 0)
 	s.resume(before_bite)

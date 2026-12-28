@@ -242,7 +242,7 @@ Tiger’s targeted Combo cards check whether you attacked that enemy this turn. 
 
 Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged. **Surface Break** costs 1 Energy, grants 4 Block and deals 10 damage (14 upgraded). Submerge doubles that damage.
 
-**Transform** replaces a card in your hand with a **Bite** for this combat. Click a glowing card in hand or press its number (0 for the tenth card). The indicator above Battle log shows current base Bite damage. Bite costs 0 Energy, starts at 0 damage, draws 1 card and Exhausts. Each play adds 2 damage to all your Bites, including exhausted and future copies. Creating or retrieving a Bite leaves its damage unchanged. In co-op, each Shark tracks their own Bites.
+**Transform** replaces a card in your hand with a **Bite** for this combat. Click a glowing card in hand or press its number (0 for the tenth card). The indicator above Battle log shows current base Bite damage. Bite costs 0 Energy, starts at 0 damage, draws 1 card and Exhausts. Each play adds 1 damage to all your Bites, including exhausted and future copies. Creating or retrieving a Bite leaves its damage unchanged. In co-op, each Shark tracks their own Bites.
 
 * **Taste of Iron** costs 0 Energy and transforms a card. Its upgrade draws 1 before you choose.
 * **Blood Trail** adds 2 Bites (3 upgraded) and Exhausts. **Red Wake** hits all enemies for 5 (8 upgraded), then transforms a card.

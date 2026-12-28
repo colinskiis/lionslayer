@@ -978,7 +978,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		value += slots * 1.5 + expected_bites * combat.Flow.next_bite_damage(combat)
 	if card.has("return_bites"):
 		var bites := mini(11 - combat.hand.size(),combat.Flow.exhausted_bites(combat))
-		value += bites * (combat.Flow.next_bite_damage(combat) + bites + 1)
+		value += bites * (combat.Flow.next_bite_damage(combat) + 0.5 * bites + 1.0)
 	if card.has("transform_hand"):
 		var picks: Array = combat.Flow.options(combat, "transform_hand")
 		var draws: bool = card.has("draw") and not (combat.draw_pile.is_empty() and combat.discard_pile.is_empty())
@@ -1024,7 +1024,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += 3.5 * gain + (3.6 if refunded else 0.0)
 	if "shark_bite" in card.get("add_cards", []):
 		var made := mini(11 - combat.hand.size(), card.add_cards.size())
-		value += made * (combat.Flow.next_bite_damage(combat) + made + 1)
+		value += made * (combat.Flow.next_bite_damage(combat) + 0.5 * made + 1.0)
 	else:
 		value += float(card.get("add_cards", []).size()) * 4.2
 	if player.get_status("thousand_cuts") > 0:

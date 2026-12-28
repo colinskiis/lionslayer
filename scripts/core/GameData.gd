@@ -1665,7 +1665,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 
 func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown := false) -> Array[String]:
 	var parts: Array[String] = []
-	if card.get("id") == "shark_bite": parts.append("All Bites gain 2 damage this combat.")
+	if card.get("id") == "shark_bite": parts.append("All Bites gain 1 damage this combat.")
 	if card.has("return_bites"): parts.append("Return all exhausted Bites to your hand.")
 	if card.has("transform_hand"):
 		parts.append("Transform a card into Bite.")
