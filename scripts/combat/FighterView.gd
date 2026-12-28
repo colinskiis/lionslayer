@@ -79,7 +79,7 @@ const STATUS_INFO := {
 	"discard_energy": {"icon_id":"ritual", "label":"Discard", "desc":"Gain X Energy on your first manual discard each turn."},
 	"exhaust_block": {"icon_id":"plating", "label":"Taproot", "desc":"Gain X Block whenever you Exhaust a card."},
 	"bite_heal": {"icon_id":"regen", "label":"Blood in the Water", "desc":"Heal X HP when you play a Bite."},
-	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your hand each turn."},
+	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your discard pile at the start of each turn."},
 	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
 	"unstoppable": {"icon_id":"metallicize", "desc":"Gain X Block whenever you trigger Combo."},
 	"colony_instinct": {"desc":"The first time you play a Merge card each turn, add X copies to your hand."},

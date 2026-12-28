@@ -224,8 +224,10 @@ static func run_all(bot):
 	assert(fusion.actions() == options and s.checkpoint() == pending)
 	tests.append("pending pile choices and optional fusion survive solver restores")
 
-	bot._scenario("shark", ["royal_lion_guard"], ["serrated_bite","shark_strike","shark_coral_cut","dazed"], [])
+	bot._scenario("shark", ["royal_lion_guard"], ["serrated_bite","shark_taste_of_iron","shark_strike","shark_taste_of_iron","dazed"], [])
 	f._play_card(f.hand[0], f.enemies[0])
+	assert(f.Flow.pick(f) == "")
+	f._play_card(f.hand[0], null)
 	var before_bite = s.checkpoint()
 	assert(f.Flow.pick(f) == "transform_hand")
 	f._choose_card(0)

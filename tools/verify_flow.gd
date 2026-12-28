@@ -362,7 +362,7 @@ func _survey() -> void:
 		var c = data.CARDS[id]
 		var n := 0
 		for group in ["buffs","debuffs","self_debuffs"]: n += c.get(group,{}).size()
-		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","advance","antivenom","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","transform_hand","return_bites","dredge","damage_per_bite","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
+		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","advance","antivenom","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","discard_bites","transform_hand","return_bites","dredge","damage_per_bite","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
 			if c.has(key): n += 1
 		counts[n] = int(counts.get(n,0))+1
 	print("Distinct base reward cards by effect count ",counts)

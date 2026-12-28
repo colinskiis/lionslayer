@@ -25,6 +25,9 @@ static func pick(f) -> String:
 	var queue: Array = f._guardian_state.get("choices", [])
 	return "" if queue.is_empty() else queue[0]
 
+static func creates_bites(card: Dictionary) -> bool:
+	return card.has("transform_hand") or card.has("discard_bites") or card.get("buffs", {}).has("circling_teeth")
+
 static func next_bite_damage(f) -> int:
 	return int(GameData.CARDS.shark_bite.damage) + bites_played(f)
 
@@ -36,6 +39,11 @@ static func make_bite(f) -> Dictionary:
 	bite.damage = next_bite_damage(f)
 	if not f.secondary: Compendium.mark_card(bite.id)
 	return bite
+
+# New Bites enter the next normal reshuffle without disturbing the current draw pile.
+static func add_bites_to_discard(f, count: int) -> void:
+	for i in count:
+		f.discard_pile.append(make_bite(f))
 
 # Called once per play, after any echoes. Keep the actual cards up to date so
 # pile viewers, replay effects and co-op snapshots all show the same damage.
@@ -247,6 +255,8 @@ static func effects(f, card: Dictionary, target) -> void:
 			var recovered: Dictionary = f.exhaust_pile.pop_at(index)
 			f.hand.append(recovered)
 			f._newly_drawn_cards.append(recovered)
+	if card.has("discard_bites"):
+		add_bites_to_discard(f, card.discard_bites)
 	if card.has("return_bites"):
 		for i in range(f.exhaust_pile.size() - 1, -1, -1):
 			if f.hand.size() >= 10: break
@@ -283,11 +293,7 @@ static func effects(f, card: Dictionary, target) -> void:
 
 static func start(f) -> void:
 	var state: Dictionary = f._guardian_state
-	for i in f.player_view.get_status("circling_teeth"):
-		if f.hand.size() >= 10: break
-		var bite := make_bite(f)
-		f.hand.append(bite)
-		f._newly_drawn_cards.append(bite)
+	add_bites_to_discard(f, f.player_view.get_status("circling_teeth"))
 	var later := []
 	for effect in state.get("due",[]):
 		if effect.turn > f.turn_number:

@@ -20,7 +20,7 @@ const BUILDS := {
 	},
 	"shark": {
 		"Submerge": ["undertow", "reef_surge", "breach_strike", "silent_depths", "predator_surge", "maelstrom", "leviathan_form"],
-		"Transform": ["serrated_bite", "blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws", "shark_dredge"],
+		"Bites": ["blood_trail", "thrash", "feeding_frenzy", "crimson_tide", "megalodon_jaws", "shark_dredge"],
 		"Armor & Thorns": ["kelp_armor", "abyssal_hide", "silent_depths", "leviathan_form", "ancient_totem", "stone_skin", "fortify"],
 	},
 	"wolf": {
@@ -261,9 +261,6 @@ func _choose_room() -> void:
 			result.potions_used.append("healing_brew")
 			game._on_hud_potion_clicked(idx, Vector2.ZERO)
 
-func _creates_bites(card: Dictionary) -> bool:
-	return card.has("transform_hand") or card.get("buffs",{}).has("circling_teeth") or "shark_bite" in card.get("add_cards",[])
-
 func _card_value(card: Dictionary) -> float:
 	var buffs: Dictionary = card.get("buffs", {})
 	var debuffs: Dictionary = card.get("debuffs", {})
@@ -308,11 +305,12 @@ func _card_value(card: Dictionary) -> float:
 			payoff += 0.73 * (extra + data.COMBO_HIT_BONUS)
 		value += 0.5 * payoff
 	if card.has("transform_hand"): value += 6.0
+	value += 2.5 * int(card.get("discard_bites", 0))
 	if card.has("dredge"): value += 14.0
 	if card.has("return_bites"):
-		value += 6.0 * mini(4,run.deck.filter(_creates_bites).size())
+		value += 6.0 * mini(4,run.deck.filter(combat.Flow.creates_bites).size())
 	if card.has("damage_per_bite"):
-		var sources: int = run.deck.filter(_creates_bites).size()
+		var sources: int = run.deck.filter(combat.Flow.creates_bites).size()
 		value += int(card.damage_per_bite) * minf(2.0, sources * 0.7) * int(card.get("hits",1))
 	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
 	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
@@ -1060,11 +1058,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		energy_after += 1
 	value += float(draw) * (2.2 if energy_after > 0 else 0.0)
 	value += 3.5 * gain + (3.6 if refunded else 0.0)
-	if "shark_bite" in card.get("add_cards", []):
-		var made := mini(11 - combat.hand.size(), card.add_cards.size())
-		value += made * (combat.Flow.next_bite_damage(combat) + 0.5 * made + 1.0)
-	else:
-		value += float(card.get("add_cards", []).size()) * 4.2
+	value += float(card.get("add_cards", []).size()) * 4.2
+	if card.has("discard_bites"):
+		# These Bites cannot contribute until a reshuffle.
+		var wait_turns: float = 1.0 + combat.draw_pile.size() / 5.0
+		value += card.discard_bites * (1.0 + combat.Flow.next_bite_damage(combat)) * clampf(turns_left / wait_turns, 0.0, 1.0)
 	if player.get_status("thousand_cuts") > 0:
 		value += float(alive.size() * player.get_status("thousand_cuts"))
 	if special == "trigger_pack":

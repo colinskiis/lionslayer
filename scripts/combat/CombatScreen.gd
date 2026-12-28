@@ -1033,7 +1033,9 @@ func _refresh_all_ui() -> void:
 	var choice := "" if combat_over else Flow.pick(self)
 	var transforming := choice == "transform_hand"
 	var targets := Flow.options(self, choice) if transforming else []
-	_bite_label.visible = run_state.hero_id == "shark"
+	_bite_label.visible = run_state.hero_id == "shark" and (
+		Flow.bites_played(self) > 0 or run_state.deck.any(Flow.creates_bites) or hand.any(Flow.creates_bites)
+		or hand.any(func(c): return c.id == "shark_bite"))
 	if _bite_label.visible:
 		_bite_label.text = "Bite · %d dmg" % Flow.next_bite_damage(self)
 	_transform_hint.visible = transforming
@@ -1295,7 +1297,7 @@ func _twin_fangs_hint() -> String:
 func _turn_hint(card: Dictionary) -> String:
 	if card.get("type") == "attack" and player_view.get_status("twin_fangs") > 0:
 		return "Twin Fangs · " + _twin_fangs_hint()
-	if card.has("transform_hand") or card.get("buffs",{}).has("circling_teeth") or "shark_bite" in card.get("add_cards",[]):
+	if Flow.creates_bites(card):
 		return "Next Bite · %d damage" % Flow.next_bite_damage(self)
 	if card.has("damage_per_bite"):
 		return "Bites played · %d" % Flow.bites_played(self)
@@ -2330,13 +2332,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 	if card.has("add_cards"):
 		for cid in card["add_cards"]:
 			if hand.size() >= 10: break
-			if cid == "shark_bite":
-				var bite := Flow.make_bite(self)
-				hand.append(bite)
-				_newly_drawn_cards.append(bite)
-			else:
-				Compendium.mark_card(cid)
-				hand.append(GameData.make_card_instance(cid, false))
+			Compendium.mark_card(cid)
+			hand.append(GameData.make_card_instance(cid, false))
 	Flow.effects(self,card,target)
 	_finish_reshuffle()
 	if card.has("partner"):

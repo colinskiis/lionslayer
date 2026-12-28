@@ -1825,7 +1825,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	var upgraded_widget = reward._cards_row.get_child(0)
 	upgraded_widget.card_hovered.emit(upgraded_widget, true)
 	if "Bite" not in reward._details.text or reward._preview != null:
-		errors.append("Blood Current+ should explain Transform without another upgrade preview")
+		errors.append("Blood Current+ should explain Bite without another upgrade preview")
 	upgraded_widget.card_clicked.emit(upgraded_widget)
 	rs.card_upgraded.disconnect(record)
 	if rs.deck.back() != offered or not upgrades.is_empty() or not reward._loot.visible:

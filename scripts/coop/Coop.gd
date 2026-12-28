@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-34"
+const BEACON := "LionSlayer-LAN-35"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -1119,7 +1119,7 @@ func _sync(data: Array) -> void:
 		if index < RunState.deck.size():
 			RunState.deck[index] = RunState.BlessingCards.restore(data[7][index])
 			Compendium.mark_card(data[7][index].id)
-	for card in data[2].hand:
+	for card in data[2].hand + data[2].discard_pile:
 		if card.has("token_icon") or card.id == "shark_bite":
 			Compendium.mark_card(card.id)
 	_sync_fighter(local.player_view, data[3])

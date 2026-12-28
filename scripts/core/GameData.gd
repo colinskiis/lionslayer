@@ -136,7 +136,7 @@ func _init_heroes() -> void:
 			"starter_relic": "serrated_tooth",
 			"sprite": ART_HERO + "hero_shark.png",
 			"accent": Color(0.22, 0.76, 0.90),
-			"description": "Submerge to weather enemy attacks. Transform cards into Bites. Each Bite you play strengthens them all.",
+			"description": "Submerge to weather enemy attacks. Build up Bites in your discard pile. Each Bite you play strengthens them all.",
 			"starter_deck": _starter_deck("shark_strike", "shark_defend", "deep_dive", "serrated_bite")
 		},
 		"wolf": {
@@ -664,10 +664,11 @@ func _init_cards() -> void:
 			"block": 6, "buffs": {"submerge": 1},
 			"upgrade": {"block": 9, "buffs": {"submerge": 2}}
 		},
+		# Preserve the old starter ID for existing decks, art and permanent upgrades.
 		{
-			"id": "serrated_bite", "name": "Serrated Bite", "hero": "shark", "type": "attack", "rarity": "starter",
+			"id": "serrated_bite", "name": "Rushing Jaws", "hero": "shark", "type": "attack", "rarity": "starter",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_claw_strike.png",
-			"damage": 9, "transform_hand": 1,
+			"damage": 9, "debuffs": {"weak": 1},
 			"upgrade": {"damage": 13}
 		},
 		{
@@ -685,8 +686,8 @@ func _init_cards() -> void:
 		{
 			"id": "blood_trail", "name": "Blood Trail", "hero": "shark", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_claw_strike.png",
-			"add_cards": ["shark_bite", "shark_bite"], "exhaust": true,
-			"upgrade": {"add_cards": ["shark_bite", "shark_bite", "shark_bite"]}
+			"discard_bites": 2, "exhaust": true,
+			"upgrade": {"discard_bites": 3}
 		},
 		{
 			"id": "kelp_armor", "name": "Kelp Armor", "hero": "shark", "type": "skill", "rarity": "common",
@@ -1438,7 +1439,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
 				"exhaust_block": parts.append("Gain %d Block whenever you Exhaust a card." % val)
 				"bite_heal": parts.append("Heal 1 HP whenever you play a Bite.")
-				"circling_teeth": parts.append("At the start of each turn, add a Bite to your hand.")
+				"circling_teeth": parts.append("At the start of each turn, add a Bite to your discard pile.")
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
@@ -1591,7 +1592,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"fortified": parts.append("Keep up to %d Block between turns." % val)
 				"exhaust_block": parts.append("Gain %d Block whenever you Exhaust a card." % val)
 				"bite_heal": parts.append("Heal 1 HP whenever you play a Bite.")
-				"circling_teeth": parts.append("At the start of each turn, add a Bite to your hand.")
+				"circling_teeth": parts.append("At the start of each turn, add a Bite to your discard pile.")
 				"exhaust_replay": parts.append("At turn start, replay the latest exhausted Attack for free. Once per card.")
 				"empty_draw": parts.append("Draw %d the first time you empty your hand each turn." % val)
 				"discard_energy": parts.append("Gain %d Energy on your first discard each turn." % val)
@@ -1689,8 +1690,11 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	var parts: Array[String] = []
 	if card.get("id") == "shark_bite": parts.append("All Bites gain 1 damage this combat.")
 	if card.has("return_bites"): parts.append("Return all exhausted Bites to your hand.")
+	if card.has("discard_bites"):
+		var count := int(card.discard_bites)
+		parts.append("Add %s to your discard pile." % ("a Bite" if count == 1 else "%d Bites" % count))
 	if card.has("transform_hand"):
-		parts.append("Transform a card into Bite.")
+		parts.append("Transform a card into a Bite.")
 	if card.has("damage_per_bite"):
 		parts.append("Bite bonus included." if damage_shown else "+%d damage per Bite played this combat." % card.damage_per_bite)
 	if card.has("discard_hand"): parts.append("Discard %d." % card.discard_hand)
