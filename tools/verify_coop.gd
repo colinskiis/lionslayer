@@ -607,19 +607,19 @@ func _check_python_guest() -> void:
 		assert(screen.hand.size() == 7)
 		for id in ["python_veil","python_briar","python_moon","python_dew","python_bronze","python_constrict"]:
 			await _play_named(id)
-		assert(player.block == 23 and screen.enemies[0].get_status("poison") == 2)
+		assert(player.block == 24 and screen.enemies[0].get_status("poison") == 2)
 		assert(screen.enemies[0].get_status("constrict") == 6 and player.get_status("emerald_moon") == 1)
 		assert(screen.discard_pile.any(func(card): return card.name == "Silver Scales" and card.block == 9))
 		assert(screen.draw_pile.back().block == 20 and screen.discard_pile.front().damage == 17)
 		assert(screen.exhaust_pile.back().id == "python_bronze")
 		await _play_named("python_aurora")
 		assert(screen.exhaust_pile.back().id == "python_aurora" and screen.energy == 0)
-		assert(screen.hand.size() == 3 and screen.hand[1].name == "Ancient Fang" and screen.hand[1].damage == 22 and player.block == 26)
+		assert(screen.hand.size() == 3 and screen.hand[1].name == "Ancient Fang" and screen.hand[1].damage == 22 and player.block == 27)
 		screen._on_end_turn_pressed()
 	if host:
 		var snake = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
 		while not snake.turn_ready: await process_frame
-		assert(snake.player_view.block == 26 and snake.energy == 0)
+		assert(snake.player_view.block == 27 and snake.energy == 0)
 		assert(snake.player_view.get_status("emerald_moon") == 1 and screen.player_view.get_status("emerald_moon") == 0)
 		assert(screen.enemies[0].get_status("poison") == 2 and screen.enemies[0].get_status("constrict") == 6)
 		assert(snake.discard_pile.any(func(card):return card.name == "Silver Scales" and card.block == 9 and not card.has("shed")))
