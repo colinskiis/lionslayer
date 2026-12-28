@@ -382,14 +382,14 @@ func _init_cards() -> void:
 		{
 			"id": "canopy_leap", "name": "Canopy Leap", "hero": "chimp", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_dodge.png",
-			"block": 6, "climb": 2,
-			"upgrade": {"block": 9}
+			"block": 8, "climb": 2,
+			"upgrade": {"block": 11}
 		},
 		{
 			"id": "treetop_ambush", "name": "Treetop Ambush", "hero": "chimp", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dagger_flurry.png",
-			"damage": 6, "hits": 1, "climb": 2,
-			"upgrade": {"damage": 9, "hits": 1, "climb": 2}
+			"damage": 9, "hits": 1, "climb": 2,
+			"upgrade": {"damage": 12, "hits": 1, "climb": 2}
 		},
 		{
 			"id": "high_branch", "name": "High Branch", "hero": "chimp", "type": "skill", "rarity": "uncommon",
@@ -412,8 +412,8 @@ func _init_cards() -> void:
 		{
 			"id": "canopy_rain", "name": "Canopy Rain", "hero": "chimp", "type": "attack", "rarity": "uncommon",
 			"cost": 1, "target": "all_enemies", "art": ART_CARD + "card_venom.png",
-			"damage": 8, "climb": 1,
-			"upgrade": {"damage": 11}
+			"damage": 10, "climb": 1,
+			"upgrade": {"damage": 14}
 		},
 		{
 			"id": "bramble_perch", "name": "Bramble Perch", "hero": "chimp", "type": "skill", "rarity": "uncommon",
@@ -483,9 +483,9 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "noxious_canopy", "name": "Quick Hands", "hero": "chimp", "type": "power", "rarity": "uncommon",
-			"cost": 2, "target": "self", "art": ART_CARD + "card_venom.png",
+			"cost": 1, "target": "self", "art": ART_CARD + "card_venom.png",
 			"buffs": {"discard_energy": 1},
-			"upgrade": {"cost": 1}
+			"upgrade": {"cost": 0}
 		},
 		{
 			"id": "blade_dance", "name": "Shiv Storm", "hero": "chimp", "type": "skill", "rarity": "uncommon",

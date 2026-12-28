@@ -28,6 +28,7 @@ func _check() -> void:
 	fight = main._combat_screen
 	main._show_screen(fight)
 	_check_dredge()
+	_check_chimp()
 	_check_discard()
 	_check_volley()
 	_check_fuse()
@@ -88,6 +89,38 @@ func _check_dredge() -> void:
 		if c.id == "shark_defend": seen[c.block] = true
 	check(fight.energy == 2 and fight.hand.size() == 10 and fight.exhaust_pile.size() == 6 and seen.size() == 15, "Dredge+ fills to ten without discarding or duplicating leftovers")
 
+func _check_chimp() -> void:
+	for upgraded in [false, true]:
+		_start("chimp", ["canopy_leap", "treetop_ambush", "canopy_rain"])
+		if upgraded:
+			for card in fight.hand: data.upgrade_card_instance(card)
+		var hp: int = fight.enemies[0].hp
+		_play()
+		check(fight.player_view.block == (11 if upgraded else 8), "Canopy Leap Block")
+		_play()
+		check(hp - fight.enemies[0].hp == (12 if upgraded else 9), "Treetop Ambush damage")
+		hp = fight.enemies[0].hp
+		_play()
+		check(hp - fight.enemies[0].hp == (14 if upgraded else 10) and fight.player_view.climb_dodge_pct == 75, "Canopy Rain and third Climb")
+
+		_start("chimp", ["noxious_canopy", "chimp_sap_toss", "chimp_nettle_wrap", "chimp_blight_leap", "chimp_defend", "chimp_defend"])
+		if upgraded:
+			for card in fight.hand: data.upgrade_card_instance(card)
+		fight.energy = 4
+		hp = fight.enemies[0].hp
+		_play()
+		check(fight.energy == (4 if upgraded else 3), "Quick Hands cost")
+		_play()
+		fight._choose_card(fight.hand.size() - 1)
+		check(hp - fight.enemies[0].hp == (17 if upgraded else 13), "Sap Toss damage")
+		_play()
+		fight._choose_card(fight.hand.size() - 1)
+		check(fight.player_view.block == (16 if upgraded else 12), "Nettle Wrap Block")
+		hp = fight.enemies[0].hp
+		_play()
+		check(hp - fight.enemies[0].hp == (37 if upgraded else 27), "Wild Swing after two discards")
+		check(fight.energy == (1 if upgraded else 0), "Quick Hands refunds only the first discard")
+
 func _check_discard() -> void:
 	_start("chimp", ["noxious_canopy","chimp_simmer","catalyst_brew","venom_dart"])
 	for i in 5: fight.draw_pile.append(data.make_card_instance("chimp_defend"))
@@ -95,17 +128,17 @@ func _check_discard() -> void:
 	_play()
 	check(fight.hand.size() == 6 and fight.Flow.pick(fight) == "discard_hand", "Draw before choosing discards")
 	fight._choose_card(0)
-	check(fight.energy == 2 and fight._choice_panel.visible, "First refund and second choice")
+	check(fight.energy == 3 and fight._choice_panel.visible, "First refund and second choice")
 	fight._choose_card(0)
-	check(fight.hand.size() == 5 and fight.energy == 2 and not fight._choice_panel.visible, "Second discard draws one")
+	check(fight.hand.size() == 5 and fight.energy == 3 and not fight._choice_panel.visible, "Second discard draws one")
 	check(fight._calc_hit_damage(data.make_card_instance("venom_flask"),fight.enemies[0]) == 11,"Discard scaling")
 	var brew = fight.discard_pile.pop_at(1)
 	check(brew.id == "catalyst_brew", "Discard order")
 	fight.Flow.discard(fight,brew)
-	check(fight.energy == 2, "One refund per physical card per turn")
+	check(fight.energy == 3, "One refund per physical card per turn")
 	fight.hand.append(data.make_card_instance("catalyst_brew"))
 	fight._commit_end_turn()
-	check(fight.energy == 2, "Cleanup must not trigger discard bonuses")
+	check(fight.energy == 3, "Cleanup must not trigger discard bonuses")
 
 func _check_volley() -> void:
 	_start("eagle", ["eagle_white_volley"])

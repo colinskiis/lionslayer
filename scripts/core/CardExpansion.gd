@@ -81,8 +81,8 @@ const SETS := {
 			{"id": "chimp_sky_bridge", "name": "Sky Bridge", "tile": 10, "rarity": "rare", "cost": 2, "climb": 3, "buffs": {"dexterity": 2}, "type": "power", "target": "self", "upgrade": {"cost": 1}},
 		],
 		"Discard": [
-			{"id": "chimp_sap_toss", "name": "Sap Toss", "tile": 11, "rarity": "common", "cost": 1, "type": "attack", "target": "enemy", "damage": 11, "discard_hand": 1, "upgrade": {"damage": 15}},
-			{"id": "chimp_nettle_wrap", "name": "Nettle Wrap", "tile": 12, "rarity": "common", "cost": 1, "type": "skill", "target": "self", "block": 10, "discard_hand": 1, "upgrade": {"block": 14}},
+			{"id": "chimp_sap_toss", "name": "Sap Toss", "tile": 11, "rarity": "common", "cost": 1, "type": "attack", "target": "enemy", "damage": 13, "discard_hand": 1, "upgrade": {"damage": 17}},
+			{"id": "chimp_nettle_wrap", "name": "Nettle Wrap", "tile": 12, "rarity": "common", "cost": 1, "type": "skill", "target": "self", "block": 12, "discard_hand": 1, "upgrade": {"block": 16}},
 			{"id": "chimp_simmer", "name": "Simmer", "tile": 13, "rarity": "common", "cost": 1, "type": "skill", "target": "self", "draw": 4, "discard_hand": 2, "upgrade": {"draw": 5}},
 			{"id": "chimp_seeping_sap", "name": "Sticky Fingers", "tile": 14, "rarity": "common", "cost": 0, "type": "skill", "target": "self", "draw": 2, "discard_hand": 1, "exhaust": true, "upgrade": {"draw": 3}},
 			{"id": "chimp_miasma", "name": "Smoke Screen", "tile": 15, "rarity": "uncommon", "cost": 1, "type": "skill", "target": "all_enemies", "debuffs": {"weak": 2}, "on_discard_draw": 2, "upgrade": {"debuffs": {"weak": 3}}},
@@ -90,7 +90,7 @@ const SETS := {
 			{"id": "chimp_toxic_grip", "name": "Vice Grip", "tile": 17, "rarity": "uncommon", "cost": 1, "type": "attack", "target": "enemy", "damage": 6, "damage_per_discard": 5, "upgrade": {"damage": 9, "damage_per_discard": 6}},
 			{"id": "chimp_spore_splash", "name": "Spore Splash", "tile": 18, "rarity": "uncommon", "cost": 1, "type": "attack", "target": "all_enemies", "damage": 7, "on_discard_draw": 2, "upgrade": {"damage": 10}},
 			{"id": "chimp_violet_haze", "name": "Violet Haze", "tile": 19, "rarity": "rare", "cost": 2, "type": "power", "target": "self", "buffs": {"discard_energy": 1}, "draw": 2, "upgrade": {"draw": 3}},
-			{"id": "chimp_blight_leap", "name": "Wild Swing", "tile": 20, "rarity": "rare", "cost": 2, "type": "attack", "target": "all_enemies", "damage": 11, "damage_per_discard": 5, "upgrade": {"damage": 15, "damage_per_discard": 6}},
+			{"id": "chimp_blight_leap", "name": "Wild Swing", "tile": 20, "rarity": "rare", "cost": 2, "type": "attack", "target": "all_enemies", "damage": 11, "damage_per_discard": 8, "upgrade": {"damage": 15, "damage_per_discard": 11}},
 		],
 		"Shivs": [
 			{"id": "chimp_bone_cache", "name": "Bone Cache", "tile": 21, "rarity": "common", "cost": 0, "add_cards": ["bone_shiv"], "exhaust": true, "type": "skill", "target": "self", "upgrade": {"add_cards": ["bone_shiv", "bone_shiv"]}},

@@ -813,7 +813,7 @@ func _check_party_balance() -> void:
 		if slot == 1 and turn == 1:
 			for n in range(1, 4):
 				await _play_named("canopy_leap")
-				assert(player.climb_dodge_pct == 25 * n and player.block == 6 * n + 5)
+				assert(player.climb_dodge_pct == 25 * n and player.block == 8 * n + 5)
 				assert(screen._starter_triggers.climbs == n)
 			await _play_named("toxic_spit")
 			await _guest_pick("discard_hand","catalyst_brew")
