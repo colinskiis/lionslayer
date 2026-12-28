@@ -698,7 +698,7 @@ func _check_shared_scent() -> void:
 		ant.hand.clear()
 		for id in ["deep_roots","bloodlust","blood_pact","anteater_blood_pool","anteater_red_eclipse"]:
 			ant.hand.append(root.get_node("GameData").make_card_instance(id))
-		ant.energy = 3
+		ant.energy = 4
 		ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
 		var hp_before = ant.player_view.hp
 		net._publish()
@@ -733,6 +733,7 @@ func _check_shared_scent() -> void:
 		assert(screen.player_view.get_status("ants") == 1 and enemy.hp == 449)
 		await _play_named("feast_below")
 		await _guest_pick("compress","anteater_defend")
+		assert(screen.energy == 2) # Split Patrol and Feast Below each cost one of four Energy.
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
 		screen._on_end_turn_pressed()
 		while net.pending or screen.turn_number != 2 or screen.hand.size() != 9 or not screen._fuse_btn.visible: await process_frame

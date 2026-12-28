@@ -392,6 +392,11 @@ static func _policy_checks(bot) -> void:
 			["eagle","sky_sovereign"], ["eagle","eagle_tailwind"], ["anteater","dig_in"]]:
 		bot._scenario(pair[0], foe, [pair[1]], [])
 		bot.theme_cards = [pair[1]]
+		if pair[1] == "dig_in":
+			# The 2-Energy replay needs an eligible Attack to be worth drafting.
+			var unsupported: float = bot._draft_value(fight.hand[0])
+			bot.run.deck.append(bot.data.make_card_instance("grub_hunt"))
+			assert(bot._draft_value(fight.hand[0]) > unsupported)
 		assert(bot._draft_value(fight.hand[0]) > bot._draft_threshold())
 	bot.theme_cards = []
 	bot._scenario("anteater", foe, ["anteater_shale_coat","anteater_shale_coat"], [])
@@ -406,6 +411,14 @@ static func _policy_checks(bot) -> void:
 	assert(loop_score < 0.65 and bot._combat_value(shield, null, enemies, 200, 10.0) > 0.65)
 	fight.discard_pile.append(bot.data.make_card_instance("anteater_strike"))
 	assert(bot._combat_value(shield, null, enemies, 200, 0.0) > loop_score)
+	bot._scenario("shark", foe, ["predator_surge"], [])
+	bot.run.relics.clear()
+	fight.player_view.add_status("submerge", 1)
+	fight.draw_pile.clear()
+	fight.discard_pile.assign([bot.data.make_card_instance("predator_surge", true)])
+	assert(bot._best_card_move().is_empty())
+	fight.discard_pile.append(bot.data.make_card_instance("shark_strike"))
+	assert(bot._best_card_move().card.id == "predator_surge")
 	bot._scenario("eagle", foe, ["eagle_tailwind"], [])
 	bot.run.relics.clear()
 	var score := func():

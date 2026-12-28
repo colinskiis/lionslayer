@@ -1010,6 +1010,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if available.all(func(c): return c.id == "anteater_shale_coat" and c.has("draw")):
 			draw = 0
 	var cost: int = combat._play_cost(card)
+	# Predator Surge can refund its cost, but drawing only more copies
+	# of itself never improves the hand or pays for another play.
+	if card.id == "predator_surge" and cost >= 1:
+		if (combat.draw_pile + combat.discard_pile).all(func(c): return c.id == "predator_surge"):
+			return 0.0
 	var gain := int(card.get("gain_energy", 0)) + int(combo.get("energy", 0))
 	var energy_after: int = combat.energy - cost + gain
 	value += int(debuffs.get("scent", 0)) * minf(energy_after, 2.5) * (alive.size() if card.target == "all_enemies" else 1)

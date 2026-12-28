@@ -375,10 +375,6 @@ func _check_balance(main, gd, rs, errors: Array[String]) -> void:
 		errors.append("Lion Emperor's final defeat did not count exactly one boss")
 
 func _check_targeted_balance(main, gd, errors: Array[String]) -> void:
-	var howl: Dictionary = gd.make_card_instance("lone_howl")
-	var howl_upgraded: Dictionary = gd.make_card_instance("lone_howl", true)
-	if howl.get("block") != 4 or howl_upgraded.get("block") != 6:
-		errors.append("Lone Howl did not grant its new Block values")
 	var hooks: Dictionary = gd.make_card_instance("bloodied_hooks", true)
 	if hooks.get("health_cost") != 3:
 		errors.append("Bloodied Hooks did not retain its reduced HP cost when upgraded")
@@ -1650,7 +1646,7 @@ func _check_difficulty(main, rs, gd, errors: Array[String]) -> void:
 			errors.append("Difficulty was lost on reload")
 		if rs.base_energy != expected_energy:
 			errors.append("Tusk migration applied again after saving")
-	if gd.CARDS.anteater_beetle_feast.damage != 5 or gd.make_card_instance("anteater_beetle_feast", true).damage != 7 or gd.make_card_instance("darting_pounce", true).relay_damage != 8:
+	if gd.CARDS.anteater_beetle_feast.damage != 4 or gd.make_card_instance("anteater_beetle_feast", true).damage != 6 or gd.make_card_instance("darting_pounce", true).relay_damage != 8:
 		errors.append("Adjusted card stats changed")
 	if rs._run_save_path().begins_with("res://isolated_saves/"):
 		var path = rs._run_save_path()

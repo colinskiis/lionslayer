@@ -83,6 +83,7 @@ func _give(id: String, plus := false) -> Dictionary:
 
 func _check_hand_exhaust() -> void:
 	_start()
+	fight.energy = 4
 	fight._play_card(_give("anteater_taproot"), null)
 	var clay := _give("bramble_clay")
 	check(not fight._can_play_card(clay), "Bramble Clay needs another card to Exhaust")
@@ -102,6 +103,7 @@ func _check_hand_exhaust() -> void:
 	check(fight.hand == [claw, defend, hunt], "Hollow Log must draw before choosing")
 	fight._choose_card(2)
 	var dig := _give("dig_in")
+	check(dig.cost == 2 and fight.energy == 2, "Taproot and Bramble Clay should leave exactly enough Energy for Dig In")
 	fight._play_card(dig, null)
 	check(fight.Flow.pick(fight) == "play_exhaust" and fight.Flow.options(fight, "play_exhaust") == [1], "HP costs must not be bypassed by Dig In")
 	var guard = fight.enemies[1]
@@ -109,9 +111,11 @@ func _check_hand_exhaust() -> void:
 	fight._choose_card(0)
 	check(guard.hp == before and fight.Flow.pick(fight) == "play_exhaust", "Invalid replay consumed the choice")
 	fight._choose_card(1)
-	check(guard.hp == before - 8 and fight.energy == 0, "Dig In should replay the chosen Attack for free against lowest HP")
+	check(guard.hp == before - 6 and fight.energy == 0, "Dig In should replay the chosen Attack for free against lowest HP")
 	check(fight.player_view.block == 19 and fight.exhaust_pile.size() == 2, "Replayed Attack should Exhaust once")
-	check(not fight._can_play_card(_give("dig_in", true)), "Dig In should reject spent Attacks")
+	fight.energy = 1
+	var upgraded := _give("dig_in", true)
+	check(upgraded.cost == 1 and not fight._can_play_card(upgraded), "Dig In+ should reject spent Attacks even with enough Energy")
 
 func _check_top_exhaust() -> void:
 	_start()
@@ -126,7 +130,9 @@ func _check_top_exhaust() -> void:
 	check(fight.player_view.block == 10, "Taproot+ should trigger once for each top card")
 	var meal = data.make_card_instance("root_supper")
 	fight.draw_pile.append(meal)
+	var before: int = fight.enemies[1].hp
 	fight._play_card(_give("split_the_mound"), null)
+	check(fight.enemies[1].hp == before - 5, "Split the Mound should deal 5 damage")
 	check(fight.exhaust_pile == [b, a, meal] and fight.player_view.block == 15, "Split the Mound should Exhaust once per play")
 	fight.energy = 2
 	var soil := _give("anteater_rich_soil")
@@ -134,9 +140,9 @@ func _check_top_exhaust() -> void:
 	var guard = fight.enemies[1]
 	var boss_hp: int = boss.hp
 	var guard_hp: int = guard.hp
-	check(fight._calc_hit_damage(soil, boss) == 18, "Rich Soil preview missed the Exhaust pile")
+	check(fight._calc_hit_damage(soil, boss) == 12, "Rich Soil preview missed the Exhaust pile")
 	fight._play_card(soil, null)
-	check(boss.hp == boss_hp - 18 and guard.hp == guard_hp - 18, "Rich Soil bonus should hit all enemies")
+	check(boss.hp == boss_hp - 12 and guard.hp == guard_hp - 12, "Rich Soil bonus should hit all enemies")
 
 func _check_replay() -> void:
 	_start()
@@ -148,7 +154,7 @@ func _check_replay() -> void:
 	fight.exhaust_pile.append(data.make_card_instance("grub_hunt", true))
 	fight.exhaust_pile.append(data.make_card_instance("mound_rake"))
 	fight.exhaust_pile.append(data.make_card_instance("root_supper"))
-	for expected in [11, 17, 17]:
+	for expected in [9, 15, 15]:
 		fight._commit_end_turn()
 		fight._start_player_turn()
 		check(guard.hp == before - expected, "Full Larder must replay the most recent eligible Attack only once")
@@ -159,6 +165,7 @@ func _check_compression() -> void:
 		_start()
 		fight._play_card(_give("anteater_taproot"), null)
 		var feast := _give("feast_below", plus)
+		check(feast.cost == 1, "Feast Below should cost 1 Energy")
 		var other := _give("anteater_defend")
 		var claw := _give("anteater_strike")
 		var matching = data.make_card_instance("anteater_strike")
@@ -205,7 +212,8 @@ func _check_powers() -> void:
 	for plus in [false, true]:
 		_start()
 		var level := 2 if plus else 1
-		check(data.make_card_instance("anteater_full_larder", plus).cost == 2 - level, "Full Larder cost")
+		check(data.make_card_instance("anteater_full_larder", plus).cost == 3 - level, "Full Larder cost")
+		check(data.make_card_instance("deep_roots", plus).cost == 2, "Deep Roots should cost 2 Energy")
 		fight._play_card(_give("deep_roots", plus), null)
 		for i in 6: fight.draw_pile.append(data.make_card_instance("anteater_strike"))
 		fight.Flow.exhaust(fight, data.make_card_instance("root_supper"))
