@@ -240,6 +240,9 @@ static func run_all(bot):
 	assert(s.checkpoint() == after_dredge)
 	tests.append("Dredge restores its random sample without replacement")
 
+	_policy_checks(bot)
+	tests.append("draft payoffs, visible information and conditional hand decisions")
+
 	# A Shark left with only Taste of Iron cannot attack. Sun Vessel and
 	# Resting Stone used to outgrow the enemy's damage forever (2306782068).
 	bot._scenario("shark", ["royal_lion_guard"], ["shark_taste_of_iron"],
@@ -379,3 +382,46 @@ static func run_all(bot):
 	assert(s.checkpoint() == setup)
 	tests.append("co-op Momentum, Plating, Crystal, Colony, Living Deck, private Shed and shared Constrict")
 	return tests
+
+static func _policy_checks(bot) -> void:
+	var fight = bot.combat
+	var foe := ["boss_lion_emperor"]
+	# The policy must give a build's defining secondary effects credit
+	# even when little or none of the payoff is immediate.
+	for pair in [["wolf","wolf_hunt_signal"], ["armadillo","armadillo_jade_harness"],
+			["eagle","sky_sovereign"], ["eagle","eagle_tailwind"], ["anteater","dig_in"]]:
+		bot._scenario(pair[0], foe, [pair[1]], [])
+		bot.theme_cards = [pair[1]]
+		assert(bot._draft_value(fight.hand[0]) > bot._draft_threshold())
+	bot.theme_cards = []
+	bot._scenario("eagle", foe, ["eagle_tailwind"], [])
+	bot.run.relics.clear()
+	var score := func():
+		return bot._combat_value(fight.hand[0], null, fight._living_enemies(), 200, 0.0)
+	fight.draw_pile.assign([bot.data.make_card_instance("hurricane_fury")])
+	var hidden: float = score.call()
+	fight.draw_pile.assign([bot.data.make_card_instance("apex_stoop")])
+	assert(is_equal_approx(hidden, score.call()))
+	fight._guardian_state.reveal_top = true
+	assert(score.call() > hidden)
+	bot._scenario("chimp", foe, ["catalyst_brew","venom_dart"], [])
+	fight._guardian_state.choices = ["discard_hand"]
+	assert(bot._best_pick() == 0)
+	fight.hand.front().refund_turn = fight.turn_number
+	assert(bot._best_pick() == 1)
+	bot._scenario("tiger", foe, ["tiger_track_the_wound"], [])
+	bot.run.relics.clear()
+	fight.energy = 0
+	var unprimed: float = score.call()
+	fight.attacks_played_this_turn = 1
+	assert(score.call() > unprimed)
+	bot._scenario("duo", foe, ["duo_crossfire","duo_lookout_duty"], [])
+	assert(bot._sequence_bonus(fight.hand[1], null, 0, 2, 2) >= 4)
+	bot._scenario("python", foe, ["python_aurora"], [])
+	var without_reserve: float = score.call()
+	fight._guardian_state.reserve = [bot.data.make_card_instance("python_bend")]
+	assert(score.call() > without_reserve)
+	bot._scenario("shark", foe, ["shark_taste_of_iron","shark_bite"], [])
+	var no_target: float = score.call()
+	fight.hand.append(bot.data.make_card_instance("shark_strike"))
+	assert(score.call() > no_target)

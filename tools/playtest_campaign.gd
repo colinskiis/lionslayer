@@ -6,7 +6,7 @@ const BUILDS := {
 	"tiger": {
 		"Combo": ["bleed_slash", "hemorrhage", "king_slayer", "primal_wrath"],
 		"Prowl": ["predator_stance", "apex_fury", "apex_predator", "savage_bite", "primal_roar", "battle_trance"],
-		"Vulnerable": [ "maul", "hunters_mark", "intimidate", "reckless_charge"],
+		"Vulnerable": ["blood_scent", "maul", "hunters_mark", "intimidate"],
 	},
 	"chimp": {
 		"Climb": ["canopy_leap", "treetop_ambush", "high_branch", "vine_swing", "branch_kick", "canopy_rain", "bramble_perch", "apex_canopy", "acrobatics"],
@@ -250,6 +250,35 @@ func _card_value(card: Dictionary) -> float:
 	var damage := float(card.get("damage", 0)) * int(card.get("hits", 1))
 	var block := int(card.get("block", 0)) + PythonDeck.spiral_block(card, run.deck)
 	var value := damage * (1.25 if area else 0.73) + block * 0.85
+	# Value secondary effects when drafting and upgrading, including the
+	# whole payoff on cards like Hunt Signal that have no immediate hit.
+	value += int(card.get("delayed_damage", 0)) * (0.53 if area else 0.4)
+	value += 0.6 * (int(card.get("grow_damage", 0)) + int(card.get("retain_gain", 0)))
+	value += 4.0 * int(card.get("next_energy", 0))
+	value += 1.1 * int(buffs.get("fortified", 0))
+	if card.has("play_top"): value += 6.0
+	# Credit one empty-hand refill. Discard payoffs require an actual source.
+	value += 2.8 * int(buffs.get("empty_draw", 0))
+	var discard_reward := 0.0
+	if card.has("damage_per_discard") or card.has("on_discard_draw") or card.has("on_discard_energy") or buffs.has("discard_energy"):
+		var sources := 0
+		for owned in run.deck:
+			if owned.has("discard_hand"): sources += 1
+		if sources > 0:
+			value += (1.25 if area else 0.73) * int(card.get("damage_per_discard", 0))
+			value += 5.0 * mini(sources, 3) * int(buffs.get("discard_energy", 0))
+			# A discarded card forgoes its printed play. Credit only the better option.
+			discard_reward = 2.8 * int(card.get("on_discard_draw", 0)) + 5.0 * int(card.get("on_discard_energy", 0))
+	# Credit half of a conditional Combo payoff at draft time. During
+	# combat, the current target and previous plays determine eligibility.
+	if card.has("combo"):
+		var bonus: Dictionary = card.combo
+		var payoff := 2.8 * int(bonus.get("draw", 0)) + 5.0 * int(bonus.get("energy", 0))
+		payoff += 1.2 * int(bonus.get("heal", 0)) + 0.85 * int(bonus.get("block", 0))
+		if card.type == "attack":
+			var extra := damage if bonus.get("double", false) else float(bonus.get("damage", 0))
+			payoff += 0.73 * (extra + data.COMBO_HIT_BONUS)
+		value += 0.5 * payoff
 	if card.has("transform_hand"): value += 6.0
 	if card.has("dredge"): value += 14.0
 	if card.has("return_bites"):
@@ -260,7 +289,15 @@ func _card_value(card: Dictionary) -> float:
 	value += float(card.get("draw", 0)) * 2.8 + float(card.get("gain_energy", 0)) * 5.0
 	value += float(card.get("heal", 0)) * 1.2 + float(card.get("add_cards", []).size()) * 3.1
 	value += float(card.get("climb", 0)) * 4.8
-	value += 0.5 * float(card.get("relay_damage", 0))
+	# Reuse the combat policy's existing estimates for these Exhaust
+	# effects. Replay needs a way to get an Attack into Exhaust.
+	if card.has("compress"): value += 9.0
+	if card.has("play_exhaust") or buffs.has("exhaust_replay"):
+		for source in run.deck:
+			if source.has("exhaust_top") or source.has("exhaust_hand") or source.has("compress") or (source.has("exhaust") and combat.Flow.can_replay(source)):
+				value += 9.0
+				break
+	value += 0.5 * float(card.get("relay_damage", 0)) * int(card.get("hits", 1))
 	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
 	value += 1.35 * int(debuffs.get("poison", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
@@ -272,7 +309,7 @@ func _card_value(card: Dictionary) -> float:
 	var buff_values := {
 		"unstoppable": 16.0 / 3.0, "colony_instinct": 16.0, "prowl": 19.0, "prowl_discount": 4.0, "boulder_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
 		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "deep_roots": 8.0, "bloodlust": 6.0, "blood_pact": 3.5,
-		"forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
+		"forage": 5.0, "blood_guard": 1.8, "exhaust_block": 1.8, "crystal_guard": 1.2,
 		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
 		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
@@ -306,13 +343,13 @@ func _card_value(card: Dictionary) -> float:
 	if card.has("antivenom"): value += 10.0
 	if special == "squeeze": value += 4.0
 	if card.get("cleanse", false): value += 3.0
-	if card.get("bonus_if") == "poison": value += 0.5 * int(card.bonus_damage)
+	if card.has("bonus_if"): value += 0.5 * int(card.bonus_damage)
 	if card.has("colony"):
 		value += 0.45 * (int(card.colony.get("damage", 0)) + int(card.colony.get("block", 0)))
 	value -= float(card.get("cost", 0)) * 4.4
 	value -= float(card.get("health_cost", 0)) * 0.95
 	value -= float(card.get("self_debuffs", {}).size()) * 3.8
-	return value
+	return maxf(value, discard_reward) if discard_reward > 0 else value
 
 func _draft_value(card: Dictionary) -> float:
 	var value := _card_value(card)
@@ -472,7 +509,7 @@ func _shop() -> void:
 	if run.gold >= run.card_remove_cost:
 		for index in range(run.deck.size()):
 			var card: Dictionary = run.deck[index]
-			if card.id == "injury" or (card.rarity == "starter" and (card.id.ends_with("_strike") or card.id == "python_snap") and run.deck.size() >= 13):
+			if card.id == "injury" or (card.id == data.HEROES[run.hero_id].starter_deck[0] and run.deck.size() >= 13):
 				screen._pending_remove_idx = index
 				screen._on_confirm_remove()
 				break
@@ -736,7 +773,11 @@ func _best_pick() -> int:
 			points = 100.0 if c.get("unplayable",false) else -_card_value(c) - (10 if c.has("transform_hand") else 0)
 		if kind in ["discard_hand","exhaust_hand"]:
 			points = -points + (30 if c.get("unplayable",false) else 0)
-			if kind == "discard_hand": points += 25*int(c.get("on_discard_energy",0)) + 15*int(c.get("on_discard_draw",0))
+			if kind == "discard_hand":
+				if c.get("refund_turn", -1) != combat.turn_number: points += 25 * int(c.get("on_discard_energy", 0))
+				points += 15 * int(c.get("on_discard_draw", 0))
+		if kind == "put_on_top" and combat.hand.any(func(other): return other.has("play_top") and combat._play_cost(other) <= combat.energy):
+			if not combat.Flow.eligible(c): points = -1.0
 		if points > highest:
 			highest = points
 			best = i
@@ -839,6 +880,17 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if threat >= run.hp:
 		defense_weight += 0.8
 	var possible_block := maxf(0.0, combat._calc_card_block(card, target))
+	# Targeted Combo can grant non-damage effects. Area Combo still
+	# activates Unstoppable and Raking Claw at most once per play.
+	var combo: Dictionary = {}
+	if card.has("combo"):
+		combo = combat._predator_bonus(card, target)
+		if card.target == "all_enemies":
+			for foe in alive:
+				combo = combat._predator_bonus(card, foe)
+				if not combo.is_empty(): break
+		if not combo.is_empty():
+			possible_block += player.get_status("unstoppable")
 	var switched: bool = combat._is_partner_switch(card)
 	var discounted: bool = combat._discounted_attack(card)
 	if discounted and not combat._starter_triggers.has("prowl_guard"):
@@ -854,6 +906,8 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		possible_block += player.get_status("blood_guard")
 	if card.id == "wind_feather":
 		possible_block += player.get_status("feather_guard")
+	if card.get("exhaust", false):
+		possible_block += player.get_status("exhaust_block")
 	var mitigation := 0.0
 	if card.has("climb") and run.cub_hp == 0:
 		var dodge_gain: int = player.climb_chance(climbs + 1) - player.climb_dodge_pct
@@ -882,6 +936,12 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if card.has("delayed_damage"):
 			damage_value += mini(enemy.hp,card.delayed_damage) * clampf((turns_left-1.0)/3.0,0.08,0.82)
 		var poison: int = enemy.get_status("poison")
+		# Contagion still reaches other enemies if the original target dies
+		# or blocks Poison. Each recipient checks its own Artifact.
+		if debuffs.has("poison") and player.get_status("contagion") > 0 and card.target == "enemy":
+			for other in alive:
+				if other != enemy and other.get_status("artifact") == 0:
+					damage_value += 1.25 * int(debuffs.poison)
 		if direct >= enemy.hp:
 			if enemy.get_reserve_hp() == 0:
 				killed += 1
@@ -894,8 +954,6 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 			mitigation += minf(_enemy_attack(enemy), card.constrict)
 			if not enemy.current_intent.has("damage"): damage_value += 0.6 * card.constrict
 		var added_poison := int(debuffs.get("poison", 0))
-		if player.get_status("contagion") and card.target == "enemy":
-			damage_value += 1.25 * added_poison * (alive.size() - 1)
 		if special == "multiply_poison":
 			added_poison += poison * (int(card.get("special_val", 2)) - 1)
 		var dot_value := minf(maxf(0, enemy.hp - direct - poison),
@@ -921,23 +979,33 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if card.has("return_bites"):
 		var bites := mini(11 - combat.hand.size(),combat.Flow.exhausted_bites(combat))
 		value += bites * (combat.Flow.next_bite_damage(combat) + bites + 1)
-	if card.has("transform_hand") and combat.hand.size() > 1:
-		value += 3.0 + minf(3.0, turns_left)
+	if card.has("transform_hand"):
+		var picks: Array = combat.Flow.options(combat, "transform_hand")
+		var draws: bool = card.has("draw") and not (combat.draw_pile.is_empty() and combat.discard_pile.is_empty())
+		if draws or picks.any(func(i):return not is_same(combat.hand[i], card)):
+			value += 3.0 + minf(3.0, turns_left)
 	value += 0.32 * maxf(0.0, mitigation - threat)
-	var heal_amount := int(card.get("heal", 0))
+	var heal_amount := int(card.get("heal", 0)) + int(combo.get("heal", 0))
+	if card.id == "shark_bite":
+		heal_amount += player.get_status("bite_heal")
 	if special == "heal_from_exhaust":
 		heal_amount += mini(combat.exhaust_pile.size() * 2, int(card.special_val))
 	value += 1.12 * minf(float(run.max_hp - run.hp), heal_amount)
-	var requested_draw := int(card.get("draw", 0))
+	var requested_draw := int(card.get("draw", 0)) + int(combo.get("draw", 0))
+	if not combo.is_empty() and run.has_relic("ember_talon") and not combat._starter_triggers.has("claw"):
+		requested_draw += 1
 	if combat._hunts_vulnerable(card,target): requested_draw += player.get_status("hunt_draw")
 	if discounted: requested_draw += player.get_status("prowl_draw")
+	if card.get("exhaust", false) and not combat._starter_triggers.has("exhausted"):
+		requested_draw += player.get_status("deep_roots")
 	if switched:
 		requested_draw += int(card.get("relay_draw", 0))
 		if combat._trail_bond_ready():
 			requested_draw += 1
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
 	var cost: int = combat._play_cost(card)
-	var energy_after: int = combat.energy - cost + int(card.get("gain_energy", 0))
+	var gain := int(card.get("gain_energy", 0)) + int(combo.get("energy", 0))
+	var energy_after: int = combat.energy - cost + gain
 	value += int(debuffs.get("scent", 0)) * minf(energy_after, 2.5) * (alive.size() if card.target == "all_enemies" else 1)
 	if card.get("fetch", false) and combat._fetch_index() >= 0:
 		if not combat._fetched_this_turn():
@@ -953,7 +1021,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if refunded:
 		energy_after += 1
 	value += float(draw) * (2.2 if energy_after > 0 else 0.0)
-	value += 3.5 * float(card.get("gain_energy", 0)) + (3.6 if refunded else 0.0)
+	value += 3.5 * gain + (3.6 if refunded else 0.0)
 	if "shark_bite" in card.get("add_cards", []):
 		var made := mini(11 - combat.hand.size(), card.add_cards.size())
 		value += made * (combat.Flow.next_bite_damage(combat) + made + 1)
@@ -975,7 +1043,14 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += mini(int(buffs.get("ants", 0)), player.MAX_ANTS - player.get_status("ants")) * 1.5
 	value += 4.0 * int(card.get("next_energy",0))
 	if card.has("compress") or card.has("play_exhaust"): value += 9.0
-	if card.has("play_top"): value += 6.0
+	if card.has("play_top"):
+		# Only inspect the actual card when the player can see it.
+		if not combat.draw_pile.is_empty() and (run.has_relic("watchful_eye") or combat._guardian_state.has("reveal_top")):
+			var top: Dictionary = combat.draw_pile.back()
+			if combat.Flow.eligible(top):
+				value += maxf(0.0, _card_value(top) + 4.4 * top.cost)
+		elif not combat.draw_pile.is_empty() or not combat.discard_pile.is_empty():
+			value += 6.0
 	if buffs.has("emerald_moon") and not player.get_status("emerald_moon"):
 		value += 1.8 * maxf(0, turns_left - 1)
 	if buffs.has("contagion") and not player.get_status("contagion"):
@@ -985,7 +1060,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		var count := 1
 		if card.has("advance"):
 			var pool: Array = combat.hand
-			if card.advance == "all": pool = pool + combat.draw_pile + combat.discard_pile
+			if card.advance == "all": pool = pool + combat.draw_pile + combat.discard_pile + combat._guardian_state.get("reserve", [])
 			count = pool.filter(func(c):return c.has("shed")).size()
 		var guard: int = player.get_status("shed_guard") + (3 if run.has_relic("opal_husk") else 0)
 		value += count * minf(3, turns_left) + minf(threat, guard * count)
@@ -1024,7 +1099,11 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	value += _sequence_bonus(card, target, threat, energy_after, turns_left)
 	var health_cost := int(card.get("health_cost", 0))
 	if health_cost > 0:
-		value -= health_cost * (2.0 if run.hp - health_cost <= threat else 0.95)
+		# Blood Pact heals before enemy attacks, only on the first payment.
+		var healing := 0
+		if not combat._starter_triggers.has("paid_hp"):
+			healing = mini(player.get_status("blood_pact"), run.max_hp - run.hp + health_cost)
+		value -= (health_cost - healing) * (2.0 if run.hp - health_cost + healing <= threat else 0.95)
 	if run.has_relic("lunar_fang") and card.type == "attack" and combat.attacks_played_this_turn % 2 == 1:
 		value += minf(2.0, threat) * defense_weight
 	if run.has_relic("storm_plume") and combat.cards_played_this_turn % 3 == 2:
@@ -1070,13 +1149,24 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 				extra += 7 * saved
 				if buffs.has("twin_fangs") and hits > 0:
 					extra += int(follow.get("damage", 0)) * (remaining if follow.has("x_damage") else hits)
-				if card.type == "attack" and follow.has("combo"):
-					extra += int(follow.combo.get("damage", 0)) + hits * data.COMBO_HIT_BONUS
+				if card.type == "attack" and follow.has("combo") and follow.type == "attack":
+					# An already primed target gains nothing from another setup.
+					var newly_primed := 0
+					var candidates: Array = [target] if target != null else combat._living_enemies()
+					for foe in candidates:
+						if combat._predator_bonus(follow, foe).is_empty():
+							newly_primed += 1
+							if follow.target != "all_enemies": break
+					var boost := int(follow.damage) if follow.combo.get("double", false) else int(follow.combo.get("damage", 0))
+					extra += hits * newly_primed * (boost + data.COMBO_HIT_BONUS)
 				if special == "double_if_vulnerable" and debuffs.has("vulnerable"):
 					extra += 8
 			"chimp":
-				if special == "multiply_poison":
-					extra += 2 * int(debuffs.get("poison", 0))
+				if card.has("climb") and follow.get("bonus_if") == "climb" and player.get_status("climb") == 0:
+					extra += int(follow.bonus_damage)
+				if card.has("discard_hand") and follow.has("damage_per_discard"):
+					var spare: int = combat.hand.size() - 2 + mini(int(card.get("draw", 0)), mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
+					extra += mini(spare, card.discard_hand) * int(follow.damage_per_discard) * (combat._living_enemies().size() if follow.target == "all_enemies" else 1)
 				if buffs.has("thousand_cuts"):
 					extra += 2 * follow.get("add_cards", []).size()
 			"eagle":
@@ -1086,13 +1176,16 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 					extra += 8 if special == "double_if_submerged" else 0
 			"wolf":
 				if special == "trigger_pack" or data.PACK_DAMAGE.has(special):
-					extra += int(data.PACK_DAMAGE.get(special, 3)) * int(buffs.get("pack", 0))
+					extra += int(data.PACK_DAMAGE.get(special, 3)) * int(buffs.get("pack", 0)) * int(follow.get("special_val", 1))
+				if card.type == "attack" and combat.attacks_played_this_turn == 0:
+					if follow.get("bonus_if") == "rapid": extra += int(follow.bonus_damage)
+					if special == "energy_after_attack": extra += 4
 			"anteater":
 				if follow.has("colony") and not combat._colony_ready(follow) and player.get_status("ants") + int(buffs.get("ants", 0)) >= data.ANT_COST:
 					extra += int(follow.colony.get("damage", 0)) + mini(int(threat), int(follow.colony.get("block", 0)))
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
-					extra += int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))
+					extra += hits * int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))
 				extra += int(debuffs.get("scent", 0)) * hits * (6 if special == "pursuit" else 3)
 			"armadillo":
 				extra += int(buffs.get("momentum", 0)) * hits
