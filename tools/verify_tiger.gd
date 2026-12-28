@@ -100,7 +100,11 @@ func _start() -> void:
 	combat._play_card(combat.hand.back(), enemy)
 	await _frames(18)
 	check(enemy.dead and enemy._rig._anim_state == "death", "Missing boss death")
-	await _frames(55)
+	# Bosses kneel for 1.12s after contact. Allow the completion tween
+	# two frames to hide the sprite after its last pose.
+	check(enemy.visible and enemy._rig.defeat != null, "Boss disappeared before the final pose")
+	var remaining: float = enemy._rig._anim_duration - enemy._rig._anim_time
+	await _frames(ceili(remaining * 60.0) + 2)
 	check(not enemy.visible, "Boss stayed visible")
 	_restart()
 	await _frames(15)
@@ -152,6 +156,13 @@ func _start() -> void:
 	check(enemy.hp == before - 26 and enemy._hp_bar.value == enemy.hp, "Twin Fangs practice damage")
 	await _check_roster()
 	print("HERO TEST FAILED" if failed else "HERO TEST PASSED")
+	# Fixed FPS can finish a simulated fade before the mixer thread
+	# processes its stop requests. Give it real time to release voices.
+	combat.stop_combat()
+	audio.stop_all()
+	var stopped_at := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - stopped_at < 250:
+		await process_frame
 	await _quit_practice(1 if failed else 0)
 
 func _check_roster() -> void:
