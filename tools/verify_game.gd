@@ -843,16 +843,18 @@ func _check_duo(main, gd, rs, comp, errors: Array[String]) -> void:
 		e.add_status("scent", 7)
 	enemy = cs.enemies[0]
 	var flurry = gd.make_card_instance("duo_scarlet_flurry")
-	if cs._calc_card_damage(flurry, enemy) != 18 or cs._attack_preview(flurry, enemy) != "18 × 4":
+	if cs._calc_card_damage(flurry, enemy) != 13 or cs._attack_preview(flurry, enemy) != "13 × 4":
 		errors.append("Scent cap or multi-hit preview wrong")
 	cs._resolve_card_effects(flurry, enemy)
-	if enemy.hp != 88 or enemy.get_status("scent") != 5:
+	if enemy.hp != 108 or enemy.get_status("scent") != 5:
 		errors.append("Scent must affect every hit without losing stacks")
 	var pursuit = gd.make_card_instance("duo_run_them_down")
-	if cs._attack_preview(pursuit, enemy) != "37 × 2":
+	if "4 damage per Scent" not in gd.get_card_description(pursuit) or "4 damage per Scent" not in gd.get_card_description_bbcode(pursuit):
+		errors.append("Pursuit descriptions should match the per-hit Scent bonus")
+	if cs._attack_preview(pursuit, enemy) != "27 × 2":
 		errors.append("Run Them Down should preview Scent on both hits")
 	cs._resolve_card_effects(pursuit, null)
-	if enemy.hp != 14 or cs.enemies[1].hp != 86 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
+	if enemy.hp != 54 or cs.enemies[1].hp != 106 or cs.enemies.any(func(e): return e.get_status("scent") != 5):
 		errors.append("Pursuit did not resolve consistently on all targets")
 	cs._commit_end_turn()
 	await cs._run_enemy_turns()

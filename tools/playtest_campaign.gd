@@ -301,7 +301,7 @@ func _card_value(card: Dictionary) -> float:
 	value += 0.6 * float(card.get("relay_block", 0)) + 1.9 * float(card.get("relay_draw", 0))
 	value += 1.35 * int(debuffs.get("poison", 0))
 	value += (2.5 * int(debuffs.get("weak", 0)) + 1.7 * int(debuffs.get("vulnerable", 0))) * (1.4 if area else 1.0)
-	value += int(debuffs.get("scent", 0)) * (3.5 if area else 2.4)
+	value += int(debuffs.get("scent", 0)) * (2.333333 if area else 1.6)
 	if card.get("fetch", false):
 		value += 5.5
 	if card.get("special") in ["replay", "pursuit"]:
@@ -1192,7 +1192,7 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
 					extra += hits * int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))
-				extra += int(debuffs.get("scent", 0)) * hits * (6 if special == "pursuit" else 3)
+				extra += int(debuffs.get("scent", 0)) * hits * (4 if special == "pursuit" else 2)
 			"armadillo":
 				extra += int(buffs.get("momentum", 0)) * hits
 			"python":

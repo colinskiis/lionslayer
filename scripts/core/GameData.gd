@@ -1710,7 +1710,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.get("fetch", false):
 		parts.append("Fetch an Attack.")
 	match card.get("special", ""):
-		"pursuit": parts.append("Each hit gains 6 damage per Scent.")
+		"pursuit": parts.append("Each hit gains 4 damage per Scent.")
 		"replay": parts.append("Fetch bonus included." if bonus_included else "+6 damage per hit if you used Fetch this turn.")
 	return parts
 

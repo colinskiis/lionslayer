@@ -925,7 +925,7 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 			# Combo is checked per enemy. Its flat bonus comes after damage multipliers.
 			if card.has("combo") and not bonus.is_empty():
 				damage += GameData.COMBO_HIT_BONUS
-			damage += target.get_status("scent") * (6 if card.get("special") == "pursuit" else 3)
+			damage += target.get_status("scent") * (4 if card.get("special") == "pursuit" else 2)
 		if card.get("special") == "replay" and _fetched_this_turn():
 			damage += 6
 	return damage

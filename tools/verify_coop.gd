@@ -650,18 +650,18 @@ func _check_shared_scent() -> void:
 		enemy.block = 0
 		net._publish()
 		while not screen.teammates.all(func(m): return m.turn_ready): await process_frame
-		assert(enemy.hp == 500 - 7 - 19 - 13 - 18 and enemy.get_status("scent") == 2)
+		assert(enemy.hp == 500 - 7 - 17 - 11 - 16 and enemy.get_status("scent") == 2)
 		for member in screen.teammates:
 			assert(member.player_view.get_status("ants") == (1 if member.run_state.hero_id == "anteater" else 0))
 			assert(member.player_view.get_status("plating") == 0)
 		await _play_named("armadillo_overlapping_scales")
 		await _play_named("armadillo_geode")
 		assert(screen.player_view.get_status("plating") == 3 and screen.player_view.block == 21)
-		assert(enemy.hp == 423 and enemy.get_status("scent") == 2)
+		assert(enemy.hp == 429 and enemy.get_status("scent") == 2)
 		screen._on_end_turn_pressed()
 		while screen.turn_number == 1: await process_frame
 		assert(enemy.get_status("scent") == 0 and screen.player_view.get_status("plating") == 2)
-		assert(screen.energy == 1 and screen.player_view.block == 24 and enemy.hp == 423)
+		assert(screen.energy == 1 and screen.player_view.block == 24 and enemy.hp == 429)
 		var ant = screen.teammates.filter(func(m): return m.run_state.hero_id == "anteater").front()
 		assert(ant.exhaust_pile.size() == 3 and ant.energy == 2)
 		print("SHARED SCENT, COLONY, COMPRESSION AND BONUS TURN PASS")
@@ -722,15 +722,15 @@ func _check_shared_scent() -> void:
 		assert(screen.player_view.block == 10 and enemy.get_status("scent") == 2)
 		screen._on_end_turn_pressed()
 	else:
-		while enemy.hp != 474: await process_frame
+		while enemy.hp != 476: await process_frame
 		assert(run.deck.size() == 6 and screen.draw_pile.size() == 2)
 		assert(screen.draw_pile.all(func(c): return c.id == "anteater_shale_coat" and c.upgraded))
 		print("GUEST LIVING DECK PASS")
 		assert(screen.player_view.get_status("ants") == 2 and enemy.get_status("scent") == 2)
 		await _play_named("split_patrol")
-		assert(screen.player_view.get_status("ants") == 4 and enemy.hp == 461)
+		assert(screen.player_view.get_status("ants") == 4 and enemy.hp == 465)
 		await _play_named("tongue_snap")
-		assert(screen.player_view.get_status("ants") == 1 and enemy.hp == 443)
+		assert(screen.player_view.get_status("ants") == 1 and enemy.hp == 449)
 		await _play_named("feast_below")
 		await _guest_pick("compress","anteater_defend")
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)

@@ -28,7 +28,7 @@ const KEYWORD_DEFS := {
 	"Block": {"color": UITheme.COL_TEXT, "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "25% dodge per hit. Each extra Climb card this turn adds 25%, up to 75%. Extra dodge expires at turn end."},
 	"Ants": {"color": Color("ffc562"), "desc": "Keep up to 9 between turns. Only cards that say Spend use Ants. Your hand shows the total."},
-	"Scent": {"color": Color("ff8055"), "desc": "All players deal 3 more damage per Attack hit per stack this turn. Max 5."},
+	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage to every player’s Attack hits this turn, or 4 for Pursuit. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison."},
 	"Constrict": {"color": Color("ffd16f"), "desc": "Reduce the enemy’s next Attack by this much in total, even across multiple hits. Protects each player."},

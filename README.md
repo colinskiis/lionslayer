@@ -223,7 +223,7 @@ Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards
 Dog cards are blue and Cat cards are amber. The last partner appears above the battle log. Hover over a card to preview switch bonuses or the Attack Fetch will return.
 
 * **Tag Team** rewards alternating Dog and Cat cards. Trail Bond grants 5 Block and draws 1 card on your first switch each turn. Shared cards preserve the last partner, even across turns.
-* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 3 damage per Attack hit for everyone in the party. Pursuit attacks get 6 damage per stack on each hit. Run Them Down hits every enemy twice. All marks clear when the party finishes the turn.
+* **Scent Hunt** marks enemies with up to five stacks. Each stack adds 2 damage per Attack hit for everyone in the party. Pursuit attacks get 4 damage per stack on each hit. Run Them Down hits every enemy twice. All marks clear when the party finishes the turn.
 * **Fetch** returns the most recently discarded Attack to your hand with its upgrades. The first successful retrieval each turn grants 1 Energy. Play Second Spring after the retrieval for 6 extra damage. Moonlit Relay gets stronger each time you play it this combat. Shared cards keep your current partner.
 
 ## Testing
