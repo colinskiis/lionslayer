@@ -31,7 +31,7 @@ const BUILDS := {
 	"anteater": {
 		"Forage": ["grub_hunt", "hollow_log", "bramble_clay", "split_the_mound", "twin_talons", "deep_forage", "dig_in", "feast_below", "deep_roots"],
 		"Blood Price": ["bloodied_hooks", "pay_in_blood", "last_reserves", "earthen_armor", "bloodlust", "blood_pact"],
-		"Colony": ["tongue_snap", "clay_wall", "split_patrol", "colony_quake", "red_rally", "black_watch", "fire_line", "royal_nursery", "scout_column", "tunnel_rush", "homeward_hook", "soldier_swarm", "living_bridge", "queen_march"],
+		"Colony": ["overrun", "living_fortress", "tongue_snap", "clay_wall", "split_patrol", "colony_quake", "red_rally", "black_watch", "fire_line", "royal_nursery", "scout_column", "tunnel_rush", "homeward_hook", "soldier_swarm", "living_bridge", "queen_march"],
 	},
 	"duo": {
 		"Tag Team": ["shielding_dash", "rooftop_step", "strike_from_cover", "ember_ambush"],
@@ -43,6 +43,14 @@ const BUILDS := {
 		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
 	},
 }
+# Opening preferences, separate from shop prices and later acts.
+const KAZI_SCORE := {
+	"carve": 32, "cursed_fang": 30, "tusk_charm": 28, "ancient_footprints": 26,
+	"light": 24, "ivory_wall": 22, "golden_seed": 20, "plains_charge": 18,
+}
+# Defensive fights can keep making HP progress well past turn 80. Keep a
+# finite watchdog independent of the action limit within a single turn.
+const MAX_COMBAT_TURNS := 300
 const RELIC_VALUE := {
 	"cursed_fang": 31, "shackled_mane": 23, "obsidian_crown": 21, "bloodmoon_idol": 22,
 	"sunstone_amulet": 29, "sacred_bark_idol": 28, "war_drum": 20, "iron_bracer": 18,
@@ -155,6 +163,34 @@ func _play_run(hero: String, build: String, run_seed: int) -> void:
 	for card in run.deck:
 		result.deck.append({"id": card.id, "upgraded": card.get("upgraded", false)})
 
+func _blessing_score(option: Dictionary) -> float:
+	if run.act_index == 0 and KAZI_SCORE.has(option.id):
+		if option.id == "cursed_fang":
+			# Anteater starts with little HP. Wolf and Chimp prefer Kazi's
+			# opening Block and Energy over paying HP every fight.
+			match run.hero_id:
+				"anteater": return KAZI_SCORE.plains_charge - 1
+				"wolf", "chimp": return KAZI_SCORE.tusk_charm - 1
+		return KAZI_SCORE[option.id]
+
+	var score := 0.0
+	if option.has("relic"):
+		var rarity: String = data.RELICS[option.relic].rarity
+		score = float(RELIC_VALUE.get(option.relic, 20 if rarity == "guardian" else 16))
+	if option.has("card"): score = 22.0
+	if option.has("edit"): score = 18.0
+	if option.has("draft"): score += 24 if option.draft == "rare" else 18
+	if option.has("plus"): score += 3
+	if option.has("cleanse"): score += 12
+	score += 9 * int(option.get("remove", 0)) + 14 * int(option.get("transform", 0))
+	score += 8 * int(option.get("upgrade", 0))
+	if include_potions: score += 6 * int(option.get("potions", 0))
+	score += 1.2 * int(option.get("life", 0))
+	score += minf(30, int(option.get("gold", 0)) * (0.09 if run.act_index == 4 else 0.17))
+	score -= 0.1 * int(option.get("price", 0)) + 0.65 * int(option.get("hurt", 0))
+	if option.has("curse"): score -= 8
+	return score
+
 func _choose_blessing() -> void:
 	var screen = game._blessing_screen
 	var best: Button
@@ -163,22 +199,7 @@ func _choose_blessing() -> void:
 		if node.is_queued_for_deletion():
 			continue
 		var option: Dictionary = node.get_meta("playtest_option")
-		var score := 0.0
-		if option.has("relic"):
-			var rarity: String = data.RELICS[option.relic].rarity
-			score = float(RELIC_VALUE.get(option.relic, 20 if rarity == "guardian" else 16))
-		if option.has("card"): score = 22.0
-		if option.has("edit"): score = 18.0
-		if option.has("draft"): score += 24 if option.draft == "rare" else 18
-		if option.has("plus"): score += 3
-		if option.has("cleanse"): score += 12
-		score += 9 * int(option.get("remove", 0)) + 14 * int(option.get("transform", 0))
-		score += 8 * int(option.get("upgrade", 0))
-		if include_potions: score += 6 * int(option.get("potions", 0))
-		score += 1.2 * int(option.get("life", 0))
-		score += minf(30, int(option.get("gold", 0)) * (0.09 if run.act_index == 4 else 0.17))
-		score -= 0.1 * int(option.get("price", 0)) + 0.65 * int(option.get("hurt", 0))
-		if option.has("curse"): score -= 8
+		var score := _blessing_score(option)
 		if score > best_score:
 			best = node
 			best_score = score
@@ -249,6 +270,13 @@ func _card_value(card: Dictionary) -> float:
 	var area: bool = card.get("target") == "all_enemies"
 	var damage := float(card.get("damage", 0)) * int(card.get("hits", 1))
 	var block := int(card.get("block", 0)) + PythonDeck.spiral_block(card, run.deck)
+	# Estimate the opening stock plus a few recruitment plays when drafting.
+	# In combat the normal damage and Block previews use the exact balance.
+	if card.has("all_ants"):
+		var recruits: int = run.deck.filter(func(c): return c.get("buffs", {}).has("ants")).size()
+		var stock := 3 + mini(recruits, 4)
+		damage *= stock
+		block *= stock
 	var value := damage * (1.25 if area else 0.73) + block * 0.85
 	# Value secondary effects when drafting and upgrading, including the
 	# whole payoff on cards like Hunt Signal that have no immediate hit.
@@ -344,8 +372,7 @@ func _card_value(card: Dictionary) -> float:
 	if special == "squeeze": value += 4.0
 	if card.get("cleanse", false): value += 3.0
 	if card.has("bonus_if"): value += 0.5 * int(card.bonus_damage)
-	if card.has("colony"):
-		value += 0.45 * (int(card.colony.get("damage", 0)) + int(card.colony.get("block", 0)))
+	value -= int(card.get("ant_cost", 0)) * 2.0
 	value -= float(card.get("cost", 0)) * 4.4
 	value -= float(card.get("health_cost", 0)) * 0.95
 	value -= float(card.get("self_debuffs", {}).size()) * 3.8
@@ -609,7 +636,7 @@ func _fight() -> void:
 		if not combat.is_player_turn:
 			await process_frame
 			continue
-		if combat.turn_number > 80:
+		if combat.turn_number > MAX_COMBAT_TURNS:
 			failure = "Combat turn limit reached"
 			break
 		var actions := 0
@@ -1051,14 +1078,14 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 	if buffs.has("crystal"):
 		var bursts := floori((int(buffs.crystal) + player.get_status("crystal")) / 3.0)
 		value += 2.0 * int(buffs.crystal) + bursts * ((player.crystal_damage() + bursts - 1) * alive.size() + player.get_status("crystal_guard") * defense_weight)
-	value += mini(int(buffs.get("ants", 0)), player.MAX_ANTS - player.get_status("ants")) * 1.5
+	value += int(buffs.get("ants", 0)) * 1.5
 	value += 4.0 * int(card.get("next_energy",0))
 	if card.has("compress") or card.has("play_exhaust"): value += 9.0
 	if card.has("play_top"):
 		# Only inspect the actual card when the player can see it.
 		if not combat.draw_pile.is_empty() and (run.has_relic("watchful_eye") or combat._guardian_state.has("reveal_top")):
 			var top: Dictionary = combat.draw_pile.back()
-			if combat.Flow.eligible(top):
+			if combat.Flow.eligible(top) and combat.Flow.can_pay_ants(combat, top):
 				value += maxf(0.0, _card_value(top) + 4.4 * top.cost)
 		elif not combat.draw_pile.is_empty() or not combat.discard_pile.is_empty():
 			value += 6.0
@@ -1192,8 +1219,8 @@ func _sequence_bonus(card: Dictionary, target, threat: float, remaining: int, tu
 					if follow.get("bonus_if") == "rapid": extra += int(follow.bonus_damage)
 					if special == "energy_after_attack": extra += 4
 			"anteater":
-				if follow.has("colony") and not combat._colony_ready(follow) and player.get_status("ants") + int(buffs.get("ants", 0)) >= data.ANT_COST:
-					extra += int(follow.colony.get("damage", 0)) + mini(int(threat), int(follow.colony.get("block", 0)))
+				if not combat.Flow.can_pay_ants(combat, follow) and player.get_status("ants") + int(buffs.get("ants", 0)) >= follow.ant_cost:
+					extra += int(follow.get("damage", 0)) + mini(int(threat), int(follow.get("block", 0)))
 			"duo":
 				if follow.has("partner") and card.has("partner") and follow.partner != card.partner:
 					extra += hits * int(follow.get("relay_damage", 0)) + mini(int(threat), int(follow.get("relay_block", 0)))

@@ -91,7 +91,7 @@ func _check() -> void:
 			"eagle": check(player.get_status("soar") >= 3, "Sky Ring")
 			"wolf": check(player.get_status("pack") == 2, "Moon Paw")
 			"shark": check(player.get_status("submerge") == 2, "Reef Fin")
-			"anteater": check(player.get_status("ants") == 4, "Amber Queen")
+			"anteater": check(player.get_status("ants") == 5, "Amber Queen")
 			"armadillo": check(player.get_status("crystal") == 1, "Geode Shell")
 			"duo":
 				combat.last_partner = "cat"

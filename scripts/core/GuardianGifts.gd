@@ -40,14 +40,14 @@ const POOLS := {
 # Title, rules, target count, relic granted when the edit is confirmed.
 const EDITS := {
 	"light":["Travel Light","Remove 2 starter cards of your choice.",2,"travel_light"],
-	"carve":["Ivory Carving","Upgrade a card. Gain Ivory Heart (+1 Max HP and heal 1 per win).",1,"ivory_heart"],
+	"carve":["Ivory Carving","Upgrade a card. Gain 4 Max HP.",1,"ivory_heart"],
 	"pack":["Pack at Dusk","Remove a starter. Gain Last Watch (draw 2 more every fourth turn).",1,"sands_of_time"],
 	"scout":["Scout Ahead","Choose a card to always draw in your opening hand.",1,"scout_ahead"],
 	"stone":["Stonecarving","Permanently add 5 Block to a playable card.",1,"stonecarving"],
 	"echo":["Canyon Echo","Duplicate a Skill. Upgrade the copy if possible.",1,"canyon_echo"],
 	"rewrite":["Read the Stars","Replace a card with your choice of 3 rare cards.",1,"read_the_stars"],
 	"prophecy":["Written in Stars","Choose an Attack to also draw a card.",1,"written_in_stars"],
-	"wash":["Wash Away","Remove a card. Gain 6 Max HP and heal 6.",1,"wash_away"],
+	"wash":["Wash Away","Remove a card. Gain 6 Max HP.",1,"wash_away"],
 	"tide":["High Tide","Give a Skill +4 Block. Also receive Torrent Stone, which grants 10 Block and 1 Energy on turn 3.",1,"torrent_stone"],
 	"purify":["Still Waters","Remove any 2 cards, including Curses.",2,"still_waters"],
 	"poise":["Silent Wing","Reduce a Skill’s Energy cost by 1 permanently.",1,"silent_wing"],
@@ -106,7 +106,7 @@ static func register(relics: Dictionary, cards: Dictionary) -> void:
 		for edit in POOLS[giver][1]:
 			var effect: Array = EDITS[edit]
 			var rid: String = effect[3]
-			# Six gifts already grant an ongoing relic alongside the deck change.
+			# Some gifts already grant an ongoing relic alongside the deck change.
 			if relics.has(rid): continue
 			relics[rid] = {"id":rid, "name":effect[0], "desc":"On pickup, " + effect[1].left(1).to_lower() + effect[1].substr(1),
 				"giver":giver, "guardian":template.guardian, "color":template.color, "rarity":"guardian", "edit":edit}
@@ -174,7 +174,7 @@ static func restore_offers(saved: Array, giver: String) -> Array:
 			var old_card: bool = item.has("card") and opt.get("card") == item.id and not opt.has("relic")
 			if old_edit or old_card:
 				opt.merge(item, true)
-			elif item.id in TRIALS or item.id in ["tide", "guard", "ancient_footprints", "tusk_charm"]:
+			elif item.id in TRIALS or item.id in ["tide", "guard", "ancient_footprints", "tusk_charm", "carve", "wash", "sacred_bark_idol"]:
 				# Keep the saved choices and targets, but update their reward explanations.
 				for field in ["rules", "label", "tip"]: opt[field] = item[field]
 	return result
@@ -245,7 +245,7 @@ static func describe(g: Dictionary) -> void:
 		elif g.has("gold"): g.icon_id = "gold"
 	var gain := (int(g.has("draft")) + int(g.has("curse"))) * RunState.living_deck_gain()
 	if gain > 0:
-		text.append("+%d HP and Max HP from Living Deck" % gain)
+		text.append("+%d Max HP from Living Deck" % gain)
 	g.id = str(g.name).to_snake_case().replace("’", "").replace("'", "")
 	g.label = g.name + "  ·  " + "  ·  ".join(text)
 	g.tip = g.label

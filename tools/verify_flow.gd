@@ -209,7 +209,6 @@ func _check_fuse() -> void:
 		check(fight._fuse_btn.visible,"Missing optional fusion")
 		if fuse:
 			fight._fuse_btn.pressed.emit()
-			fight._fusion.accept.pressed.emit()
 			check(fight.hand.size()==1 and not fight._fuse_btn.visible,"Fuse pair")
 			_play()
 			check(fight.player_view.block==19 and fight.hand.size()==2, "United Shield")
@@ -232,7 +231,6 @@ func _check_fuse() -> void:
 		var amount = 23 if upgrades == 2 else 19
 		check(fight._fuse_btn.tooltip_text.contains("Gain %d Block" % amount), "Preview combined Block")
 		fight._fuse_btn.pressed.emit()
-		fight._fusion.accept.pressed.emit()
 		_play()
 		check(fight.player_view.block==amount and fight.hand.is_empty(), "Keep both upgrades when fusing")
 
@@ -248,12 +246,10 @@ func _check_fuse() -> void:
 	check(fight._fuse_menu.item_count==2, "Show both fusion options")
 	fight._fuse_menu.id_pressed.emit(2)
 	fight._fuse_menu.hide()
-	fight._fusion.accept.pressed.emit()
 	check(fight.hand[2].name=="Moss Queen" and not fight.hand[2].has("replicate"), "Choose a specific pair")
 	_play(2)
-	check(fight.energy==4 and fight.player_view.get_status("ants")==9, "Moss Queen recruits and grants Energy")
+	check(fight.energy==4 and fight.player_view.get_status("ants")==12, "Moss Queen recruits and grants Energy")
 	fight._fuse_btn.pressed.emit()
-	fight._fusion.accept.pressed.emit()
 	check(fight.hand[1].target=="all_enemies" and fight.hand[1].damage==20, "Mixed Tunnel pair")
 	var before: int = fight.enemies[0].hp
 	_play(1)
@@ -287,27 +283,24 @@ func _check_drag_fusion() -> void:
 	fight._pointer_position = Vector2(0, 0)
 	fight._process(0.016)
 	check(not fight._fusion.visible and not audio._fusion_player.playing, "Leaving the match should stop the glow and chime")
-	fight._finish_card_drag(point)
-	check(fight._fusion.slots == [0, 3] and fight.hand.size() == 4, "Drop should only preview the selected pair")
-	check(fight._fusion.preview.card_data.get("block") == 19 and not audio._fusion_player.playing, "Preview exact Block without looping audio")
-	fight._on_end_turn_pressed()
-	check(fight.is_player_turn, "Cannot end turn while confirming")
-	fight._fusion.cancel.pressed.emit()
-	check(not fight._fusion.visible and fight.hand.size() == 4, "Cancel should keep both cards")
+	fight._finish_card_drag(Vector2(0, fight.get_viewport_rect().size.y - 1))
+	check(fight.hand.size() == 4, "Release away from a match should cancel")
 	point = _drag_over(3, 0)
 	fight._finish_card_drag(point)
-	fight._refresh_all_ui()
-	fight._fusion.accept.pressed.emit()
+	check(not fight._fusion.visible and not audio._fusion_player.playing, "Drop must end the hover effect")
 	check(fight.hand.size() == 3 and fight.hand[0].block == 19 and fight.hand[2].upgraded and fight.energy == 0, "Leave unselected upgrade untouched")
 	check(not fight._hand_widgets[0].merge_ready and not fight._hand_widgets[2].merge_ready, "Old glow after merging")
 	_start("anteater", ["tunnel_rush", "tunnel_rush"])
 	point = _drag_over(0, 1)
 	fight._refresh_all_ui()
 	fight._finish_card_drag(point)
-	check(fight._fusion.slots == [0, 1] and not fight._targeting_arrow.active, "Targeted cards should fuse after hand rebuild")
+	check(fight.hand.size() == 1 and fight.hand[0].name == "Tunnel Collapse" and not fight._targeting_arrow.active, "Merge targeted cards immediately after hand rebuild")
+	_start("anteater", ["tunnel_rush", "tunnel_rush"])
+	point = _drag_over(0, 1)
 	fight.hand[1] = fight.hand[1].duplicate(true)
-	fight._fusion.accept.pressed.emit()
-	check(not fight._fusion.visible and fight.hand.size() == 2, "Reject stale confirmation")
+	fight._finish_card_drag(point)
+	check(not fight._fusion.visible and fight.hand.size() == 2, "Reject stale drop")
+	fight._refresh_all_ui()
 	for pair in [[0,0],[0,2],[-1,1]]:
 		check(fight.Flow.exact_pair(fight,pair[0],pair[1]).is_empty(), "Invalid fusion indices")
 	point = _drag_over(0, 1)
@@ -369,7 +362,7 @@ func _survey() -> void:
 		var c = data.CARDS[id]
 		var n := 0
 		for group in ["buffs","debuffs","self_debuffs"]: n += c.get(group,{}).size()
-		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","advance","antivenom","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","transform_hand","return_bites","dredge","damage_per_bite","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","colony","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
+		for key in ["add_cards","block","cleanse","climb","combo","compress","constrict","advance","antivenom","damage","delayed_damage","discard_hand","draw","exhaust_hand","exhaust_top","fatal_hp","fetch","transform_hand","return_bites","dredge","damage_per_bite","gain_energy","grow_damage","heal","next_energy","on_discard_draw","on_discard_energy","play_exhaust","play_top","put_on_top","relay_block","relay_damage","relay_draw","replicate","reveal_top","shed","special","retain","bonus_if","damage_per_discard","damage_per_exhaust","fuse","spectral_copy"]:
 			if c.has(key): n += 1
 		counts[n] = int(counts.get(n,0))+1
 	print("Distinct base reward cards by effect count ",counts)

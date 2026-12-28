@@ -1,7 +1,6 @@
 class_name FighterView
 extends Control
 
-const MAX_ANTS := 9
 const CRYSTAL_DAMAGE := 20
 
 signal fighter_hovered(fighter: FighterView, hovered: bool)
@@ -9,6 +8,7 @@ signal defeated
 signal ascended
 
 var is_player: bool = false
+var has_ant_meter := false
 var fighter_id: String = ""
 var display_name: String = ""
 var hp: int = 50
@@ -368,8 +368,6 @@ func add_status(s_name: String, amount: int) -> bool:
 	statuses[s_name] = get_status(s_name) + amount
 	if s_name in ["hunt_guard", "contagion", "emerald_moon"]:
 		statuses[s_name] = mini(1, statuses[s_name])
-	if s_name == "ants":
-		statuses[s_name] = mini(statuses[s_name], MAX_ANTS)
 	if s_name == "scent":
 		statuses[s_name] = mini(statuses[s_name], 5)
 	if statuses[s_name] <= 0 and s_name != "strength" and s_name != "dexterity":
@@ -681,8 +679,8 @@ func update_ui() -> void:
 	if visible_statuses.has("crystal_bursts"):
 		visible_statuses.erase("crystal_bursts")
 		if not visible_statuses.has("crystal"): visible_statuses.append("crystal")
-	if fighter_id == "anteater" and not visible_statuses.has("ants"):
-		visible_statuses.push_front("ants")
+	if has_ant_meter:
+		visible_statuses.erase("ants")
 	for k in visible_statuses:
 		var val := get_status(k)
 		if val == 0 and k not in ["ants", "crystal"]:
@@ -717,7 +715,7 @@ func update_ui() -> void:
 		if k == "crystal":
 			lbl.text = "%d/3 · %d dmg" % [val, crystal_damage()]
 		if k == "ants":
-			lbl.text = "Ants %d/%d" % [val, MAX_ANTS]
+			lbl.text = "Ants %d" % val
 		if k == "boulder_discount":
 			lbl.text = "Boulder −%d" % val
 		if k == "prowl_discount":

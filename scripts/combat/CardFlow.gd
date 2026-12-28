@@ -12,8 +12,11 @@ const LABELS := {
 static func is_x(card: Dictionary) -> bool:
 	return card.has("x_damage") or card.has("x_block")
 
+static func can_pay_ants(f, card: Dictionary) -> bool:
+	return not card.has("ant_cost") or f.player_view.get_status("ants") >= card.ant_cost
+
 static func eligible(card: Dictionary) -> bool:
-	return not (is_x(card) or card.get("unplayable", false) or card.has("health_cost") or card.has("batch") or card.has("play_top") or card.has("spectral"))
+	return not (is_x(card) or card.has("all_ants") or card.get("unplayable", false) or card.has("health_cost") or card.has("batch") or card.has("play_top") or card.has("spectral"))
 
 static func can_replay(card: Dictionary) -> bool:
 	return card.type == "attack" and eligible(card) and not card.has("replayed")
@@ -54,7 +57,7 @@ static func options(f, kind: String) -> Array:
 		var c: Dictionary = pile[i]
 		if c.has("batch") or c.has("spectral"): continue # Generated choose-one offers must expire together.
 		if kind == "transform_hand" and (c.id == "shark_bite" or c.has("starlit") or c.has("seed_index")): continue
-		if kind == "play_exhaust" and not can_replay(c): continue
+		if kind == "play_exhaust" and (not can_replay(c) or not can_pay_ants(f,c)): continue
 		if kind == "compress":
 			if not c.has("upgrade") or c.has("unplayable") or is_x(c) or c.has("seed_index"): continue
 			if not pairs.has(c.id):
@@ -207,7 +210,7 @@ static func fused(a: Dictionary, b: Dictionary) -> Dictionary:
 			result.damage = a.damage + b.damage + 8 - bonus
 		"moss":
 			result.name = "Moss Queen"
-			result.buffs.ants = FighterView.MAX_ANTS
+			result.buffs.ants = 9
 			result.gain_energy = 2 if result.upgraded else 1
 	return result
 
@@ -274,7 +277,7 @@ static func effects(f, card: Dictionary, target) -> void:
 			for i in int(card[kind]): state.choices.append(kind)
 	if card.has("play_top"):
 		f._ensure_draw()
-		if not f.draw_pile.is_empty() and eligible(f.draw_pile.back()):
+		if not f.draw_pile.is_empty() and eligible(f.draw_pile.back()) and can_pay_ants(f, f.draw_pile.back()):
 			if not state.has("free_plays"): state.free_plays = []
 			state.free_plays.append(f.draw_pile.pop_back())
 
@@ -303,7 +306,7 @@ static func start(f) -> void:
 		f._check_combat_end()
 	if f.combat_over: return
 	for i in f.player_view.get_status("exhaust_replay"):
-		var j: int = f.exhaust_pile.rfind_custom(can_replay)
+		var j: int = f.exhaust_pile.rfind_custom(func(c): return can_replay(c) and can_pay_ants(f,c))
 		if j < 0 or f.combat_over: break
 		var card: Dictionary = f.exhaust_pile.pop_at(j)
 		card.replayed = true

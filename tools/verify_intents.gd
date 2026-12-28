@@ -79,12 +79,16 @@ func _check() -> void:
 		combat.energy = 0
 		combat._refresh_energy()
 		assert(combat._energy_art.self_modulate.v < 0.5)
+		assert(combat._energy_disc.self_modulate == combat._energy_art.self_modulate)
 		var frame = combat._energy_art.texture
 		assert(frame.region not in regions and Rect2(Vector2.ZERO, frame.atlas.get_size()).encloses(frame.region))
 		regions.append(frame.region)
 		combat.energy = 3
 		combat._refresh_energy()
-		assert(combat._energy_art.self_modulate == Color.WHITE)
+		assert(combat._energy_art.self_modulate == Color.WHITE and combat._energy_disc.self_modulate == Color.WHITE)
+		var energy_style = combat._energy_disc.get_theme_stylebox("panel")
+		var card_style = combat._hand_widgets.front()._cost_panel.get_theme_stylebox("panel")
+		assert(energy_style.bg_color == card_style.bg_color and energy_style.border_color == card_style.border_color)
 	print("Checked %d enemy moves and %d energy frames." % [count, regions.size()])
 	combat.stop_combat()
 	main.queue_free()

@@ -69,6 +69,9 @@ func _check():
 					e.block = 0
 					e.statuses.clear()
 				var enemy = cs.enemies[0]
+				if card.has("ant_cost"):
+					if cs._can_play_card(card): errors.append("Missing Ant requirement on " + id)
+					cs.player_view.add_status("ants", card.ant_cost)
 				if card.has("bonus_if"):
 					if cs._bonus_ready(card, enemy):
 						errors.append("Unexpected bonus on " + id)

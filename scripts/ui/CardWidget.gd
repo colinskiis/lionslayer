@@ -23,6 +23,7 @@ var arc_tween: Tween
 
 var _cost_panel: PanelContainer
 var _cost_label: Label
+var _ant_badge: Control
 var _title_label: Label
 var _art_panel: PanelContainer
 var _art_rect: TextureRect
@@ -61,6 +62,7 @@ func set_card_width(width: int) -> void:
 	pivot_offset = size * Vector2(0.5, 1)
 	var orb := roundi(28 * ratio)
 	_cost_panel.custom_minimum_size = Vector2(orb, orb)
+	if _ant_badge: _ant_badge.custom_minimum_size = Vector2(orb, orb)
 	var style := _cost_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	style.set_corner_radius_all(ceili(orb * 0.5))
 	_cost_label.add_theme_font_size_override("font_size", roundi(15 * ratio))
@@ -132,12 +134,7 @@ func _build_ui() -> void:
 	_cost_panel = PanelContainer.new()
 	_cost_panel.custom_minimum_size = Vector2(28, 28)
 	_cost_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var orb_sb := StyleBoxFlat.new()
-	orb_sb.bg_color = Color(0.86, 0.54, 0.14)
-	orb_sb.border_color = Color(1.0, 0.88, 0.45)
-	orb_sb.set_border_width_all(2)
-	orb_sb.set_corner_radius_all(14)
-	_cost_panel.add_theme_stylebox_override("panel", orb_sb)
+	_cost_panel.add_theme_stylebox_override("panel", UITheme.resource_disc(28))
 	header.add_child(_cost_panel)
 
 	_cost_label = Label.new()
@@ -228,6 +225,15 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 	var cost: int = int(card_data.get("cost", 0))
 	_cost_label.text = "X" if card_data.has("x_damage") or card_data.has("x_block") else ("-" if cost < 0 else str(cost))
 	_cost_panel.visible = (cost >= 0)
+	if card_data.has("ant_cost"):
+		if not _ant_badge:
+			_ant_badge = preload("res://scripts/ui/AntBadge.gd").new(true)
+			_ant_badge.custom_minimum_size = _cost_panel.custom_minimum_size
+			var header := _cost_panel.get_parent()
+			header.add_child(_ant_badge)
+			header.move_child(_ant_badge, 1)
+		_ant_badge.set_count(card_data.ant_cost, true, card_data.has("all_ants"))
+	if _ant_badge: _ant_badge.visible = card_data.has("ant_cost")
 	_cost_label.add_theme_color_override("font_color", Color.WHITE if can_play else Color(1.0, 0.35, 0.32))
 
 	_title_label.text = GameData.get_card_display_name(card_data)
@@ -273,7 +279,7 @@ func refresh(preview_dmg: int = -1, preview_blk: int = -1, can_play: bool = true
 			_art_style.border_color = Color(0.36, 0.70, 0.78)
 
 	var rules := GameData.get_card_description_bbcode(card_data, preview_dmg, preview_blk, conditional_active)
-	for word in ["Climb","Ants","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Transform","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
+	for word in ["Merge","Climb","Ants","Scent","Fetch","Momentum","Plating","Crystal","Weak","Combo","Transform","Vulnerable","Frail","Poison","Strength","Metallicize","Dexterity","Thorns","Artifact","Ritual","Regen"]:
 		if word in rules and ("]" + word + "[/color]") not in rules:
 			var tint: Color = KeywordTooltip.KEYWORD_DEFS[word].color
 			rules = rules.replace(word, "[color=#%s]%s[/color]" % [tint.lightened(0.38).to_html(false), word])

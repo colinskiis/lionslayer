@@ -108,6 +108,7 @@ static func apply(opt: Dictionary, indices: Array, rare := "") -> void:
 				var before := card.duplicate(true)
 				modify(id,card)
 				RunState.card_upgraded.emit(before,card.duplicate(true))
+			if id == "carve": RunState.gain_max_hp(4)
 			if sacrifice >= 0: RunState.remove_card_from_deck(sacrifice)
 	if not RunState.report.has("blessings"): RunState.report.blessings = {}
 	RunState.report.blessings[opt.bonus] = opt.name + " · " + ", ".join(names)

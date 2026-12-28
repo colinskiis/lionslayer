@@ -6,7 +6,6 @@ const ART_BG := "res://assets/art/backgrounds/"
 const ART_HERO := "res://assets/art/heroes/"
 const ART_ENEMY := "res://assets/art/enemies/"
 const ART_CARD := "res://assets/art/cards/"
-const ANT_COST := 3
 const COMBO_HIT_BONUS := 4
 const PACK_DAMAGE := {"pack_burst": 3, "alpha_pack_burst": 5}
 const TUSK_HP_LOSS := 9
@@ -165,7 +164,7 @@ func _init_heroes() -> void:
 			"starter_relic": "living_deck",
 			"sprite": ART_HERO + "hero_anteater.png",
 			"accent": Color(0.84, 0.59, 0.33),
-			"description": "Start with 2 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
+			"description": "Start each combat with 3 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
 			"starter_deck": _starter_deck("anteater_strike", "anteater_defend", "anteater_shale_coat", "tunnel_rush"),
 		},
 		"duo": {
@@ -902,12 +901,12 @@ func _init_cards() -> void:
 		{
 			"id": "clay_wall", "name": "Clay Wall", "hero": "anteater", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_clay_wall.png",
-			"block": 8, "colony": {"block": 9}, "upgrade": {"block": 11},
+			"block": 17, "ant_cost": 3, "upgrade": {"block": 20},
 		},
 		{
 			"id": "tongue_snap", "name": "Tongue Snap", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 0, "target": "enemy", "art": ART_CARD + "moundwarden_tongue_snap.png",
-			"damage": 4, "colony": {"damage": 8}, "upgrade": {"damage": 7},
+			"damage": 12, "ant_cost": 3, "upgrade": {"damage": 15},
 		},
 		{
 			"id": "clay_crusher", "name": "Clay Crusher", "hero": "anteater", "type": "attack", "rarity": "common",
@@ -932,7 +931,7 @@ func _init_cards() -> void:
 		{
 			"id": "colony_quake", "name": "Colony Quake", "hero": "anteater", "type": "attack", "rarity": "rare",
 			"cost": 2, "target": "all_enemies", "art": ART_CARD + "moundwarden_colony_quake.png",
-			"damage": 14, "colony": {"damage": 12}, "upgrade": {"damage": 19},
+			"damage": 26, "ant_cost": 3, "upgrade": {"damage": 31},
 		},
 		{
 			"id": "red_rally", "name": "Rally the Nest", "hero": "anteater", "type": "skill", "rarity": "common",
@@ -972,7 +971,7 @@ func _init_cards() -> void:
 		{
 			"id": "homeward_hook", "name": "Homeward Hook", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_homeward_hook.png",
-			"damage": 8, "colony": {"damage": 10}, "upgrade": {"damage": 12},
+			"damage": 18, "ant_cost": 3, "upgrade": {"damage": 22},
 		},
 		{
 			"id": "tunnel_rush", "name": "Tunnel Ants", "hero": "anteater", "type": "attack", "rarity": "common",
@@ -980,9 +979,19 @@ func _init_cards() -> void:
 			"damage": 6, "retain": true, "fuse": "tunnel", "replicate": 1, "upgrade": {"damage": 8},
 		},
 		{
+			"id": "overrun", "name": "Overrun", "hero": "anteater", "type": "attack", "rarity": "uncommon",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_overrun.png",
+			"damage": 3, "ant_cost": 1, "all_ants": true, "upgrade": {"damage": 4},
+		},
+		{
+			"id": "living_fortress", "name": "Living Fortress", "hero": "anteater", "type": "skill", "rarity": "uncommon",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_living_fortress.png",
+			"block": 3, "ant_cost": 1, "all_ants": true, "upgrade": {"block": 4},
+		},
+		{
 			"id": "soldier_swarm", "name": "Soldier Swarm", "hero": "anteater", "type": "attack", "rarity": "uncommon",
 			"cost": 2, "target": "enemy", "art": ART_CARD + "moundwarden_soldier_swarm.png",
-			"damage": 17, "colony": {"damage": 16}, "upgrade": {"damage": 23},
+			"damage": 33, "ant_cost": 3, "upgrade": {"damage": 39},
 		},
 		{
 			"id": "living_bridge", "name": "Living Bridge", "hero": "anteater", "type": "attack", "rarity": "uncommon",
@@ -1345,6 +1354,16 @@ func _bonus_text(card: Dictionary) -> String:
 		"weak", "poison": return "+%d damage if the enemy has %s." % [amount, condition.capitalize()]
 		_: return "+%d damage if you have %s." % [amount, condition.capitalize()]
 
+func _all_ants_text(card: Dictionary, preview_dmg: int, preview_blk: int) -> String:
+	var attack := card.has("damage")
+	var total := preview_dmg if attack else preview_blk
+	var effect := "Deal %d damage" if attack else "Gain %d Block"
+	var rate := int(card.damage if attack else card.block)
+	var text := "Spend all Ants. " + (effect % rate) + " per Ant."
+	if total >= 0:
+		text += " (%d total)" % total
+	return text
+
 func _block_text(card: Dictionary, amount: String, preview_blk: int) -> String:
 	if card.has("x_block") and preview_blk < 0: return "Gain %s Block X times." % amount
 	if preview_blk < 0 and card.has("block_per_constrict"):
@@ -1352,6 +1371,7 @@ func _block_text(card: Dictionary, amount: String, preview_blk: int) -> String:
 	return "Gain %s Block." % amount
 
 func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1, conditional_active := false) -> String:
+	if card.has("all_ants"): return _all_ants_text(card, preview_dmg, preview_blk)
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
 		parts.append("[color=#b8a8a0]Unplayable.[/color]")
@@ -1403,7 +1423,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
 				"unstoppable": parts.append("Whenever you trigger Combo, gain %d Block." % val)
-				"colony_instinct": parts.append("The first time you play a Merge card each turn, add a copy of it to your hand.")
+				"colony_instinct": parts.append("Copy the first Merge card you play each turn into your hand.")
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
 				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
@@ -1515,9 +1535,11 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	return " ".join(parts)
 
 func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: int = -1) -> String:
+	if card.has("all_ants"): return _all_ants_text(card, preview_dmg, preview_blk)
 	var parts: Array[String] = []
 	if card.get("unplayable", false):
 		parts.append("Unplayable.")
+	if card.has("ant_cost"): parts.append("Costs %d Ants." % card.ant_cost)
 	if card.has("health_cost"):
 		parts.append("Spend %d HP. Requires at least 1 HP left." % int(card["health_cost"]))
 	if card.has("damage"):
@@ -1554,7 +1576,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
 				"unstoppable": parts.append("Whenever you trigger Combo, gain %d Block." % val)
-				"colony_instinct": parts.append("The first time you play a Merge card each turn, add a copy of it to your hand.")
+				"colony_instinct": parts.append("Copy the first Merge card you play each turn into your hand.")
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
 				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
@@ -1682,7 +1704,6 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.has("compress"): parts.append("Exhaust a matching pair in hand. Add an upgraded copy costing 0.")
 	if card.has("fuse"): parts.append("Merge.")
 	if card.has("spectral_copy"): parts.append("Add a spectral copy to hand." if not card.has("spectral") else "Add another spectral copy.")
-	if card.has("replicate"): parts.append("Copy to discard (max 6).")
 	if card.has("reveal_top"): parts.append("See the top card of your deck this combat.")
 	if card.has("play_top"): parts.append("Play the top card of your deck for free if eligible.")
 	if card.has("put_on_top"): parts.append("Place a card from hand on your deck.")
@@ -1699,14 +1720,6 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 		parts.append("Shed.")
 	if card.get("cleanse", false):
 		parts.append("Remove all debuffs.")
-	if card.has("colony"):
-		var bonus: Dictionary = card.colony
-		if bonus_included:
-			parts.append("Spend %d Ants." % ANT_COST)
-		elif bonus.has("damage"):
-			parts.append("Spend %d Ants if available for +%d damage." % [ANT_COST, bonus.damage])
-		else:
-			parts.append("Spend %d Ants if available for +%d Block." % [ANT_COST, bonus.block])
 	if card.get("fetch", false):
 		parts.append("Fetch an Attack.")
 	match card.get("special", ""):
@@ -2081,7 +2094,7 @@ func _init_relics() -> void:
 		{"id": "storm_plume", "name": "Storm Plume", "rarity": "starter", "icon": "🪶", "color": Color(0.32, 0.78, 0.98), "desc": "Every 3rd card each turn deals 4 damage to ALL enemies. Your first all-enemy Attack each turn grants 4 Block."},
 		{"id": "serrated_tooth", "name": "Serrated Tooth", "rarity": "starter", "icon": "🦈", "color": Color(0.24, 0.78, 0.90), "desc": "Your first Attack against each enemy deals 5 extra damage."},
 		{"id": "lunar_fang", "name": "Lunar Fang", "rarity": "starter", "icon": "🐺", "color": Color(0.72, 0.58, 1.0), "desc": "Start each combat with 1 Pack. Every 2nd Attack each turn grants 2 Block."},
-		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Start combat with a temporary copy of a random Ant card in your draw pile. Gain %d Max HP and heal %d HP per permanent card added." % [LIVING_DECK_HP, LIVING_DECK_HP]},
+		{"id": "living_deck", "name": "Living Deck", "card_hp": LIVING_DECK_HP, "rarity": "starter", "icon": "♥", "color": Color(0.84, 0.59, 0.33), "desc": "Start combat with a temporary copy of a random Ant card in your draw pile. Gain %d Max HP per permanent card added." % LIVING_DECK_HP},
 		{"id": "sunscale", "name": "Sunscale", "rarity": "starter", "icon": "☀", "color": Color("54dfce"), "desc": "Start each combat with 8 Block."},
 		{"id": "trail_bond", "name": "Trail Bond", "rarity": "starter", "icon": "🐾", "color": Color(0.87, 0.67, 0.36), "desc": "The first time you switch partners each turn, gain 5 Block and draw 1 card."},
 		{"id": "acacia_bark", "name": "Acacia Bark", "rarity": "common", "icon": "🛡", "color": Color(0.65, 0.52, 0.35), "desc": "Start each combat with 8 Block."},
@@ -2097,7 +2110,7 @@ func _init_relics() -> void:
 		{"id": "lion_tooth", "name": "Lion's Fang", "rarity": "uncommon", "icon": "🔥", "color": Color(0.98, 0.5, 0.15), "desc": "Start each combat with 2 Strength."},
 		{"id": "iron_bracer", "name": "Iron Bracer", "rarity": "uncommon", "icon": "⛓", "color": Color(0.62, 0.68, 0.76), "desc": "Start each combat with 3 Metallicize."},
 		{"id": "ancestral_mask", "name": "Ancestral Mask", "rarity": "uncommon", "icon": "🎭", "color": Color(0.75, 0.48, 0.92), "desc": "Start each combat with 1 Artifact."},
-		{"id": "herbal_pouch", "name": "Herbal Pouch", "rarity": "rare", "icon": "🧺", "color": Color(0.4, 0.85, 0.55), "desc": "Upon pickup, gain +12 Max HP and heal 12 HP."},
+		{"id": "herbal_pouch", "name": "Herbal Pouch", "rarity": "rare", "icon": "🧺", "color": Color(0.4, 0.85, 0.55), "desc": "On pickup, gain 12 Max HP."},
 		{"id": "war_drum", "name": "Savanna War Drum", "rarity": "rare", "icon": "🥁", "color": Color(0.9, 0.35, 0.25), "desc": "At the start of every 3rd turn, gain 2 Strength."},
 		{"id": "bone_talisman", "name": "Bone Talisman", "rarity": "rare", "icon": "💀", "color": Color(0.85, 0.8, 0.68), "desc": "Every 3rd Attack played in a turn grants 6 Block."},
 		{"id": "golden_mane", "name": "Golden Mane", "rarity": "rare", "icon": "👑", "color": Color(0.98, 0.82, 0.22), "desc": "Heal 10 HP upon arriving at a Rest Site. Gain 20% more Gold from fight rewards."},
@@ -2112,7 +2125,7 @@ func _init_relics() -> void:
 		{"id":"ember_heart", "name":"Ember Heart", "guardian":3, "giver":"Kito", "rarity":"guardian", "color":Color("fa7154"), "desc":"Gain 1 Energy every third turn."},
 		{"id":"rhino_aegis", "name":"Watchtower Aegis", "guardian":4, "giver":"Nala", "rarity":"guardian", "color":Color("afcdf3"), "desc":"Start each fight with 12 Block and 1 Artifact."},
 		{"id":"eclipse_seal", "name":"Eclipse Seal", "guardian":4, "giver":"Eli", "rarity":"guardian", "color":Color("fa637d"), "desc":"Start boss battles with 3 Strength and 2 Dexterity."},
-		{"id":"ivory_heart", "name":"Ivory Heart", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Gain 1 Max HP and heal 1 after each victory."},
+
 		{"id":"ancient_footprints", "name":"Ancient Footprints", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Once per fight, end a turn with no Block to gain 8 Block."},
 		{"id":"golden_seed", "name":"Golden Seed", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Earn 5 Gold after a win, then 10, then 15, then 20 per win. Resets each act."},
 		{"id":"trail_satchel", "name":"Trail Satchel", "guardian":0, "giver":"Kazi", "rarity":"guardian", "color":Color("eeb745"), "desc":"Draw 2 extra cards on turn 1."},
@@ -2138,7 +2151,7 @@ func _init_relics() -> void:
 		{"id": "cursed_fang", "name": "Splintered Tusk", "rarity": "guardian", "guardian": 0, "giver":"Kazi", "icon": "🦷", "color": Color(0.88, 0.42, 0.22), "desc": "Gain 1 Energy each turn. Lose %d HP at the start of each combat." % TUSK_HP_LOSS},
 		{"id": "shackled_mane", "name": "Smith’s Lien", "rarity": "guardian", "guardian": 3, "giver":"Roko", "icon": "⛓", "color": Color(0.68, 0.62, 0.56), "desc": "Gain +1 Energy each turn. Keep your Gold but receive no more, even from relics."},
 		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "guardian", "guardian": 4, "giver":"Eli", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
-		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain 18 Max HP and heal 18 HP."},
+		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain 18 Max HP."},
 		# Visiting spirits and ordinary finds.
 		{"id":"foxfire_wick","name":"Foxfire Wick","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("ff8145"),"desc":"Gain 1 Energy the first time you play a Power each fight."},
 		{"id":"trail_star","name":"Trail Star","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("5de0fc"),"desc":"Draw 1 extra card on turns 1 and 2."},
@@ -2216,7 +2229,7 @@ func _init_events() -> void:
 			"id":"slash_roar_lesson", "title":"A Roar of His Own", "art":_event_art("footsteps", 2, 3),
 			"text":"A mighty lion answers Slash from across the gorge. He ducks behind you. When he peeks out and tries a tiny squeak, the other lion squeaks too.",
 			"choices":[
-				{"label":"Roar together · Slash gains 12 Max HP and heals 12 HP", "action":"train_slash", "result":"Slash fills his lungs and shakes the whole valley. He gains 12 Max HP and heals 12 HP."},
+				{"label":"Roar together · Slash gains 12 Max HP", "action":"train_slash", "result":"Slash fills his lungs and shakes the whole valley. He gains 12 Max HP."},
 				{"label":"Take the lead · Gain 5 Max HP", "action":"max_hp", "amount":5},
 			]
 		},
@@ -2412,7 +2425,7 @@ func _init_events() -> void:
 			"text": "You find a fallen rebel scout clutching a leather satchel marked with anti-pride symbols. Inside gleams a rare artifact and a pouch of coins.",
 			"choices": [
 				{"label": "Claim the satchel: Gain a Relic & 35 Gold", "action": "relic_and_gold", "gold": 35},
-				{"label": "Honor the fallen: Gain 4 Max HP and heal up to 20 HP total", "action": "honor_heal"},
+				{"label": "Honor the fallen · Gain 4 Max HP. Heal 16 HP.", "action": "honor_heal"},
 			]
 		},
 		{
@@ -2433,7 +2446,7 @@ func _init_events() -> void:
 			"text": "A cackling hyena stirs a glowing emerald cauldron beneath a tattered awning. 'Fresh brews, traveler! Or dare you sip my mystery elixir?'",
 			"choices": [
 				{"label": "Pay 55 Gold: Buy 2 Random Potions", "action": "buy_two_potions", "gold_cost": 55},
-				{"label": "Sip the mystery cauldron: Heal 25 HP OR take 8 damage, then gain 8 Max HP and heal 8", "action": "mystery_brew"},
+				{"label": "Sip the mystery cauldron · Heal 25 HP OR take 8 damage, then gain 8 Max HP", "action": "mystery_brew"},
 				{"label": "Leave the awning", "action": "leave"},
 			]
 		},
@@ -2526,11 +2539,11 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 		tags.append("Prowl")
 	if card.has("partner"):
 		tags.append(str(card.partner).capitalize())
-	if card.get("buffs", {}).has("ants"):
+	if card.get("buffs", {}).has("ants") or card.has("ant_cost"):
 		tags.append("Ants")
 	if card.has("health_cost") and "Blood Price" not in tags:
 		tags.append("Blood Price")
-	if card.has("x_damage") or card.has("x_block"): tags.append("X cost")
+	if card.has("x_damage") or card.has("x_block") or card.has("all_ants"): tags.append("X cost")
 	if card.has("delayed_damage"): tags.append("Delayed")
 	if card.has("spectral_copy"): tags.append("Spectral")
 	if card.has("fuse") or card.get("buffs", {}).has("colony_instinct"): tags.append("Merge")

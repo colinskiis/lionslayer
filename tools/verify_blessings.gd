@@ -188,8 +188,8 @@ func _check_living_deck() -> void:
 	rs.act_index = 2
 	screen.open_blessing({"guide":2})
 	rs.take_damage(5)
-	check(rs.deck_hp_preview({}, 1).contains("48/53 → 51/56"), "Act III Living Deck preview")
-	check(main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"),
+	check(rs.deck_hp_preview({}, 1).contains("+3 Max HP"), "Act III Living Deck preview")
+	check(main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).ends_with("Gain 3 Max HP."),
 		"Act III Living Deck duplicate preview")
 	screen._apply_blessing(gifts.catalog("Tamu").filter(func(o): return o.id == "ancient_seed").front())
 	check(screen.preview.accept.text.contains("+3 Max HP"), "Act III legendary preview")
@@ -268,7 +268,30 @@ func _play(id: String) -> void:
 	cs.hand.append(c)
 	_use(c)
 
+func _check_ivory_carving() -> void:
+	var gift = gifts.catalog("Kazi").filter(func(o): return o.id == "carve")[0]
+	gift.rules = "Old rules"
+	gift.label = gift.rules
+	var restored = gifts.restore_offers([gift], "Kazi")[0]
+	check(restored.rules == "Upgrade a card. Gain 4 Max HP." and restored.rules in restored.label,
+		"Saved Ivory Carving offers must use the current rules")
+	rs.start_new_run("tiger")
+	rs.relics.clear()
+	rs.hp -= 10
+	var base_max = rs.max_hp
+	gifts.Edits.apply(restored, [0])
+	check(rs.deck[0].get("upgraded",false) and rs.has_relic("ivory_heart"), "Carving upgrade and relic")
+	check(rs.hp == base_max - 6 and rs.max_hp == base_max + 4, "Carving grants HP immediately")
+	rs.save_run({"screen":"map"})
+	rs.load_saved_run()
+	gifts.Edits.apply(restored, [1])
+	for win in 2:
+		cs.start_combat(["lioness_scout"], "combat")
+		cs._finish_victory()
+	check(rs.max_hp == base_max + 4 and not rs.deck[1].get("upgraded",false), "One-time benefit across saves and victories")
+
 func _edge_cases() -> void:
+	_check_ivory_carving()
 	_fight()
 	rs.add_relic("scale_trial")
 	var trial = gifts.catalog("Kito").filter(func(o): return o.id == "scale_trial")[0]

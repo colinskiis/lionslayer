@@ -36,6 +36,8 @@ func _check() -> void:
 	_check_replay()
 	_check_compression()
 	_check_colony()
+	_check_ant_costs()
+	_check_all_ants()
 	_check_powers()
 	check(run.deck == deck and run.max_hp == hp, "Temporary cards changed Living Deck or the permanent deck")
 	fight.stop_combat()
@@ -199,10 +201,85 @@ func _check_colony() -> void:
 	check(enemy.hp == before - 64, "Tunnel Ants copies did not preserve damage")
 	fight._play_card(_give("anteater_shale_coat"), null)
 	fight._play_card(_give("anteater_moss_mantle"), null)
-	check(fight.discard_pile.size() == 11 and fight.player_view.block == 7 and fight.player_view.get_status("ants") == 5, "Replicating Ants should have independent limits and effects")
+	check(fight.discard_pile.size() == 11 and fight.player_view.block == 7 and fight.player_view.get_status("ants") == 6, "Replicating Ants should have independent limits and effects")
 	_start()
 	fight._play_card(_give("tunnel_rush"), fight.enemies[0])
 	check(fight.discard_pile.size() == 2, "Replication limit carried over to the next fight")
+
+func _check_ant_costs() -> void:
+	var costs := {"clay_wall":17, "tongue_snap":12, "colony_quake":26, "homeward_hook":18,
+		"soldier_swarm":33, "anteater_ground_slam":13, "anteater_fault_shield":27,
+		"anteater_stone_charge":23, "anteater_ancient_grove":40}
+	for id in costs:
+		_start()
+		var card := _give(id)
+		check(card.ant_cost == 3 and card.get("block", card.get("damage")) == costs[id], "Ant card values " + id)
+		var enemy = fight.enemies[0] if card.target == "enemy" else null
+		fight.player_view.add_status("ants", -1)
+		fight._refresh_all_ui()
+		check(not fight._hand_widgets[0]._ant_badge.affordable and not fight._can_play_card(card), "Missing cost warning " + id)
+		fight._play_card(card, enemy)
+		check(fight.hand == [card] and fight.energy == 3 and fight.player_view.get_status("ants") == 2, "Unaffordable play " + id)
+		fight.player_view.add_status("ants", 1)
+		fight._play_card(card, enemy)
+		check(fight.hand.is_empty() and fight.energy == 3 - card.cost and fight.player_view.get_status("ants") == 0, "Exact payment " + id)
+	_start()
+	fight.player_view.add_status("twin_fangs", 1)
+	fight.player_view.add_status("ants", 3)
+	var before: int = fight.enemies[0].hp
+	fight._play_card(_give("colony_quake"), null)
+	check(fight.enemies[0].hp == before - 52 and fight.player_view.get_status("ants") == 3, "Repeat should pay Ants once")
+	_start()
+	fight._play_card(_give("anteater_stone_charge"), fight.enemies[0])
+	var replay := _give("dig_in")
+	check(not fight._can_play_card(replay), "Exhaust replay must require Ants")
+	fight.player_view.add_status("ants", 3)
+	fight._play_card(replay, null)
+	fight._choose_card(0)
+	check(fight.player_view.get_status("ants") == 0 and fight.energy == 0 and fight.hand.is_empty(), "Replay costs Ants once")
+
+func _check_all_ants() -> void:
+	for id in ["overrun", "living_fortress"]:
+		check(id in data.get_reward_card_pool("anteater", "uncommon") and id not in data.get_reward_card_pool("wolf"), "Wrong pool " + id)
+		for plus in [false, true]:
+			_start()
+			var card := _give(id, plus)
+			var player = fight.player_view
+			var enemy = fight.enemies[0]
+			var target = enemy if id == "overrun" else null
+			player.add_status("ants", -3)
+			fight._refresh_all_ui()
+			var badge = fight._hand_widgets[0]._ant_badge
+			check(badge._number.text == "X" and not badge.affordable and not fight._can_play_card(card), "Empty X-Ant badge " + id)
+			fight._play_card(card, target)
+			check(fight.energy == 3 and fight.hand == [card], "Zero Ants should prevent " + id)
+			player.add_status("ants", 1)
+			check(fight._can_play_card(card) and not fight.Flow.eligible(card), "X-Ant eligibility " + id)
+			player.add_status("ants", 12)
+			player.add_status("strength" if target else "dexterity", 2)
+			var expected := 13 * (4 if plus else 3) + 2
+			var dmg: int = fight._calc_hit_damage(card, target)
+			var blk: int = fight._calc_card_block(card)
+			check((dmg if target else blk) == expected and player.get_status("ants") == 13, "X-Ant preview " + id)
+			check(data.get_card_description_bbcode(card, dmg, blk).contains("%d total" % expected), "Missing total " + id)
+			var hp: int = enemy.hp
+			var armor: int = player.block
+			fight._play_card(card, target)
+			check((hp - enemy.hp if target else player.block - armor) == expected, "X-Ant result " + id)
+			check(fight.energy == 2 and player.get_status("ants") == 0 and not card.has("ants_paid"), "X-Ant payment " + id)
+			player.add_status("ants", 2)
+			check((fight._calc_hit_damage(card, target) if target else fight._calc_card_block(card)) == (10 if plus else 8), "X payment leaked into next play " + id)
+	_start()
+	fight.player_view.add_status("twin_fangs", 1)
+	var foe = fight.enemies[0]
+	var before: int = foe.hp
+	fight._play_card(_give("overrun"), foe)
+	check(foe.hp == before - 18 and fight.player_view.get_status("ants") == 0, "Repeated Overrun should use the same payment")
+	_start()
+	run.relics.append("oracles_mirror")
+	fight._play_card(_give("living_fortress"), null)
+	run.relics.erase("oracles_mirror")
+	check(fight.player_view.block == 18 and fight.player_view.get_status("ants") == 0, "Mirrored Fortress should use the same payment")
 
 func _check_powers() -> void:
 	check("anteater_moss_mantle" in data.get_reward_card_pool("anteater","common"), "Moss Ants should be common")

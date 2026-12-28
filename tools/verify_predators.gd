@@ -130,7 +130,7 @@ func _check() -> void:
 
 	run.start_new_run("tiger")
 	run.hp -= 20
-	run.add_relic("ivory_heart")
+	run.add_relic("crimson_vial")
 	run.add_relic("hunters_compass")
 	fight.combat_won.disconnect(main._on_combat_won)
 	var wins := []
@@ -140,7 +140,7 @@ func _check() -> void:
 	var hud = main._top_hud
 	hud.show()
 	hud.refresh()
-	var badge = hud._relic_badges.ivory_heart
+	var badge = hud._relic_badges.savage_fang
 	fight.start_combat(["lioness_scout"], "combat")
 	hp = run.hp
 	max_hp = run.max_hp
@@ -154,16 +154,16 @@ func _check() -> void:
 	await create_timer(0.4).timeout
 	check(fight._banner_label.text == "VICTORY!", "Victory banner should accompany first reward")
 	check(fight.player_view._rig._anim_state == "idle", "Victory rewards should leave the hero idle")
-	check(pulses == ["ivory_heart"] and run.max_hp == max_hp + 1, "First reward timing")
-	check(hud._relic_badges.ivory_heart == badge and badge.has_meta("pulse"), "HUD refresh removed the relic pulse")
+	check(pulses == ["savage_fang"] and run.hp == hp + 6, "First reward timing")
+	check(hud._relic_badges.savage_fang == badge and badge.has_meta("pulse"), "HUD refresh removed the relic pulse")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	fight._input(click)
 	await process_frame
 	await process_frame
-	check(wins.size() == 1 and pulses == ["ivory_heart", "savage_fang", "hunters_compass"], "Skip lost or duplicated victory effects")
-	check(run.hp == hp + 7 and run.gold == gold + 15, "Victory reward totals")
+	check(wins.size() == 1 and pulses == ["savage_fang", "crimson_vial", "hunters_compass"], "Skip lost or duplicated victory effects")
+	check(run.hp == hp + 9 and run.gold == gold + 15, "Victory reward totals")
 	fight.stop_combat()
 	main.queue_free()
 	await process_frame

@@ -323,7 +323,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"upgrade_two_hurt":
 			return "Take %d damage to upgrade two cards of your choice." % int(ch.get("hp_cost", 8))
 		"max_hp":
-			return "Permanently increases your Max HP by %d and heals %d HP." % [int(ch.get("amount", 6)), int(ch.get("amount", 6))]
+			return "Gain %d Max HP." % int(ch.get("amount", 6))
 		"transform_card":
 			return "Choose a card to replace with a different random card from your reward pool."
 		"remove_card":
@@ -334,7 +334,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"relic_and_gold":
 			return "Gain a random unowned Relic plus %d Gold." % int(ch.get("gold", 35))
 		"honor_heal":
-			return "Permanently gain +4 Max HP and restore up to 20 HP total."
+			return "Gain 4 Max HP. Heal 16 HP."
 		"three_card_rewards":
 			return "Pick from 3 sequential card rewards (choose 1 of 3 cards each time, or skip)."
 		"fight_cub_60_curse":
@@ -344,7 +344,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"buy_two_potions":
 			return "Spend %d Gold to gain 2 random Potions." % int(ch.get("gold_cost", 55))
 		"mystery_brew":
-			return "50% chance to heal 25 HP; 50% chance to take 8 damage, then gain 8 Max HP and heal 8."
+			return "50% chance to heal 25 HP. Otherwise, take 8 damage, then gain 8 Max HP."
 		"ambush_fight":
 			return "Fight a surprise pride patrol from the current Act for full combat rewards."
 		"pay_escape":
@@ -355,7 +355,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 			return "Gain %d Gold, but add an unplayable Injury Curse to your deck." % int(ch.get("gold", 150))
 		"duplicate_card":
 			var gain := RunState.living_deck_gain()
-			return "Choose a card to copy, keeping its upgrades." + (" Gain %d Max HP and heal %d." % [gain, gain] if gain > 0 else "")
+			return "Choose a card to copy, keeping its upgrades." + (" Gain %d Max HP." % gain if gain > 0 else "")
 		"hurt_remove_card":
 			return "Take %d damage to permanently remove a card you choose from your deck." % int(ch.get("hp_cost", 6))
 		"gamble_gold":
@@ -365,7 +365,7 @@ func _build_choice_tooltip(ch: Dictionary) -> String:
 		"maxhp_for_relic":
 			return "Permanently lose %d Max HP to claim a random unowned Relic." % int(ch.get("max_hp_cost", 6))
 		"gold_for_maxhp":
-			return "Spend %d Gold to permanently gain +%d Max HP and heal %d HP." % [int(ch.get("gold_cost", 50)), int(ch.get("amount", 10)), int(ch.get("amount", 10))]
+			return "Spend %d Gold to gain %d Max HP." % [int(ch.get("gold_cost", 50)), int(ch.get("amount", 10))]
 		"rare_card_pick":
 			return "Choose 1 of 3 Rare cards for your hero to add to your deck."
 		_:
@@ -468,10 +468,11 @@ func _resolve_choice(ch: Dictionary) -> void:
 			_body_label.text = "You claim %s from the fallen scout's satchel." % GameData.RELICS[rid]["name"]
 			_body_label.text += " You also take %d Gold." % g if g > 0 else " Smith’s Lien prevents you from taking the gold."
 		"honor_heal":
-			var healed := RunState.gain_max_hp(4)
-			healed += RunState.heal(16)
+			RunState.gain_max_hp(4)
+			var healed := RunState.heal(16)
 			AudioManager.play("heal")
-			_body_label.text = "You lay stones over the rebel scout. Gained +4 Max HP and healed %d HP." % healed
+			_body_label.text = "You lay stones over the rebel scout. Gained 4 Max HP."
+			if healed > 0: _body_label.text += " Healed %d HP." % healed
 		"three_card_rewards":
 			_leave_btn.visible = false
 			_card_picks_left = 3
@@ -508,7 +509,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 					return
 				RunState.gain_max_hp(8)
 				AudioManager.play("buff")
-				_body_label.text = "You withstand 8 damage, gain 8 Max HP and heal 8 HP."
+				_body_label.text = "You withstand 8 damage and gain 8 Max HP."
 		"ambush_fight":
 			start_event_combat.emit(RunState.next_encounter("combat"), "combat", 0)
 		"pay_escape":
@@ -563,7 +564,7 @@ func _resolve_choice(ch: Dictionary) -> void:
 			if RunState.spend_gold(gcost):
 				RunState.gain_max_hp(amt)
 				AudioManager.play("heal")
-				_body_label.text = "Golden warmth floods your limbs! Gained +%d Max HP and healed %d HP." % [amt, amt]
+				_body_label.text = "Golden warmth floods your limbs! Gained %d Max HP." % amt
 		"rare_card_pick":
 			_leave_btn.visible = false
 			_card_picks_left = 1

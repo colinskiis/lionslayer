@@ -9,6 +9,24 @@ static func run_all(bot):
 	var cfg := {"nodes":5000, "depth":18, "turns":1, "goal":"damage"}
 	var choose = bot.Solver.new(s,cfg)
 	var tests := []
+	# Rank real opening gifts independently of their position on the screen.
+	var gifts = load("res://scripts/core/GuardianGifts.gd")
+	for hero in ["tiger", "wolf", "chimp", "anteater"]:
+		r.start_new_run(hero, r.LEVELS.find("Slayer"))
+		var options: Array = gifts.catalog("Kazi")
+		var expected := ["carve", "tusk_charm", "ancient_footprints", "light",
+			"ivory_wall", "golden_seed", "plains_charge"]
+		expected.insert({"wolf":2, "chimp":2, "anteater":7}.get(hero, 1), "cursed_fang")
+		options.reverse()
+		options.sort_custom(func(a,b): return bot._blessing_score(a) > bot._blessing_score(b))
+		assert(options.map(func(g): return g.id) == expected)
+		for i in range(1, options.size()):
+			assert(bot._blessing_score(options[i-1]) > bot._blessing_score(options[i]))
+	r.act_index = 1
+	assert(bot._blessing_score({"id":"echo","edit":"echo"}) == 18)
+	assert(bot._blessing_score({"id":"obsidian_crown","relic":"obsidian_crown"}) == 21)
+	tests.append("Kazi blessing preferences and later-act scoring")
+
 	bot._scenario("tiger",["lioness_scout","caracal_leaper"],["tiger_strike","tiger_strike","tiger_defend"],[])
 	var cp = s.checkpoint()
 	assert(cp.state.players[0].run.has("map_rows") and cp.state.discovery.has("seen_cards"))
@@ -132,14 +150,14 @@ static func run_all(bot):
 	assert(s.checkpoint() == phase and f.enemies[0].get_reserve_hp() > 0)
 	tests.append("Emperor phase transition")
 
-	bot._scenario("tiger",["lioness_scout"],["tiger_strike"],["ivory_heart"])
+	bot._scenario("tiger",["lioness_scout"],["tiger_strike"],["golden_seed"])
 	r.recruit_cub(20)
 	f.start_combat(["lioness_scout"],"combat")
 	f.hand = bot._cards(["tiger_strike"])
 	f.enemies[0].hp = 1
 	var victory = s.checkpoint()
 	f._play_card(f.hand[0],f.enemies[0])
-	assert(f.combat_over and r.max_hp > victory.state.players[0].run.max_hp)
+	assert(f.combat_over and r.gold == victory.state.players[0].run.gold + 5 and r.relic_counters.golden_seed == 5)
 	s.resume(victory)
 	f._receive_party_damage(22,true)
 	assert(r.cub_hp == 0)
@@ -356,7 +374,7 @@ static func run_all(bot):
 	shell._play_card(shell.hand[0],null)
 	anteater._play_card(anteater.hand[0], f.enemies[0])
 	anteater._play_card(anteater.hand[0], f.enemies[0])
-	assert(anteater.player_view.get_status("ants") == 1)
+	assert(anteater.player_view.get_status("ants") == 2)
 	snake._play_card(snake.hand[0],f.enemies[0])
 	assert(shell.player_view.get_status("plating") == 2 and shell.player_view.get_status("momentum") == 3 and shell.player_view.block == 8)
 	assert(f.enemies[0].get_status("constrict") == 6 and snake.player_view.block == 0)

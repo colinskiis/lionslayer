@@ -434,8 +434,8 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	var forage: Dictionary = gd.make_card_instance("grub_hunt")
 	var injury: Dictionary = gd.make_card_instance("injury")
 	rs.take_damage(10)
-	if not rs.deck_hp_preview(injury, 1).contains("40/50 → 43/53") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).contains("Gain 3 Max HP and heal 3"):
-		errors.append("Living Deck previews should show 3 HP and Max HP")
+	if not rs.deck_hp_preview(injury, 1).contains("+3 Max HP") or not main._event_screen._build_choice_tooltip({"action":"duplicate_card"}).ends_with("Gain 3 Max HP."):
+		errors.append("Living Deck previews should show +3 Max HP")
 	rs.add_card_to_deck(injury)
 	if rs.max_hp != 53 or rs.hp != 43:
 		errors.append("Permanent Injury should grant 3 HP and Max HP")
@@ -484,8 +484,8 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	target = cs.enemies[0]
 	var guard = cs.enemies[1]
 	var ids := ["scout_column", "tunnel_rush", "living_bridge", "homeward_hook", "soldier_swarm", "queen_march"]
-	var expected := [9, 6, 6, 18, 17, 9]
-	var ants := [3, 3, 5, 2, 2, 6]
+	var expected := [9, 6, 6, 18, 33, 9]
+	var ants := [4, 4, 6, 3, 0, 4]
 	for i in ids.size():
 		var card: Dictionary = gd.make_card_instance(ids[i])
 		if not gd.get_reward_card_pool("anteater").has(ids[i]) or gd.get_reward_card_pool("tiger").has(ids[i]):
@@ -507,34 +507,31 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 		if cs.player_view.get_status("ants") != ants[i] or cs.player_view.block != 0:
 			errors.append("Recruit and spend once per card, not per hit or target: " + ids[i])
 	cs.start_combat(["boss_lion_emperor"], "boss")
-	if cs.player_view.get_status("ants") != 2:
+	if cs.player_view.get_status("ants") != 3:
 		errors.append("Colony did not reset")
 	cs.hand.assign([rake, supper])
 	cs._play_card(rake, cs.enemies[0])
 	var before_return: int = cs.player_view.block
 	cs._play_card(supper, null)
-	if cs.player_view.block != before_return + supper.block or cs.player_view.get_status("ants") != 2:
+	if cs.player_view.block != before_return + supper.block or cs.player_view.get_status("ants") != 3:
 		errors.append("A healing Skill should leave the colony alone")
 	var defend = gd.make_card_instance("anteater_defend")
 	cs.hand.assign([defend])
 	cs.energy = 3
 	var previous_block: int = cs.player_view.block
 	cs._play_card(defend, null)
-	if cs.player_view.block != previous_block + defend.block or cs.player_view.get_status("ants") != 2:
+	if cs.player_view.block != previous_block + defend.block or cs.player_view.get_status("ants") != 3:
 		errors.append("Ants should not automatically enhance Skills")
 	cs.start_combat(["lioness_scout"], "combat")
 	cs.hand.assign([defend])
 	cs._play_card(defend, null)
-	if cs.player_view.block != defend.block or cs.player_view.get_status("ants") != 2:
+	if cs.player_view.block != defend.block or cs.player_view.get_status("ants") != 3:
 		errors.append("Defense before attacking should leave colony unchanged")
-	rs.add_relic("ivory_heart")
 	var old_hp: int = cs.player_view.hp
 	var old_max: int = rs.max_hp
 	cs._finish_victory()
-	if rs.hp != old_hp + 1 or rs.max_hp != old_max + 1 or cs.player_view.hp != rs.hp:
-		errors.append("Ivory Heart must heal the Max HP increase")
 	rs.add_relic("herbal_pouch")
-	if rs.hp != old_hp + 13 or rs.max_hp != old_max + 13:
+	if rs.hp != old_hp + 12 or rs.max_hp != old_max + 12:
 		errors.append("Herbal Pouch must heal once")
 	print("   Checking Anteater attacks and reward choices...")
 	for rare in [false, true]:
@@ -563,13 +560,13 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 				cs._play_card(meal, null)
 			var initial: int = target.hp
 			var guard_hp: int = guard.hp
-			var bonus: int = 8 if id == "tongue_snap" else (12 if id == "colony_quake" else 0)
-			var expected_hit: int = card.damage + bonus + (1 if id == "twin_talons" else 0)
-			if cs._calc_hit_damage(card, target) != expected_hit or cs.player_view.get_status("ants") != 6:
+			var ant_cost := 3 if id in ["tongue_snap","colony_quake"] else 0
+			var expected_hit: int = card.damage + (1 if id == "twin_talons" else 0)
+			if cs._calc_hit_damage(card, target) != expected_hit or cs.player_view.get_status("ants") != 7:
 				errors.append("Preview should count Ants without spending them for " + id)
 			cs.hand.assign([card])
 			cs._play_card(card, null if card.target == "all_enemies" else target)
-			if cs.player_view.get_status("ants") != (3 if bonus else 6):
+			if cs.player_view.get_status("ants") != 7 - ant_cost:
 				errors.append("Only Colony cards should spend 3 Ants once for " + id)
 			if initial - target.hp != expected_hit * card.get("hits", 1) or guard_hp - guard.hp != (expected_hit if card.target == "all_enemies" else 0):
 				errors.append("Incorrect attack damage for " + id)
@@ -581,7 +578,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	_check_anteater_powers(cs, rs, gd, errors)
 
 func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
-	print("   Checking Colony recruitment, upgrades, spending and cap...")
+	print("   Checking Colony recruitment, upgrades and mandatory costs...")
 	if "split_patrol" not in gd.get_reward_card_pool("anteater", "common"):
 		errors.append("Split Patrol should remain available as a common reward")
 	var ids := ["split_patrol", "fire_line", "jaw_guard", "red_rally", "black_watch"]
@@ -589,9 +586,9 @@ func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
 		cs.start_combat(["boss_lion_emperor"], "boss")
 		var player = cs.player_view
 		var enemy = cs.enemies[0]
-		if player.get_status("ants") != 2:
+		if player.get_status("ants") != 3:
 			errors.append("Colony carried over to a new combat")
-		var counts := [4, 7, 7, 9, 9]
+		var counts := [5, 8, 8, 11, 13]
 		var expected_damage := [10, 12, 11, 0, 0] if plus else [7, 9, 8, 0, 0]
 		var expected_block := [0, 0, 7, 0, 10] if plus else [0, 0, 5, 0, 7]
 		for i in ids.size():
@@ -612,28 +609,30 @@ func _check_colony_cards(cs, rs, gd, errors: Array[String]) -> void:
 			if ids[i] == "red_rally" and cs.hand.size() != (2 if plus else 1):
 				errors.append("Wrong Rally the Nest draw")
 		cs._start_player_turn()
-		if player.get_status("ants") != 9:
+		if player.get_status("ants") != 13:
 			errors.append("Banked Ants should persist between turns")
-		for remaining in [6, 3, 0, 0]:
+		for remaining in [10, 7, 4, 1, 1]:
 			var wall = gd.make_card_instance("clay_wall", plus)
 			cs.hand.assign([wall])
 			cs.energy = 3
 			var ready: bool = player.get_status("ants") >= 3
-			var gain: int = wall.block + (9 if ready else 0)
+			var gain := 20 if plus else 17
 			var before: int = player.block
-			if cs._is_card_conditional_active(wall, cs._living_enemies()) != ready or cs._calc_card_block(wall) != gain:
-				errors.append("Clay Wall preview did not match available Ants")
+			if cs._can_play_card(wall) != ready or cs._calc_card_block(wall) != gain:
+				errors.append("Clay Wall should require 3 Ants and show its full Block")
 			cs._play_card(wall, null)
-			if player.block != before + gain or player.get_status("ants") != remaining:
-				errors.append("Clay Wall should pay for its bonus only when 3 Ants are available")
+			if player.block != before + (gain if ready else 0) or player.get_status("ants") != remaining:
+				errors.append("Clay Wall should require and spend exactly 3 Ants")
+			if not ready and (cs.energy != 3 or cs.hand != [wall]):
+				errors.append("Insufficient Ants should leave hand and Energy intact")
 		var nursery = gd.make_card_instance("royal_nursery", plus)
 		cs.hand.assign([nursery])
 		cs._play_card(nursery, null)
-		if player.get_status("ants") != (9 if plus else 6) or not cs.exhaust_pile.has(nursery):
+		if player.get_status("ants") != (10 if plus else 7) or not cs.exhaust_pile.has(nursery):
 			errors.append("Royal Nursery must recruit and Exhaust")
 	rs.add_relic("amber_ant")
 	cs.start_combat(["boss_lion_emperor"], "boss")
-	if cs.player_view.get_status("ants") != 4:
+	if cs.player_view.get_status("ants") != 5:
 		errors.append("Amber Queen should recruit 2 additional Ants at combat start")
 
 func _check_anteater_powers(cs, rs, gd, errors: Array[String]) -> void:
@@ -1030,7 +1029,7 @@ func _check_gifts(main, rs, gd, errors: Array[String]) -> void:
 		errors.append("HP-loss triggers")
 	var gold = rs.gold
 	cs._finish_victory()
-	if rs.gold != gold+5 or rs.max_hp != 75 or rs.hp != 23:
+	if rs.gold != gold+5 or rs.max_hp != 74 or rs.hp != 22:
 		errors.append("Post-victory relics")
 	rs.relics.clear()
 	for rid in ["amethyst_quill","moon_lantern","river_shell","sands_of_time","burning_hooves","cinder_crown","stampede_horn","emperors_bane","iron_gate","sun_star"]:

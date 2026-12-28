@@ -14,6 +14,14 @@ const COL_BLOCK := Color(0.28, 0.65, 0.95)
 const COL_TEXT := Color(0.96, 0.92, 0.84)
 const COL_TEXT_DIM := Color(0.74, 0.68, 0.60)
 
+static func resource_disc(diameter: int) -> StyleBoxFlat:
+	var disc := StyleBoxFlat.new()
+	disc.bg_color = Color(0.86, 0.54, 0.14)
+	disc.border_color = Color(1.0, 0.88, 0.45)
+	disc.set_border_width_all(2)
+	disc.set_corner_radius_all(ceili(diameter * 0.5))
+	return disc
+
 static func make_panel_style(bg: Color = COL_PANEL, border: Color = COL_GOLD_DIM, radius: int = 10, border_w: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg

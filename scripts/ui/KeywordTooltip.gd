@@ -21,13 +21,13 @@ const KEYWORD_DEFS := {
 	"Retain": {"color": Color("ffc562"), "desc": "Keep this card in hand between turns."},
 	"Discard": {"color": Color("ffbd83"), "desc": "Choose a card to discard. End-of-turn cleanup never triggers discard bonuses."},
 	"Spectral": {"color": Color("92d8ff"), "desc": "A temporary copy costing 1 Energy. Exhausts when played or at turn end."},
-	"Merge": {"color": Color("ffeb43"), "desc": "Combine two matches for free. Both must be upgraded to make a + card. The result costs 0, loses Retain and stops copying itself."},
+	"Merge": {"color": Color("ffeb43"), "desc": "Drag onto a match to combine for free. Two upgraded cards make a + card. Playing an unmerged card adds a copy to discard, up to 6 per type each combat."},
 	"Exhaust": {"color": Color(0.76, 0.66, 0.58), "desc": "Set aside for this combat. A replay effect can play an eligible Attack once more."},
 	"Ethereal": {"color": Color(0.68, 0.76, 0.96), "desc": "If still in hand at end of turn, Exhausts."},
 	"Bone Shiv": {"color": Color(0.46, 0.92, 0.62), "desc": "0-cost Attack: Deal 4 damage. Exhaust."},
 	"Block": {"color": UITheme.COL_TEXT, "desc": "Prevents damage until the start of your next turn."},
 	"Climb": {"color": Color(0.32, 0.96, 0.62), "desc": "25% dodge per hit. Each extra Climb card this turn adds 25%, up to 75%. Extra dodge expires at turn end."},
-	"Ants": {"color": Color("ffc562"), "desc": "Keep up to 9 between turns. Only cards that say Spend use Ants. Your hand shows the total."},
+	"Ants": {"color": Color("ffc562"), "desc": "Ants carry over between turns. Pay the Ant cost beside Energy to play a card."},
 	"Scent": {"color": Color("ff8055"), "desc": "Each stack adds 2 damage to every player’s Attack hits this turn, or 4 for Pursuit. Max 5."},
 	"Fetch": {"color": Color("72caff"), "desc": "Return the most recently discarded Attack to hand. Your first successful Fetch each turn grants 1 Energy."},
 	"Remove all debuffs": {"color": Color("abffeb"), "desc": "Clear Weak, Vulnerable, Frail and Poison."},
@@ -91,7 +91,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 		if kw == "Discard":
 			if card.has("discard_hand") or card.has("damage_per_discard") or card.has("on_discard_draw") or card.has("on_discard_energy") or card.get("buffs",{}).has("discard_energy"): found.append(kw)
 			continue
-		if desc.contains(kw) or (kw == "Spectral" and card.has("spectral_copy")) or (kw == "Ants" and card.get("buffs", {}).has("ants")):
+		if desc.contains(kw) or (kw == "Spectral" and card.has("spectral_copy")) or (kw == "Ants" and (card.get("buffs", {}).has("ants") or card.has("ant_cost"))):
 			found.append(kw)
 
 	for c in _vbox.get_children():
@@ -130,7 +130,7 @@ func show_for_card(card: Dictionary, anchor_rect: Rect2, viewport_size: Vector2,
 		var match_hint := "With another upgraded copy" if fused.upgraded else "Drag onto a match"
 		sbody.text += "\n%s → %s. %s" % [match_hint, GameData.get_card_display_name(fused), GameData.get_card_description(fused)]
 	if card.has("play_top") or card.has("play_exhaust") or card.get("buffs",{}).has("exhaust_replay"):
-		sbody.text += "\nAuto-targets the lowest HP enemy. Skips X, HP costs and chained top plays."
+		sbody.text += "\nAuto-targets the lowest HP enemy. Skips X, HP costs and chained top plays. Ant costs still apply."
 	if card.has("delayed_damage"):
 		sbody.text += "\nHits at the start of your turn. If the target dies, hits the first living enemy."
 	if not turn_hint.is_empty():

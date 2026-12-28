@@ -778,4 +778,4 @@ func deck_hp_preview(_card: Dictionary, direction: int) -> String:
 	var gain := living_deck_gain()
 	if gain == 0 or direction <= 0:
 		return ""
-	return "Living Deck   %d/%d → %d/%d HP" % [hp, max_hp, hp + gain, max_hp + gain]
+	return "Living Deck   +%d Max HP" % gain

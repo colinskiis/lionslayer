@@ -468,7 +468,7 @@ func _relic_choice(rid: String) -> Button:
 	btn.accessibility_name = "Choose " + str(data.name)
 	var description: String = data.desc
 	if party and RunState.has_relic(rid):
-		description = "Already yours. Gain %d Max HP and heal %d instead." % [DUPLICATE_HP, DUPLICATE_HP]
+		description = "Already yours. Gain %d Max HP instead." % DUPLICATE_HP
 	btn.accessibility_description = description
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

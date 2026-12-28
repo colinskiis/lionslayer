@@ -82,8 +82,10 @@ const ENERGY_ART := preload("res://assets/art/icons/ui/hero_energy.png")
 const ENERGY_HEROES := ["tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo"]
 var _energy_hero := ""
 var _energy_art: TextureRect
+var _energy_disc := Panel.new()
 var _energy_orb: PanelContainer
 var _energy_label: Label
+var _ant_meter := preload("res://scripts/ui/AntBadge.gd").new()
 const CombatButton := preload("res://scripts/ui/CombatButton.gd")
 var _draw_btn: CombatButton
 var _discard_btn: CombatButton
@@ -172,6 +174,7 @@ func _build_layout() -> void:
 	allies.add_theme_constant_override("separation", 12)
 	_arena_row.add_child(allies)
 	player_view = FighterView.new()
+	player_view.has_ant_meter = true
 	allies.add_child(player_view)
 	_cub_slot = CenterContainer.new()
 	_cub_slot.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -210,6 +213,13 @@ func _build_layout() -> void:
 	_energy_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_energy_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_energy_orb.add_child(_energy_art)
+	# Keep the hero's outer frame around the same gold disc used on cards.
+	_energy_disc.custom_minimum_size = Vector2(50, 50)
+	_energy_disc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_energy_disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_energy_disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_energy_disc.add_theme_stylebox_override("panel", UITheme.resource_disc(50))
+	_energy_orb.add_child(_energy_disc)
 	var orb_center := CenterContainer.new()
 	orb_center.add_child(_energy_orb)
 	var log_button := Button.new()
@@ -238,7 +248,12 @@ func _build_layout() -> void:
 	_forecast.add_theme_constant_override("outline_size", 4)
 	_forecast.hide()
 	left_col.add_child(_forecast)
-	left_col.add_child(log_button)
+	_ant_meter.custom_minimum_size = Vector2(84, 72)
+	_ant_meter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_ant_meter.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ant_meter.tooltip_text = KeywordTooltip.KEYWORD_DEFS.Ants.desc
+	_ant_meter.hide()
+	left_col.add_child(_ant_meter)
 	left_col.add_child(orb_center)
 
 	_energy_label = Label.new()
@@ -290,14 +305,16 @@ func _build_layout() -> void:
 	_fuse_btn.text = "Merge pair"
 	_fuse_btn.pressed.connect(_choose_fusion)
 	_fuse_btn.add_child(_fuse_menu)
-	_fuse_menu.id_pressed.connect(_preview_fusion)
+	_fuse_menu.id_pressed.connect(_merge_from_menu)
 	UITheme.style_button(_fuse_btn, UITheme.COL_GOLD)
 	right_col.add_child(_fuse_btn)
 
 	# Anchor both actions even when the targeting controls appear.
 	var gap := CenterContainer.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.add_child(log_button)
 	gap.add_child(_cancel_aim_btn)
+	_cancel_aim_btn.visibility_changed.connect(func(): log_button.visible = not _cancel_aim_btn.visible)
 	right_col.add_child(gap)
 
 	_exhaust_label = Label.new()
@@ -342,7 +359,6 @@ func _build_layout() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 	add_child(_fusion)
-	_fusion.confirmed.connect(_confirm_fusion)
 	visibility_changed.connect(func():
 		if not is_visible_in_tree() and (_fusion.visible or not _dragging_card.is_empty()):
 			_cancel_targeting()
@@ -516,7 +532,7 @@ func _apply_start_of_combat_relics() -> void:
 		player_view.add_status("submerge", 2)
 		run_state.trigger_relic("reef_fin")
 	if run_state.hero_id == "anteater":
-		_buff_player("ants", 2)
+		_buff_player("ants", 3)
 	if run_state.has_relic("amber_ant") and run_state.hero_id == "anteater":
 		_buff_player("ants", 2)
 		run_state.trigger_relic("amber_ant")
@@ -868,9 +884,6 @@ func _bonus_ready(card: Dictionary, target: FighterView) -> bool:
 		"poison", "weak": return target != null and target.get_status(condition) > 0
 		_: return player_view.get_status(condition) > 0
 
-func _colony_ready(card: Dictionary) -> bool:
-	return card.has("colony") and player_view.get_status("ants") >= GameData.ANT_COST
-
 # Slots, rather than nodes or species, survive a network snapshot and distinguish twins.
 # The two histories are private to this hand. Combo clears each turn, Tooth each fight.
 func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
@@ -885,11 +898,17 @@ func _predator_bonus(card: Dictionary, target: FighterView) -> Dictionary:
 func _first_bite(card: Dictionary, target: FighterView) -> bool:
 	return target != null and card.get("type") == "attack" and run_state.has_relic("serrated_tooth") and enemies.find(target) not in _guardian_state.get("bitten", [])
 
+# For X-Ant cards, ant_cost is the minimum. Snapshot the full payment for
+# repeated effects and use the acting hero’s live balance for previews.
+func _ant_multiplier(card: Dictionary) -> int:
+	if not card.has("all_ants"): return 1
+	return int(card.get("ants_paid", player_view.get_status("ants")))
+
 func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dictionary = {}) -> int:
 	if not card.has("damage"):
 		return -1
 	var soar_bonus := player_view.get_status("soar") * 2
-	var dmg: float = float(int(card["damage"]) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
+	var dmg: float = float(int(card["damage"]) * _ant_multiplier(card) + player_view.get_status("strength") + soar_bonus + player_view.get_status("momentum"))
 	# Preview the Strength gained when paying. During resolution it is already in Strength.
 	if int(card.get("health_cost", 0)) > 0 and not _starter_triggers.has("paid_hp"):
 		dmg += player_view.get_status("bloodlust")
@@ -898,8 +917,6 @@ func _calc_card_damage(card: Dictionary, target: FighterView = null, bonus: Dict
 	if card.has("damage_per_bite"):
 		dmg += int(card.damage_per_bite) * Flow.bites_played(self)
 	dmg += int(card.get("damage_per_exhaust",0)) * exhaust_pile.size()
-	if _colony_ready(card):
-		dmg += int(card.colony.get("damage", 0))
 	if bonus.get("double", false):
 		dmg *= 2.0
 	if card.get("id") == "smiths_blow": dmg += player_view.block
@@ -953,13 +970,11 @@ func _calc_card_block(card: Dictionary, target: FighterView = null) -> int:
 		return target.get_status("poison") if target else -1
 	if not card.has("block"):
 		return -1
-	var blk: float = float(int(card["block"]) + player_view.get_status("dexterity"))
+	var blk: float = float(int(card["block"]) * _ant_multiplier(card) + player_view.get_status("dexterity"))
 	blk += Rivercoil.spiral_block(card, run_state.deck)
 	blk += int(_predator_bonus(card, target).get("block", 0))
 	if run_state.slash_active():
 		blk += int(card.get("slash_block", 0))
-	if _colony_ready(card):
-		blk += int(card.colony.get("block", 0))
 	if _is_partner_switch(card):
 		blk += int(card.get("relay_block", 0))
 	if player_view.get_status("frail") > 0:
@@ -967,6 +982,8 @@ func _calc_card_block(card: Dictionary, target: FighterView = null) -> int:
 	return maxi(0, int(floor(blk))) * (int(card.get("x_paid",energy)) if card.has("x_block") else 1)
 
 func _refresh_energy() -> void:
+	_ant_meter.visible = run_state.hero_id == "anteater"
+	if _ant_meter.visible: _ant_meter.set_count(player_view.get_status("ants"))
 	if _energy_hero != run_state.hero_id:
 		_energy_hero = run_state.hero_id
 		var index := maxi(0, ENERGY_HEROES.find(_energy_hero))
@@ -981,6 +998,7 @@ func _refresh_energy() -> void:
 		frame.filter_clip = true
 		_energy_art.texture = frame
 	_energy_art.self_modulate = Color("666477") if energy <= 0 else Color.WHITE
+	_energy_disc.self_modulate = _energy_art.self_modulate
 	_energy_label.text = "%d/%d" % [energy, max_energy]
 	_energy_label.add_theme_font_size_override("font_size", 22 if _energy_label.text.length() <= 3 else 17)
 	_energy_orb.accessibility_name = "Energy %d of %d" % [energy, max_energy]
@@ -989,7 +1007,7 @@ func _refresh_all_ui() -> void:
 	if secondary:
 		_newly_drawn_cards.clear()
 		return
-	if _fusion.visible and (not is_player_turn or combat_over or not _fusion.is_current(hand) or Flow.pick(self) != ""):
+	if _fusion.visible and (not is_player_turn or combat_over or Flow.pick(self) != ""):
 		_cancel_targeting()
 	player_view.update_ui()
 	var p_vuln := player_view.get_status("vulnerable") > 0
@@ -1135,8 +1153,6 @@ func _is_card_conditional_active(card: Dictionary, living: Array[FighterView]) -
 	match card.get("special"):
 		"replay": return _fetched_this_turn()
 		"pursuit": return living.any(func(e): return e.get_status("scent") > 0)
-	if card.has("colony"):
-		return _colony_ready(card)
 	if card.get("buffs", {}).has("crystal") and card.buffs.crystal + player_view.get_status("crystal") >= 3:
 		return true
 	if _is_partner_switch(card) and (card.has("relay_damage") or card.has("relay_block") or card.has("relay_draw")):
@@ -1288,10 +1304,11 @@ func _turn_hint(card: Dictionary) -> String:
 		return "Retrieve %d of %d cards" % [mini(11 - hand.size(), pool), pool]
 	if card.has("return_bites"):
 		return "Bites in Exhaust · %d" % Flow.exhausted_bites(self)
+	if card.has("all_ants"): return "X = %d Ants" % player_view.get_status("ants")
 	if Flow.is_x(card): return "X = %d Energy" % energy
 	if card.has("replicate"): return "%d of 6 copies made" % int(_guardian_state.get("copies",{}).get(card.id,0))
 	if card.has("play_top") and (run_state.has_relic("watchful_eye") or _guardian_state.has("reveal_top")) and not draw_pile.is_empty():
-		return ("Play " if Flow.eligible(draw_pile.back()) else "Cannot play ") + GameData.get_card_display_name(draw_pile.back())
+		return ("Play " if Flow.eligible(draw_pile.back()) and Flow.can_pay_ants(self, draw_pile.back()) else "Cannot play ") + GameData.get_card_display_name(draw_pile.back())
 	if card.get("hero") == "duo":
 		var hints := PackedStringArray()
 		if card.get("fetch", false):
@@ -1335,7 +1352,7 @@ func _hide_drag_source(widget: CardWidget) -> void:
 	widget.hide()
 
 func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
-	if input_blocked or not _fusion.slots.is_empty() or _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
+	if input_blocked or _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over or not widget.playable:
 		return
 	if Flow.pick(self) != "":
 		if widget.transform_target and Flow.pick(self) == "transform_hand":
@@ -1393,7 +1410,7 @@ func _drop_on_hand(point: Vector2) -> bool:
 	var slot := _ant_drop_slot(point)
 	if slot < 0: return false
 	var pair := _drag_pair(slot)
-	_show_fusion(pair)
+	_merge_selected(pair)
 	return true
 
 func _finish_card_drag(mpos: Vector2) -> void:
@@ -1472,7 +1489,7 @@ func _on_enemy_clicked(enemy: FighterView) -> void:
 		_play_card(card, enemy)
 
 func try_use_potion(potion_idx: int, from_global_pos: Vector2 = Vector2.ZERO) -> void:
-	if not _fusion.slots.is_empty() or Flow.pick(self) != "": return
+	if Flow.pick(self) != "": return
 	if _after_combo.is_valid() or _end_after_combo or not is_player_turn or combat_over:
 		return
 	if potion_idx < 0 or potion_idx >= run_state.potions.size():
@@ -1716,6 +1733,9 @@ func _show_play_cost(widget: CardWidget) -> void:
 	var card := widget.card_data
 	if Flow.is_x(card): return
 	var cost := _play_cost(card)
+	if card.has("ant_cost"):
+		widget._ant_badge.set_count(card.ant_cost, Flow.can_pay_ants(self, card), card.has("all_ants"))
+		if cost <= energy: widget._cost_label.add_theme_color_override("font_color", Color.WHITE)
 	if cost < card.cost:
 		widget._cost_label.text = str(cost)
 		if cost <= energy: widget._cost_label.add_theme_color_override("font_color", Color("69ff91"))
@@ -1736,7 +1756,7 @@ func _consume_attack_setup(end_turn := false) -> int:
 func _can_play_card(card: Dictionary) -> bool:
 	return (
 		is_player_turn and not combat_over and Flow.pick(self) == "" and Flow.available(self,card) and not bool(card.get("unplayable", false))
-		and _play_cost(card) <= energy and int(card.get("health_cost", 0)) < player_view.hp
+		and Flow.can_pay_ants(self, card) and _play_cost(card) <= energy and int(card.get("health_cost", 0)) < player_view.hp
 	)
 
 # Count actual plays once, even if Oracle's Mirror repeats the effects.
@@ -1800,7 +1820,7 @@ func _card_gifts(kind: String) -> void:
 func _choose_fusion() -> void:
 	var options := Flow.pairs(self)
 	if options.size() < 2:
-		_preview_fusion()
+		_merge_from_menu()
 		return
 	_fuse_menu.clear()
 	for slots in options:
@@ -1810,22 +1830,13 @@ func _choose_fusion() -> void:
 	var rect := _fuse_btn.get_screen_transform().origin
 	_fuse_menu.popup(Rect2i(Vector2i(rect) - Vector2i(_fuse_menu.size.x,0),_fuse_menu.size))
 
-func _preview_fusion(index := -1) -> void:
-	_show_fusion(Flow.pair(self, index))
+func _merge_from_menu(index := -1) -> void:
+	_merge_selected(Flow.pair(self, index))
 
-func _show_fusion(pair: Array) -> void:
+func _merge_selected(pair: Array) -> void:
 	_cancel_targeting()
-	if pair.is_empty() or input_blocked or not is_player_turn or combat_over: return
-	if not Flow.pick(self).is_empty() or _after_combo.is_valid() or _end_after_combo: return
+	if input_blocked or pair.is_empty(): return
 	_keyword_tooltip.hide_tooltip()
-	_fusion.present(pair, hand, Flow.fused(hand[pair[0]], hand[pair[1]]))
-
-func _confirm_fusion() -> void:
-	var pair := _fusion.slots
-	if input_blocked or pair.is_empty() or not _fusion.is_current(hand):
-		_fusion.clear()
-		return
-	_fusion.clear()
 	_fuse_pair(pair[0], pair[1])
 
 func _fuse_pair(index := -1, second := -1) -> void:
@@ -1868,7 +1879,7 @@ func _hunts_vulnerable(card: Dictionary, target: FighterView) -> bool:
 func _play_card(card: Dictionary, target: FighterView, automatic := false) -> void:
 	var cost := 0 if automatic else _play_cost(card)
 	var hand_index := hand.find_custom(func(entry): return is_same(entry, card))
-	if hand_index < 0 or (not automatic and not _can_play_card(card)):
+	if hand_index < 0 or not (Flow.can_pay_ants(self, card) if automatic else _can_play_card(card)):
 		return
 	if network and not network.hosting:
 		network.request_action("card", hand_index, enemies.find(target))
@@ -1879,6 +1890,11 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 			_hand_widgets[hand_index].modulate = Color(1.2, 0.92, 0.55, 0.62)
 		return
 	energy -= cost
+	if card.has("ant_cost"):
+		var paid: int = player_view.get_status("ants") if card.has("all_ants") else card.ant_cost
+		if card.has("all_ants"): card.ants_paid = paid
+		player_view.add_status("ants", -paid)
+		CombatVFX.march(self, player_view.get_impact_center(), paid, card.type == "skill")
 	if Flow.is_x(card): card.x_paid = cost
 	if cost > 0:
 		_animate_energy_change(-cost)
@@ -1958,11 +1974,16 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 	Blessings.refill(self)
 
 	card.erase("x_paid")
+	card.erase("ants_paid")
 	if card.has("grow_damage"): card.damage += card.grow_damage
 	var free_plays: Array = _guardian_state.get("free_plays",[])
 	_guardian_state.erase("free_plays")
 	for next in free_plays:
 		if combat_over or _living_enemies().is_empty(): break
+		# A repeated top-deck effect may have queued more than we can afford.
+		if not Flow.can_pay_ants(self, next):
+			draw_pile.append(next)
+			continue
 		_play_free(next)
 	Flow.trim(self)
 
@@ -2212,11 +2233,6 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 			energy += 1
 			run_state.trigger_relic("stampede_horn")
 
-	# All targets use the same pool. Spend once, before this card recruits.
-	if _colony_ready(card):
-		player_view.add_status("ants", -GameData.ANT_COST)
-		CombatVFX.march(self, player_view.get_impact_center(), GameData.ANT_COST, card.colony.has("block"))
-
 	if card.get("cleanse", false):
 		for status in Rivercoil.CLEANSE:
 			player_view.add_status(status, -player_view.get_status(status))
@@ -2345,7 +2361,7 @@ func _resolve_soar() -> void:
 		player_view.gain_block(mini(5, player_view.get_status("soar")))
 
 func _on_end_turn_pressed() -> void:
-	if not _fusion.slots.is_empty() or combat_over or Flow.pick(self) != "" or not (is_player_turn or turn_ready):
+	if combat_over or Flow.pick(self) != "" or not (is_player_turn or turn_ready):
 		return
 	if _combo_active() or _after_combo.is_valid():
 		_end_after_combo = true
@@ -2766,7 +2782,6 @@ func _victory_relics() -> Array[String]:
 	run_state.hp = player_view.hp
 	run_state.state_changed.emit()
 	var ids: Array[String] = []
-	if run_state.has_relic("ivory_heart"): ids.append("ivory_heart")
 	ids.append_array(Blessings.victory_relics(self))
 	for id in ["savage_fang", "crimson_vial", "hunters_compass"]:
 		if run_state.has_relic(id): ids.append(id)
@@ -2775,7 +2790,6 @@ func _victory_relics() -> Array[String]:
 func _apply_victory_relic(id: String) -> void:
 	run_state.trigger_relic(id)
 	match id:
-		"ivory_heart": _award_max_hp(1, GameData.RELICS[id].name)
 		"savage_fang": player_view.heal_hp(6)
 		"crimson_vial": player_view.heal_hp(3)
 		"hunters_compass": run_state.add_gold(15)
@@ -3016,16 +3030,6 @@ func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible or input_blocked:
-		return
-	if not _fusion.slots.is_empty():
-		if event is InputEventKey:
-			if event.pressed and not event.echo:
-				if event.keycode == KEY_ESCAPE: _fusion.clear()
-				elif event.keycode in [KEY_ENTER, KEY_KP_ENTER]: _confirm_fusion()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			_fusion.clear()
-			get_viewport().set_input_as_handled()
 		return
 	if not combat_over and Flow.pick(self) != "":
 		if Flow.pick(self) == "transform_hand" and event is InputEventKey and event.pressed and not event.echo:

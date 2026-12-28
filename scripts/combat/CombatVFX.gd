@@ -12,7 +12,7 @@ var _march_size := 0
 static func march(parent: Control, center: Vector2, count: int, defending: bool) -> void:
 	var fx := CombatVFX.new()
 	fx._kind = "guard" if defending else "march"
-	fx._march_size = count
+	fx._march_size = mini(count, 12)
 	fx._duration = .72
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx.z_index = 75
@@ -23,7 +23,7 @@ func _draw_march(p: float) -> void:
 	var home := _kind == "guard"
 	var direction := -1 if home else 1
 	for i in _march_size:
-		var t := (p - .045 * i) / .82
+		var t := (p - minf(.045, .18 / maxi(1, _march_size - 1)) * i) / .82
 		if t <= 0 or t >= 1:
 			continue
 		var stride := sin(t * TAU * 7)

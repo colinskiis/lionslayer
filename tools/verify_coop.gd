@@ -36,7 +36,8 @@ func _prepare_opener(test_balance: bool) -> void:
 			run.set_relic_counter("kings_weakness",1)
 	if slot == 1:
 		run.add_relic("cursed_fang")
-		if not test_balance: run.add_relic("ivory_heart")
+		if not test_balance:
+			run.add_relic("golden_seed")
 	if test_balance and count == 2:
 		run.deck.clear()
 		for id in (["bleed_slash", "bleed_slash"] if host else ["serrated_bite", "shark_coral_cut", "shark_defend", "shark_strike", "shark_hunting_run"]):
@@ -187,7 +188,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		var blessing = main._blessing_screen
 		assert(blessing.guardian_for(run.act_index, blessing.guide_index).giver == "Kazi")
 		assert(gifts.matches_giver(blessing.offers, "Kazi"))
-		var option = gifts.catalog("Kazi").filter(func(o): return o.id == ("ivory_wall" if host else "light")).front()
+		var option = gifts.catalog("Kazi").filter(func(o): return o.id == ("ivory_wall" if host else ("carve" if slot == 1 and not test_balance else "light"))).front()
 		# Inject deterministic fixtures after the choice, before automatic map sync.
 		blessing.finished.disconnect(main._open_map)
 		blessing.finished.connect(_prepare_opener.bind(test_balance), CONNECT_ONE_SHOT)
@@ -196,6 +197,11 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		if host:
 			blessing.preview.accept.pressed.emit()
 			assert(run.has_relic("gift_ivory_wall"))
+		elif option.id == "carve":
+			var base_max = run.max_hp
+			blessing.picker._toggle(0)
+			blessing.picker._confirm.pressed.emit()
+			assert(run.has_relic("ivory_heart") and run.max_hp == base_max + 4 and run.deck[0].upgraded)
 		else:
 			var initial = run.deck.size()
 			var picker = blessing.picker
@@ -233,7 +239,7 @@ func _test() -> void:
 	var before_tusk = run.hp
 	var pulses := []
 	run.relic_triggered.connect(func(id):
-		if id == "ivory_heart": pulses.append(id))
+		if id == "golden_seed": pulses.append(id))
 	if count == 3:
 		assert(run.knows_path() and not run.mystery_chests.is_empty())
 		print("SHARED PATH PASS")
@@ -340,9 +346,9 @@ func _test() -> void:
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
 	assert(main._reward_screen.offer.cards.size() == 3)
-	assert(pulses.size() == (1 if slot == 1 else 0))
+	assert(pulses.size() == int(slot == 1))
 	if slot == 1:
-		assert(run.max_hp == before_max + 1)
+		assert(run.max_hp == before_max and run.relic_counters.golden_seed == 5)
 		print("GUEST VICTORY RELIC PASS")
 	var hp = run.hp
 	main._reward_screen.finished.emit(false)
@@ -652,7 +658,7 @@ func _check_shared_scent() -> void:
 		while not screen.teammates.all(func(m): return m.turn_ready): await process_frame
 		assert(enemy.hp == 500 - 7 - 17 - 11 - 16 and enemy.get_status("scent") == 2)
 		for member in screen.teammates:
-			assert(member.player_view.get_status("ants") == (1 if member.run_state.hero_id == "anteater" else 0))
+			assert(member.player_view.get_status("ants") == (2 if member.run_state.hero_id == "anteater" else 0))
 			assert(member.player_view.get_status("plating") == 0)
 		await _play_named("armadillo_overlapping_scales")
 		await _play_named("armadillo_geode")
@@ -674,7 +680,7 @@ func _check_shared_scent() -> void:
 		for i in 5: ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
 		net._publish()
 		while not ant.turn_ready: await process_frame
-		assert(ant.energy == 0 and ant.player_view.block == 19 and ant.player_view.get_status("ants")==9)
+		assert(ant.energy == 0 and ant.player_view.block == 19 and ant.player_view.get_status("ants")==11)
 		assert(ant.hand.any(func(c): return c.has("spectral")))
 		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
 		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
@@ -692,6 +698,17 @@ func _check_shared_scent() -> void:
 		assert(ant.hand.size() == 1 and ant.hand.front().name == "Tunnel Collapse" and ant.hand.front().damage == 24)
 		assert(ant.player_view.get_status("colony_instinct") == 1 and screen.player_view.get_status("colony_instinct") == 0)
 		print("GUEST COLONY INSTINCT PASS")
+		ant._on_end_turn_pressed()
+		ant.hand.assign([data.make_card_instance("overrun"), data.make_card_instance("royal_nursery"),
+			data.make_card_instance("living_fortress", true)])
+		ant.energy = 3
+		var hp_before_swarm = enemy.hp
+		net._publish()
+		while not ant.turn_ready: await process_frame
+		assert(enemy.hp == hp_before_swarm - 33 and ant.player_view.block == 43)
+		assert(ant.energy == 0 and ant.player_view.get_status("ants") == 0)
+		assert(screen.player_view.get_status("ants") == 0 and screen.player_view.block == 24 and screen.energy == 1)
+		print("GUEST X ANT COSTS PASS")
 		# Send a new hand to this guest while the other seats wait.
 		ant._on_end_turn_pressed() # Undo ready so the guest can play the new hand.
 		ant._starter_triggers.clear() # The spectral copy already Exhausted in the previous test.
@@ -726,11 +743,11 @@ func _check_shared_scent() -> void:
 		assert(run.deck.size() == 6 and screen.draw_pile.size() == 2)
 		assert(screen.draw_pile.all(func(c): return c.id == "anteater_shale_coat" and c.upgraded))
 		print("GUEST LIVING DECK PASS")
-		assert(screen.player_view.get_status("ants") == 2 and enemy.get_status("scent") == 2)
+		assert(screen.player_view.get_status("ants") == 3 and screen._ant_meter.count == 3 and enemy.get_status("scent") == 2)
 		await _play_named("split_patrol")
-		assert(screen.player_view.get_status("ants") == 4 and enemy.hp == 465)
+		assert(screen.player_view.get_status("ants") == 5 and enemy.hp == 465)
 		await _play_named("tongue_snap")
-		assert(screen.player_view.get_status("ants") == 1 and enemy.hp == 449)
+		assert(screen.player_view.get_status("ants") == 2 and enemy.hp == 449)
 		await _play_named("feast_below")
 		await _guest_pick("compress","anteater_defend")
 		assert(screen.energy == 2) # Split Patrol and Feast Below each cost one of four Energy.
@@ -742,17 +759,15 @@ func _check_shared_scent() -> void:
 		var drop: Vector2 = target.get_global_transform() * (target.size * 0.5)
 		screen._on_card_pressed(source, source.get_global_transform() * (source.size * 0.5))
 		screen._finish_card_drag(drop)
-		assert(screen._fusion.slots == [7, 8] and not net.pending)
-		screen._fusion.accept.pressed.emit()
+		assert(net.pending and not screen._fusion.visible)
 		while net.pending: await process_frame
 		assert(screen.hand[7].name == "Moss Queen")
 		await _play_named("anteater_moss_mantle")
-		assert(screen.energy == 5 and screen.player_view.get_status("ants") == 9)
+		assert(screen.energy == 5 and screen.player_view.get_status("ants") == 11 and screen._ant_meter.count == 11)
 		screen._fuse_pair(1)
 		while net.pending: await process_frame
 		assert(screen.hand[1].name=="United Shield" and screen._fuse_btn.visible)
 		screen._fuse_btn.pressed.emit()
-		screen._fusion.accept.pressed.emit()
 		while net.pending: await process_frame
 		assert(screen.hand.size() == 5 and not screen._fuse_btn.visible)
 		await _play_named("tiger_open_season")
@@ -772,6 +787,17 @@ func _check_shared_scent() -> void:
 		screen._fuse_pair()
 		while net.pending: await process_frame
 		assert(screen.hand.size() == 1 and screen.hand.front().damage == 24)
+		screen._on_end_turn_pressed()
+		while net.pending or not screen.hand.any(func(c): return c.id == "overrun"): await process_frame
+		assert(screen._hand_widgets[0]._ant_badge._number.text == "X" and screen._ant_meter.count == 11)
+		var hp_before_swarm = enemy.hp
+		await _play_named("overrun")
+		assert(enemy.hp == hp_before_swarm - 33 and screen._ant_meter.count == 0 and screen.energy == 2)
+		assert(not screen._can_play_card(screen.hand.back()))
+		await _play_named("royal_nursery")
+		assert(screen._ant_meter.count == 6 and screen._can_play_card(screen.hand.back()))
+		await _play_named("living_fortress")
+		assert(screen._ant_meter.count == 0 and screen.player_view.block == 43 and screen.energy == 0)
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "deep_roots"): await process_frame
 		for id in ["deep_roots","bloodlust","blood_pact","anteater_blood_pool","anteater_red_eclipse"]:
