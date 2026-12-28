@@ -507,7 +507,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "deadly_toxin", "name": "Last Laugh", "hero": "chimp", "type": "attack", "rarity": "rare",
-			"cost": 2, "target": "enemy", "art": ART_CARD + "card_venom.png",
+			"cost": 1, "target": "enemy", "art": ART_CARD + "card_venom.png",
 			"damage": 15, "damage_per_discard": 7,
 			"upgrade": {"damage": 20, "damage_per_discard": 9}
 		},
@@ -997,12 +997,12 @@ func _init_cards() -> void:
 		{
 			"id": "split_the_mound", "name": "Split the Mound", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "all_enemies", "art": ART_CARD + "moundwarden_split_the_mound.png",
-			"damage": 7, "exhaust_top": 1, "upgrade": {"damage": 10},
+			"damage": 5, "exhaust_top": 1, "upgrade": {"damage": 8},
 		},
 		{
 			"id": "grub_hunt", "name": "Grub Hunt", "hero": "anteater", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "moundwarden_grub_hunt.png",
-			"damage": 8, "heal": 4, "exhaust": true, "upgrade": {"damage": 11, "heal": 6},
+			"damage": 6, "heal": 4, "exhaust": true, "upgrade": {"damage": 9, "heal": 6},
 		},
 		{
 			"id": "hollow_log", "name": "Hollow Log", "hero": "anteater", "type": "skill", "rarity": "common",
@@ -1033,7 +1033,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "deep_roots", "name": "Deep Roots", "hero": "anteater", "type": "power", "rarity": "uncommon",
-			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_deep_forage.png",
+			"cost": 2, "target": "self", "art": ART_CARD + "moundwarden_deep_forage.png",
 			"buffs": {"deep_roots": 1}, "upgrade": {"buffs": {"deep_roots": 2}},
 		},
 		{
@@ -1053,8 +1053,8 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "dig_in", "name": "Dig In", "hero": "anteater", "type": "skill", "rarity": "uncommon",
-			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_dig_in.png",
-			"play_exhaust": true, "upgrade": {"cost": 0},
+			"cost": 2, "target": "self", "art": ART_CARD + "moundwarden_dig_in.png",
+			"play_exhaust": true, "upgrade": {"cost": 1},
 		},
 		{
 			"id": "pay_in_blood", "name": "Pay in Blood", "hero": "anteater", "type": "skill", "rarity": "uncommon",
@@ -1064,7 +1064,7 @@ func _init_cards() -> void:
 		},
 		{
 			"id": "feast_below", "name": "Feast Below", "hero": "anteater", "type": "skill", "rarity": "rare",
-			"cost": 0, "target": "self", "art": ART_CARD + "moundwarden_feast_below.png",
+			"cost": 1, "target": "self", "art": ART_CARD + "moundwarden_feast_below.png",
 			"compress": true, "exhaust": true, "upgrade": {"draw": 1},
 		},
 		{
