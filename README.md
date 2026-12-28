@@ -205,7 +205,7 @@ Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and hi
 Python has ten reward cards in each build. Mix them freely.
 
 - **Constrict** reduces the enemy’s next Attack. Constrict 6 on a 5 × 3 attack prevents 6 total damage, leaving hits of 0, 4 and 5. It waits through non-attacking moves. Golden Spiral counts copies that apply Constrict in your permanent deck.
-- **Shed** evolves a card when you play it. Young Fang grows from 8 to 13 to 20 damage. Quick Molt and Rebirth advance Shed cards in hand and in the draw and discard piles. **Rebirth** then draws 3 cards and Exhausts. It costs 1 Energy, or 0 upgraded. River Shrine grants Block each time a card evolves, as does Opal Husk. Forms reset after combat.
+- **Shed** evolves a card when you play it. Young Fang grows from 10 to 15 to 22 damage. Quick Molt and Rebirth advance Shed cards in hand and in the draw and discard piles. **Rebirth** then draws 3 cards and Exhausts. It costs 1 Energy, or 0 upgraded. River Shrine grants Block each time a card evolves, as does Opal Husk. Forms reset after combat.
 - **Venom** builds Poison. Venom Drop applies 2 Poison (4 upgraded) and 1 Weak. Toxic Whirlpool deals 8 damage and applies 2 Poison to each enemy. Emerald Moon stops enemy Poison from decreasing. Contagion spreads the printed Poison of single-target cards once to every enemy. Damage, Weak and Distill still affect only the selected target. Antivenom grants Block equal to that enemy’s Poison and Exhausts.
 
 In co-op, Constrict protects each player and expires after the entire enemy attack. Emerald Moon preserves the party’s shared Poison. Contagion, Shed, Block and reshuffle bonuses belong to the player who triggered them.
