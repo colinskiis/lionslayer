@@ -240,6 +240,27 @@ static func run_all(bot):
 	assert(s.checkpoint() == after_dredge)
 	tests.append("Dredge restores its random sample without replacement")
 
+	# A Shark left with only Taste of Iron cannot attack. Sun Vessel and
+	# Resting Stone used to outgrow the enemy's damage forever (2306782068).
+	bot._scenario("shark", ["royal_lion_guard"], ["shark_taste_of_iron"],
+		["sun_vessel", "resting_stone", "second_sunrise"])
+	f.draw_pile.clear()
+	f.discard_pile.clear()
+	f.player_view.gain_block(100)
+	choose.apply({"kind":"end"})
+	assert(f.turn_number == 2 and f._guardian_state.get("stalled_rounds", 0) == 0)
+	for i in 9: choose.apply({"kind":"end"})
+	assert(f.enemies[0].get_status("ritual") == 0)
+	var stalled = s.checkpoint()
+	choose.apply({"kind":"end"})
+	assert(f.enemies[0].get_status("ritual") == 1)
+	s.resume(stalled)
+	for i in 60:
+		if f.combat_over: break
+		choose.apply({"kind":"end"})
+	assert(f.combat_over and f.player_view.dead)
+	tests.append("Sun Vessel and Resting Stone stalemate ends, even across a checkpoint")
+
 	bot.config.allies = ["chimp","eagle","python"]
 	bot._party(["tiger"]+bot.config.allies)
 	bot._scenario("tiger",["lioness_scout"],[],[])
@@ -250,6 +271,28 @@ static func run_all(bot):
 	s.resume(together)
 	assert(s.checkpoint() == together and f.enemies[0] == f.teammates[2].enemies[0])
 	tests.append("four-seat joint turn, shared enemies and private hands")
+
+	for i in 9:
+		for member in s.party(): member.player_view.gain_block(100)
+		choose.apply({"kind":"end"})
+	assert(f.enemies[0].get_status("ritual") == 0)
+	f.teammates[2]._receive_party_damage(1,true)
+	for member in s.party(): member.player_view.gain_block(100)
+	choose.apply({"kind":"end"})
+	assert(f._guardian_state.stalled_rounds == 0)
+	for i in 10:
+		# Healing and losing the same HP again must not restart the clock.
+		if i % 2 == 0: f.teammates[2]._heal_player(1)
+		else: f.teammates[2]._receive_party_damage(1,true)
+		for member in s.party(): member.player_view.gain_block(100)
+		choose.apply({"kind":"end"})
+	assert(f.enemies[0].get_status("ritual") == 1)
+	assert(s.party().all(func(m):return m._guardian_state.stalled_rounds == 10))
+	f.enemies[0].receive_damage(1,true)
+	choose.apply({"kind":"end"})
+	assert(f._guardian_state.stalled_rounds == 0 and f.enemies[0].get_status("ritual") == 1)
+	s.resume(together)
+	tests.append("one stall count per party, reset only by a new HP low on either side")
 
 	var chimp = f.teammates[0]
 	var python = f.teammates[2]

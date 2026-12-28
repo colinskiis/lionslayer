@@ -1139,7 +1139,7 @@ func _sync(data: Array) -> void:
 				local.victory_active = true
 		elif new_turn:
 			local._animate_card_draw(local.hand.duplicate())
-			local._show_turn_banner("YOUR TURN")
+			local._show_player_turn_banner()
 		elif not local.is_player_turn and not local.turn_ready:
 			local._show_turn_banner("TURN ENDED")
 	else:

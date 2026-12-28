@@ -196,6 +196,8 @@ The Anteater starts with one **Shield Ants** and one **Tunnel Ants**. **Moss Ant
 * **Sun Vessel** carries unused Energy into your next turn. **Resting Stone** grants 3 Block per unspent Energy at turn end.
 * **Second Sunrise** gives the party one extra turn after turn 1, before the enemies act. Keep your Block and start with 1 base Energy. Multiple owners still grant just one extra turn.
 
+If ten full rounds pass without a hero, Slash or an enemy ending a round at a new combat low for HP, the fight is stalled. Each living enemy gains 1 Ritual after that round and each further stalled round. Reaching a new low resets the ten-round count. Bonus turns do not count as full rounds.
+
 ### Rivercoil the Python
 
 Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot draws two cards and grants 1 Energy on the first reshuffle of each combat.

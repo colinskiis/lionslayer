@@ -45,6 +45,7 @@ var cards_played_this_turn: int = 0
 var last_partner: String = ""
 var _starter_triggers := {}
 var _guardian_state := {}
+const STALEMATE_ROUNDS := 10
 var _partner_label := Label.new()
 var _climb_counter_used: bool = false
 var is_player_turn: bool = false
@@ -452,6 +453,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 	for member in party:
 		member._apply_start_of_combat_relics()
 		member._start_player_turn()
+	_track_round_progress()
 
 func _add_living_deck_copy() -> void:
 	# Equal odds per Ant type, even if the deck already contains duplicates.
@@ -818,8 +820,14 @@ func _start_player_turn(extra := false) -> void:
 		_lighting = create_tween()
 		_lighting.tween_property(_bg_rect, "modulate", Color.WHITE, 1.1)
 	else:
-		_show_turn_banner("EXTRA TURN" if extra else "YOUR TURN")
+		_show_player_turn_banner(extra)
 	_refresh_all_ui()
+
+func _show_player_turn_banner(extra := false) -> void:
+	if _guardian_state.get("stalled_rounds", 0) == STALEMATE_ROUNDS:
+		_show_turn_banner("STALEMATE · ENEMIES GAIN RITUAL", 1.5)
+	else:
+		_show_turn_banner("EXTRA TURN" if extra else "YOUR TURN")
 
 func _ensure_draw() -> void:
 	if draw_pile.is_empty() and not discard_pile.is_empty():
@@ -2510,6 +2518,34 @@ func _clear_scent() -> void:
 	for enemy in enemies:
 		enemy.add_status("scent", -enemy.get_status("scent"))
 
+# Sample once at setup and after each full enemy turn. Only a new HP low
+# counts, so healing and taking the same damage cannot reset the clock.
+func _track_round_progress() -> void:
+	var party := [self] + teammates
+	var hp: Array[int] = []
+	for member in party:
+		hp.append(member.player_view.hp)
+		hp.append(member.run_state.cub_hp)
+	for enemy in enemies:
+		hp.append(enemy.hp + enemy.get_reserve_hp())
+	var lows: Array = _guardian_state.get("hp_lows", [])
+	if lows.size() != hp.size():
+		_guardian_state.hp_lows = hp
+		return
+	var rounds := int(_guardian_state.get("stalled_rounds", 0)) + 1
+	for i in hp.size():
+		if hp[i] < lows[i]:
+			lows[i] = hp[i]
+			rounds = 0
+	for member in party:
+		member._guardian_state.stalled_rounds = rounds
+		if rounds >= STALEMATE_ROUNDS:
+			member._entries.append("Stalemate · enemies gain 1 Ritual")
+	# Stacking Ritual eventually outpaces even Sun Vessel + Resting Stone.
+	if rounds >= STALEMATE_ROUNDS:
+		for enemy in _living_enemies():
+			enemy.add_status("ritual", 1)
+
 func _run_enemy_turns() -> void:
 	_clear_scent()
 	var generation := _combat_generation
@@ -2575,6 +2611,7 @@ func _run_enemy_turns() -> void:
 			return
 
 	if not combat_over:
+		_track_round_progress()
 		if vulnerable_at_start:
 			player_view.decay_debuffs(["vulnerable"])
 		player_view.decay_debuffs(["climb", "submerge"])
