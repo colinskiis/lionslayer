@@ -262,12 +262,18 @@ func _run_checks() -> void:
 			var per_wolf := 3 if id == "pack_rush" else 5
 			for upgraded in [false, true]:
 				var attack = gd.make_card_instance(id, upgraded)
-				var amount: int = attack.damage + 7 * per_wolf
+				var base_damage := (10 if upgraded else 7) if id == "pack_rush" else (24 if upgraded else 19)
+				var amount := base_damage + 7 * per_wolf
 				var text := "+%d damage per Pack." % per_wolf
 				if text not in gd.get_card_description(attack) or text not in gd.get_card_description_bbcode(attack):
 					errors.append(id + " Pack description")
 				if wolf._attack_preview(attack, wolf.enemies[0]) != str(amount):
 					errors.append(id + " Pack damage preview")
+		for upgraded in [false, true]:
+			var howl = gd.make_card_instance("lone_howl", upgraded)
+			var hunt = gd.make_card_instance("wolf_gathering_hunt", upgraded)
+			if howl.block != (9 if upgraded else 6) or hunt.damage != (20 if upgraded else 15):
+				errors.append("Lone Howl Block or Gathering Hunt damage")
 		wolf.stop_combat()
 		print("   Checking the Anteater unlock, Living Deck, and HP-cost cards...")
 		_check_anteater(main, gd, rs, comp, errors)

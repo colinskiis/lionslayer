@@ -844,9 +844,9 @@ func _check_party_balance() -> void:
 				assert(player.get_status("pack") == 1)
 				player.add_status("pack", 2)
 				await _play_named("pack_rush")
-				assert(target.hp == 286)
+				assert(target.hp == 284)
 				await _play_named("alpha_pounce")
-				assert(target.hp == 256 and player.get_status("pack") == 3)
+				assert(target.hp == 250 and player.get_status("pack") == 3)
 				assert(screen.teammates.all(func(m): return m.player_view.get_status("pack") == 0))
 				print("WOLF PACK PASS")
 			if turn == 4: break

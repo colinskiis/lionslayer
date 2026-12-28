@@ -790,8 +790,8 @@ func _init_cards() -> void:
 		{
 			"id": "lone_howl", "name": "Lone Howl", "hero": "wolf", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_roar.png",
-			"block": 4, "buffs": {"pack": 1}, "draw": 1,
-			"upgrade": {"block": 6, "buffs": {"pack": 2}, "draw": 1}
+			"block": 6, "buffs": {"pack": 1}, "draw": 1,
+			"upgrade": {"block": 9, "buffs": {"pack": 2}, "draw": 1}
 		},
 		{
 			"id": "frost_bite", "name": "Frost Bite", "hero": "wolf", "type": "attack", "rarity": "common",
@@ -802,14 +802,14 @@ func _init_cards() -> void:
 		{
 			"id": "pack_rush", "name": "Pack Rush", "hero": "wolf", "type": "attack", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_pounce.png",
-			"damage": 5, "hits": 1, "special": "pack_burst",
-			"upgrade": {"damage": 8}
+			"damage": 7, "hits": 1, "special": "pack_burst",
+			"upgrade": {"damage": 10}
 		},
 		{
 			"id": "stalk_prey", "name": "Stalk Prey", "hero": "wolf", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "enemy", "art": ART_CARD + "card_dodge.png",
-			"debuffs": {"weak": 2}, "delayed_damage": 10,
-			"upgrade": {"delayed_damage": 15}
+			"debuffs": {"weak": 2}, "delayed_damage": 14,
+			"upgrade": {"delayed_damage": 19}
 		},
 		{
 			"id": "hamstring", "name": "Hamstring", "hero": "wolf", "type": "attack", "rarity": "common",
@@ -862,8 +862,8 @@ func _init_cards() -> void:
 		{
 			"id": "alpha_pounce", "name": "Alpha Pounce", "hero": "wolf", "type": "attack", "rarity": "rare",
 			"cost": 2, "target": "enemy", "art": ART_CARD + "card_berserk.png",
-			"damage": 15, "hits": 1, "special": "alpha_pack_burst",
-			"upgrade": {"damage": 20}
+			"damage": 19, "hits": 1, "special": "alpha_pack_burst",
+			"upgrade": {"damage": 24}
 		},
 		{
 			"id": "bloodmoon_howl", "name": "Bloodmoon Howl", "hero": "wolf", "type": "power", "rarity": "rare",
