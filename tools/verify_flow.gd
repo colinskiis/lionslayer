@@ -346,7 +346,7 @@ func _check_foresight() -> void:
 	check(fight._draw_btn.face_card.id == "eagle_strike", "Face-up prepared card")
 	var hp: int = fight.enemies[0].hp
 	_play()
-	check(fight.energy == 0 and fight.enemies[0].hp < hp and fight._draw_btn.face_card.is_empty(), "Free play must remove the shown card")
+	check(fight.energy == 1 and fight.enemies[0].hp < hp and fight._draw_btn.face_card.is_empty(), "Free play must remove the shown card")
 	_start("eagle", ["eagle_tailwind"])
 	fight.draw_pile.append(data.make_card_instance("eagle_tailwind"))
 	_play()

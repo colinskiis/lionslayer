@@ -692,7 +692,7 @@ func _init_cards() -> void:
 		{
 			"id": "kelp_armor", "name": "Kelp Armor", "hero": "shark", "type": "skill", "rarity": "common",
 			"cost": 1, "target": "self", "art": ART_CARD + "card_thorns.png",
-			"block": 7, "buffs": {"thorns": 2},
+			"block": 7, "buffs": {"thorns": 1},
 			"upgrade": {"block": 10}
 		},
 		{
