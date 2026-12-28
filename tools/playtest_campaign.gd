@@ -1003,6 +1003,12 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		if combat._trail_bond_ready():
 			requested_draw += 1
 	var draw := mini(requested_draw, mini(11 - combat.hand.size(), combat.draw_pile.size() + combat.discard_pile.size()))
+	# Two United Shields can redraw each other forever. If there is
+	# nothing else to draw, score the Block and other triggers alone.
+	if draw > 0 and card.id == "anteater_shale_coat" and card.has("draw"):
+		var available: Array = combat.draw_pile + combat.discard_pile
+		if available.all(func(c): return c.id == "anteater_shale_coat" and c.has("draw")):
+			draw = 0
 	var cost: int = combat._play_cost(card)
 	var gain := int(card.get("gain_energy", 0)) + int(combo.get("energy", 0))
 	var energy_after: int = combat.energy - cost + gain

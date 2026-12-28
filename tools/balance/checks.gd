@@ -394,6 +394,18 @@ static func _policy_checks(bot) -> void:
 		bot.theme_cards = [pair[1]]
 		assert(bot._draft_value(fight.hand[0]) > bot._draft_threshold())
 	bot.theme_cards = []
+	bot._scenario("anteater", foe, ["anteater_shale_coat","anteater_shale_coat"], [])
+	bot.run.relics.clear()
+	fight._fuse_pair()
+	var shield = fight.hand[0]
+	fight.draw_pile.clear()
+	fight.discard_pile.assign([shield.duplicate(true)])
+	fight.energy = 2
+	var enemies = fight._living_enemies()
+	var loop_score = bot._combat_value(shield, null, enemies, 200, 0.0)
+	assert(loop_score < 0.65 and bot._combat_value(shield, null, enemies, 200, 10.0) > 0.65)
+	fight.discard_pile.append(bot.data.make_card_instance("anteater_strike"))
+	assert(bot._combat_value(shield, null, enemies, 200, 0.0) > loop_score)
 	bot._scenario("eagle", foe, ["eagle_tailwind"], [])
 	bot.run.relics.clear()
 	var score := func():
