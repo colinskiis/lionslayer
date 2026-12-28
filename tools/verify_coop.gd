@@ -494,10 +494,16 @@ func _check_predators() -> void:
 		assert(shark.Flow.bites_played(shark) == 3 and screen.Flow.bites_played(screen) == 0)
 		assert(shark.draw_pile.is_empty() and shark.exhaust_pile.map(func(card): return card.id) == ["shark_dredge","blood_trail"])
 		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 6).size() == 6)
+		var power = root.get_node("GameData").make_card_instance("tiger_unstoppable")
+		screen.hand.append(power)
+		screen._play_card(power,null)
+		var initial_block = screen.player_view.block
 		# Shark attacks cannot prime the Tiger's Combo.
 		for damage in [7, 18]:
 			assert(screen._calc_hit_damage(screen.hand[0], enemy) == damage)
 			screen._play_card(screen.hand[0], enemy)
+			assert(screen.player_view.block == initial_block + (3 if damage == 18 else 0))
+		assert(shark.player_view.block == 8 and shark.player_view.get_status("unstoppable") == 0)
 		assert(enemy.hp == 37)
 		print("TIGER COMBO PASS")
 		# Queue both players' setups. Only the guest spends theirs.
@@ -588,29 +594,36 @@ func _check_python_guest() -> void:
 		var guest = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
 		var data = root.get_node("GameData")
 		guest.hand.append(data.make_card_instance("python_briar"))
+		guest.hand.append(data.make_card_instance("python_aurora",true))
+		guest.draw_pile.append(data.make_card_instance("python_snap"))
+		guest.draw_pile.append(data.make_card_instance("python_bend"))
 		guest.draw_pile.append(data.make_card_instance("python_gilt", true))
 		guest.discard_pile.append(data.make_card_instance("python_fire"))
 		net._publish()
 	if slot == 3:
-		while not screen.is_player_turn or net.pending or screen.hand.size() != 6: await process_frame
+		while not screen.is_player_turn or net.pending or screen.hand.size() != 7: await process_frame
 		var player = screen.player_view
-		assert(screen.hand.size() == 6)
+		assert(screen.hand.size() == 7)
 		for id in ["python_veil","python_briar","python_moon","python_dew","python_bronze","python_constrict"]:
 			await _play_named(id)
-		assert(player.block == 20 and screen.enemies[0].get_status("poison") == 2)
+		assert(player.block == 23 and screen.enemies[0].get_status("poison") == 2)
 		assert(screen.enemies[0].get_status("constrict") == 6 and player.get_status("emerald_moon") == 1)
 		assert(screen.discard_pile.any(func(card): return card.name == "Silver Scales" and card.block == 9))
 		assert(screen.draw_pile.back().block == 20 and screen.discard_pile.front().damage == 16)
 		assert(screen.exhaust_pile.back().id == "python_bronze")
+		await _play_named("python_aurora")
+		assert(screen.exhaust_pile.back().id == "python_aurora" and screen.energy == 0)
+		assert(screen.hand.size() == 3 and screen.hand[1].name == "Ancient Fang" and player.block == 26)
 		screen._on_end_turn_pressed()
 	if host:
 		var snake = screen.teammates.filter(func(m): return m.run_state.hero_id == "python").front()
 		while not snake.turn_ready: await process_frame
-		assert(snake.player_view.block == 20 and snake.energy == 0)
+		assert(snake.player_view.block == 26 and snake.energy == 0)
 		assert(snake.player_view.get_status("emerald_moon") == 1 and screen.player_view.get_status("emerald_moon") == 0)
 		assert(screen.enemies[0].get_status("poison") == 2 and screen.enemies[0].get_status("constrict") == 6)
 		assert(snake.discard_pile.any(func(card):return card.name == "Silver Scales" and card.block == 9 and not card.has("shed")))
-		assert(snake.draw_pile.back().block == 20 and snake.discard_pile.front().damage == 16)
+		assert(snake.draw_pile.is_empty() and snake.hand[0].block == 20 and snake.discard_pile.front().damage == 16)
+		assert(snake.hand.size() == 3 and snake.hand[1].damage == 20 and snake.exhaust_pile.back().id == "python_aurora")
 		assert(not screen.draw_pile.any(func(card): return card.id == "python_gilt"))
 		print("PYTHON GUEST PASS")
 
@@ -667,6 +680,17 @@ func _check_shared_scent() -> void:
 		assert(ant.discard_pile.any(func(c):return c.name=="Tunnel Collapse" and c.damage == 20))
 		assert(ant.discard_pile.any(func(c): return c.name == "United Shield"))
 		print("GUEST FUSION AND SPECTRAL CHAIN PASS")
+		# Isolate the copy from the previous Open Season draw trigger.
+		enemy.add_status("vulnerable", -enemy.get_status("vulnerable"))
+		ant._on_end_turn_pressed()
+		var data = root.get_node("GameData")
+		ant.hand.assign([data.make_card_instance("anteater_colony_instinct",true),
+			data.make_card_instance("tunnel_rush",true),data.make_card_instance("tunnel_rush",true)])
+		net._publish()
+		while not ant.turn_ready: await process_frame
+		assert(ant.hand.size() == 1 and ant.hand.front().name == "Tunnel Collapse" and ant.hand.front().damage == 24)
+		assert(ant.player_view.get_status("colony_instinct") == 1 and screen.player_view.get_status("colony_instinct") == 0)
+		print("GUEST COLONY INSTINCT PASS")
 		# Send a new hand to this guest while the other seats wait.
 		ant._on_end_turn_pressed() # Undo ready so the guest can play the new hand.
 		ant._starter_triggers.clear() # The spectral copy already Exhausted in the previous test.
@@ -738,6 +762,14 @@ func _check_shared_scent() -> void:
 		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
 		await _play_named("eagle_white_volley")
 		assert(screen.energy == 0 and screen.hand.any(func(c):return c.get("spectral",false) and c.cost == 1))
+		screen._on_end_turn_pressed()
+		while net.pending or not screen.hand.any(func(c): return c.id == "anteater_colony_instinct"): await process_frame
+		await _play_named("anteater_colony_instinct")
+		await _play_named("tunnel_rush")
+		assert(screen.hand.size() == 2 and screen._starter_triggers.has("colony_instinct"))
+		screen._fuse_pair()
+		while net.pending: await process_frame
+		assert(screen.hand.size() == 1 and screen.hand.front().damage == 24)
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "deep_roots"): await process_frame
 		for id in ["deep_roots","bloodlust","blood_pact","anteater_blood_pool","anteater_red_eclipse"]:

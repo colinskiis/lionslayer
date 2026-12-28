@@ -31,6 +31,7 @@ func _check() -> void:
 	_check_discard()
 	_check_volley()
 	_check_fuse()
+	_check_colony_instinct()
 	_check_drag_fusion()
 	await _check_hunt()
 	_check_foresight()
@@ -116,6 +117,33 @@ func _check_volley() -> void:
 	check(fight.energy == 0 and not fight._can_play_card(fight.hand[0]),"Spectral chain must stop")
 	fight._commit_end_turn()
 	check(fight.hand.is_empty() and fight.exhaust_pile.size() == 4 and fight.discard_pile.size() == 1, "Only original Volley recycles")
+
+func _check_colony_instinct() -> void:
+	_start("anteater", ["anteater_colony_instinct", "tunnel_rush", "anteater_moss_mantle"])
+	var power = data.make_card_instance("anteater_colony_instinct",true)
+	check(fight.hand[0].cost == 1 and power.cost == 0, "Colony Instinct upgrade")
+	_play()
+	var ant = fight.hand[0]
+	data.upgrade_card_instance(ant)
+	_play()
+	check(fight.hand.size() == 2 and fight.hand.back() == ant and not is_same(fight.hand.back(),ant), "Independent upgraded copy in hand")
+	check(fight.discard_pile.size() == 2, "Keep the usual two Ants in discard")
+	_play()
+	check(fight.hand.size() == 1, "Only the first Merge card per turn")
+	fight._start_player_turn()
+	fight.hand.assign([power,ant.duplicate(true)])
+	_play()
+	_play()
+	check(fight.hand.size() == 2 and not is_same(fight.hand[0],fight.hand[1]), "New turn and two stacked Colony Instincts")
+	fight._fuse_pair()
+	check(fight.hand.front().name == "Tunnel Collapse" and fight.hand.front().upgraded, "Merge the copies")
+	fight._start_player_turn()
+	fight.hand.assign([fight.hand.front()])
+	_play()
+	check(fight.hand.is_empty(), "A merged result should never replicate")
+	for i in 10: fight.hand.append(data.make_card_instance("tunnel_rush"))
+	_play()
+	check(fight.hand.size() == 10, "Stacked Colony Instinct respects the hand limit")
 
 func _check_fuse() -> void:
 	for id in ["anteater_shale_coat", "tunnel_rush", "anteater_moss_mantle"]:

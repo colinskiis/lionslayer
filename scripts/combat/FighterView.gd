@@ -81,6 +81,8 @@ const STATUS_INFO := {
 	"bite_heal": {"icon_id":"regen", "label":"Blood in the Water", "desc":"Heal X HP when you play a Bite."},
 	"circling_teeth": {"icon_id":"strength", "label":"Circling Teeth", "desc":"Add X Bites to your hand each turn."},
 	"exhaust_replay": {"icon_id":"regen", "label":"Full Larder", "desc":"Replay the latest eligible exhausted Attack each turn. Once per card."},
+	"unstoppable": {"icon_id":"metallicize", "desc":"Gain X Block whenever you trigger Combo."},
+	"colony_instinct": {"desc":"The first time you play a Merge card each turn, add X copies to your hand."},
 	"prowl": {"icon_id":"ritual", "desc":"Each Skill reduces your next Attack’s cost by X this turn, down to 0."},
 	"boulder_discount": {"icon_id":"dexterity", "label":"Boulder Lift", "desc":"Your next Attack costs less, even on a later turn. X-cost Attacks still spend all Energy."},
 	"prowl_discount": {"icon_id":"dexterity", "label":"Attack discount", "desc":"Your next Attack this turn costs less. X-cost Attacks still spend all Energy."},
@@ -702,7 +704,7 @@ func update_ui() -> void:
 			icon.custom_minimum_size = Vector2(22,22)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			prow.add_child(icon)
-		elif k == "ants":
+		elif k in ["ants", "colony_instinct"]:
 			prow.add_child(UITheme.make_icon("relics", "amber_ant", 22))
 		elif k == "constrict":
 			prow.add_child(UITheme.make_icon("relics", "river_knot", 22))
@@ -720,7 +722,7 @@ func update_ui() -> void:
 			lbl.text = "Boulder −%d" % val
 		if k == "prowl_discount":
 			lbl.text = "Next Attack −%d" % val
-		if k in ["prowl", "twin_fangs", "forage", "deep_roots", "bloodlust", "blood_pact", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
+		if k in ["unstoppable", "colony_instinct", "prowl", "twin_fangs", "forage", "deep_roots", "bloodlust", "blood_pact", "blood_guard", "crystal_guard", "exhaust_block", "exhaust_replay", "circling_teeth", "bite_heal", "fortified", "empty_draw", "discard_energy"]:
 			lbl.text = "%s %d" % [info.get("label",k.capitalize()), val]
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_color", Color.WHITE)

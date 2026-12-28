@@ -1402,6 +1402,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 					parts.append("Recruit %d %s." % [val, "Ant" if val == 1 else "Ants"])
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
+				"unstoppable": parts.append("Whenever you trigger Combo, gain %d Block." % val)
+				"colony_instinct": parts.append("The first time you play a Merge card each turn, add a copy of it to your hand.")
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
 				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
@@ -1446,6 +1448,8 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 	if card.has("self_debuffs"):
 		for k in card["self_debuffs"].keys():
 			parts.append("Gain %d %s." % [int(card["self_debuffs"][k]), k.capitalize()])
+	if card.has("advance"):
+		parts.append("Evolve all Shed cards in your hand." if card.advance == "hand" else "Evolve all Shed cards.")
 	if card.has("draw"):
 		parts.append("Draw %d %s." % [int(card["draw"]), "card" if int(card["draw"]) == 1 else "cards"])
 	if card.has("gain_energy"):
@@ -1549,6 +1553,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 					parts.append("Recruit %d %s." % [val, "Ant" if val == 1 else "Ants"])
 				"forage":
 					parts.append("The first time you heal each turn, gain %d Strength." % val)
+				"unstoppable": parts.append("Whenever you trigger Combo, gain %d Block." % val)
+				"colony_instinct": parts.append("The first time you play a Merge card each turn, add a copy of it to your hand.")
 				"prowl": parts.append("Each Skill makes your next Attack this turn cost %d less." % val)
 				"boulder_discount": parts.append("Your next Attack costs %d less." % val)
 				"prowl_discount": parts.append("Your next Attack this turn costs %d less." % val)
@@ -1593,6 +1599,8 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 	if card.has("self_debuffs"):
 		for k in card["self_debuffs"].keys():
 			parts.append("Gain %d %s." % [int(card["self_debuffs"][k]), k.capitalize()])
+	if card.has("advance"):
+		parts.append("Evolve all Shed cards in your hand." if card.advance == "hand" else "Evolve all Shed cards.")
 	if card.has("draw"):
 		parts.append("Draw %d %s." % [int(card["draw"]), "card" if int(card["draw"]) == 1 else "cards"])
 	if card.has("gain_energy"):
@@ -1687,8 +1695,6 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 		parts.append("Constrict %d%s." % [card.constrict, " ALL enemies" if card.target == "all_enemies" else ""])
 	if card.get("special") == "squeeze":
 		parts.append("Add the enemy’s Constrict to this damage.")
-	if card.has("advance"):
-		parts.append("Evolve all Shed cards in your hand." if card.advance == "hand" else "Evolve all Shed cards in your hand, draw and discard piles.")
 	if card.has("shed"):
 		parts.append("Shed.")
 	if card.get("cleanse", false):
@@ -2527,7 +2533,7 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("x_damage") or card.has("x_block"): tags.append("X cost")
 	if card.has("delayed_damage"): tags.append("Delayed")
 	if card.has("spectral_copy"): tags.append("Spectral")
-	if card.has("fuse"): tags.append("Merge")
+	if card.has("fuse") or card.get("buffs", {}).has("colony_instinct"): tags.append("Merge")
 	var description := get_card_description(card).to_lower()
 	for keyword in ["Retain", "Discard", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":

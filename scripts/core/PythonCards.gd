@@ -64,7 +64,7 @@ const CARDS := [
 	{"id":"python_fire", "name":"Fire Molt", "build":"Shed", "rarity":"uncommon", "cost":1, "damage":9, "target":"all_enemies", "shed":{"name":"Solar Flare", "damage":7}, "upgrade":{"damage":12}},
 	{"id":"python_echo", "name":"Ghost Skin", "build":"Shed", "rarity":"uncommon", "cost":1, "draw":2, "shed":{"name":"Spirit Skin", "draw":1}, "upgrade":{"draw":3}},
 	{"id":"python_shrine", "name":"River Shrine", "build":"Shed", "rarity":"rare", "power":true, "cost":1, "buffs":{"shed_guard":4}, "upgrade":{"buffs":{"shed_guard":6}}},
-	{"id":"python_aurora", "name":"Rebirth", "build":"Shed", "rarity":"rare", "cost":1, "advance":"all", "exhaust":true, "upgrade":{"cost":0}},
+	{"id":"python_aurora", "name":"Rebirth", "build":"Shed", "rarity":"rare", "cost":1, "advance":"all", "draw":3, "exhaust":true, "upgrade":{"cost":0}},
 
 	# Venom
 	{"id":"python_twins", "name":"Double Snap", "build":"Venom", "rarity":"uncommon", "cost":1, "hits":2, "damage":4, "debuffs":{"poison":3}, "upgrade":{"damage":6}},

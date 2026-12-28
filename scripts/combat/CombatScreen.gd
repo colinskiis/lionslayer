@@ -1931,6 +1931,15 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 			_heal_player(bite_heal)
 			run_state.hp = player_view.hp
 			run_state.state_changed.emit()
+	# Only the original play counts, even when the card resolves more than once.
+	if card.has("fuse") and not _starter_triggers.has("colony_instinct"):
+		var copies := player_view.get_status("colony_instinct")
+		if copies > 0:
+			_starter_triggers.colony_instinct = true
+			for i in mini(copies, 10 - hand.size()):
+				var copy := card.duplicate(true)
+				hand.append(copy)
+				_newly_drawn_cards.append(copy)
 	if discounted: hunt_draw += player_view.get_status("prowl_draw")
 	if hunt_draw > 0 and not player_view.dead: _draw_cards(hunt_draw)
 	_card_gifts(card.type)
@@ -2282,6 +2291,8 @@ func _resolve_card_effects(card: Dictionary, target: FighterView, repeated := fa
 		_fetch_attack()
 	var drawn_at := hand.size()
 	var draw_count := int(card.get("draw", 0)) + int(bonus.get("draw", 0))
+	if combo_active and not repeated:
+		player_view.gain_block(player_view.get_status("unstoppable"))
 	if combo_active and run_state.has_relic("ember_talon") and not _starter_triggers.has("claw"):
 		_starter_triggers.claw = true
 		draw_count += 1

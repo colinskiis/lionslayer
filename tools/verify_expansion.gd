@@ -39,6 +39,10 @@ func _check():
 		if hero == "duo":
 			if builds != {"Tag Team":18, "Scent Hunt":16, "Fetch":16}:
 				errors.append("Wrong Dog & Cat build distribution")
+		elif hero in ["tiger","anteater"]:
+			var larger := "Combo" if hero == "tiger" else "Colony"
+			if builds.size() != 3 or builds.get(larger,0) != 11 or builds.values().count(10) != 2:
+				errors.append("Wrong build counts for " + hero)
 		elif builds.size() != 3 or builds.values().count(expected_cards) != 3:
 			errors.append("Wrong build counts for " + hero)
 		cs.start_combat(["boss_lion_emperor", "royal_lion_guard"], "boss")
@@ -99,7 +103,7 @@ func _check():
 			if i >= run.deck.size() or run.deck[i].id != cards[i] or run.deck[i].upgraded != (i % 2 == 0):
 				errors.append("Save mismatch for " + cards[i])
 		print(hero, " ", builds)
-	if played != 616 or art.size() != 308:
+	if played != 620 or art.size() != 310:
 		errors.append("Unexpected totals")
 	print("Played ", played, " variants. Art paths ", art.size(), ". Errors ", errors)
 	main.queue_free()

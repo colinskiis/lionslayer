@@ -71,7 +71,10 @@ static func description_for(keyword: String, card: Dictionary) -> String:
 			forms.append(GameData.get_card_display_name(form) + " · " + GameData.get_card_description(form).trim_suffix(" Shed."))
 		return KEYWORD_DEFS.Shed.desc + " " + " → ".join(forms)
 	if keyword == "Shed" and card.has("advance"):
-		return "Advance each eligible card by one form without playing it. Forms last until combat ends."
+		var where := "your hand" if card.advance == "hand" else "your hand, draw pile and discard pile"
+		return "Advance each Shed card in %s by one form. Forms last until combat ends." % where
+	if keyword == "Combo" and card.get("buffs", {}).has("unstoppable"):
+		return "Gain Block once per card that activates its Combo bonus, even if it hits multiple enemies."
 	if keyword == "Combo" and card.get("target") == "self":
 		return "Gain the bonus once if you played an Attack this turn."
 	if keyword == "Bite" and card.has("return_bites"):

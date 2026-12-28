@@ -14,6 +14,20 @@ static func register(cards: Dictionary) -> void:
 				card.erase("tile")
 				cards[card.id] = card
 
+	# Standalone illustrations outside the numbered expansion sheets.
+	cards.tiger_unstoppable = {
+		"id":"tiger_unstoppable", "name":"Unstoppable", "hero":"tiger", "build":"Combo",
+		"rarity":"uncommon", "type":"power", "target":"self", "cost":0,
+		"art":"res://assets/art/cards/card_berserk.png",
+		"buffs":{"unstoppable":3}, "upgrade":{"opening":true},
+	}
+	cards.anteater_colony_instinct = {
+		"id":"anteater_colony_instinct", "name":"Colony Instinct", "hero":"anteater", "build":"Colony",
+		"rarity":"uncommon", "type":"power", "target":"self", "cost":1,
+		"art":"res://assets/art/cards/moundwarden_mound_rake.png",
+		"buffs":{"colony_instinct":1}, "upgrade":{"cost":0},
+	}
+
 const SETS := {
 	"tiger": {
 		"Combo": [

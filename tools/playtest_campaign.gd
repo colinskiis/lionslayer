@@ -270,7 +270,7 @@ func _card_value(card: Dictionary) -> float:
 	if card.get("special") in ["replay", "pursuit"]:
 		value += 3.0
 	var buff_values := {
-		"prowl": 19.0, "prowl_discount": 4.0, "boulder_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
+		"unstoppable": 16.0 / 3.0, "colony_instinct": 16.0, "prowl": 19.0, "prowl_discount": 4.0, "boulder_discount": 4.0, "twin_fangs": 12.0, "prowl_guard": 2.3, "prowl_draw": 13.0,
 		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "deep_roots": 8.0, "bloodlust": 6.0, "blood_pact": 3.5,
 		"forage": 5.0, "blood_guard": 1.8, "crystal_guard": 1.2,
 		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
@@ -994,7 +994,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		for enemy in alive:
 			if enemy.get_status("vulnerable") > 0: value += 0.5 * _enemy_attack(enemy)
 	var scaling := {
-		"prowl": 4.0, "prowl_guard": 0.7, "prowl_draw": 2.5,
+		"unstoppable": 3.5 / 3.0, "colony_instinct": 3.5, "prowl": 4.0, "prowl_guard": 0.7, "prowl_draw": 2.5,
 		"bite_heal": 1.1, "circling_teeth": 5.0, "hunt_draw": 2.0,
 		"fortified": 0.42, "empty_draw": 1.2, "discard_energy": 1.6, "exhaust_block": 0.9, "exhaust_replay": 4.0,
 		"deep_roots": 1.6, "bloodlust": 1.6, "blood_pact": 0.8,
