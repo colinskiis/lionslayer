@@ -146,15 +146,15 @@ const SETS := {
 	"shark": {
 		"Submerge": [
 			{"id": "shark_deep_breath", "name": "Deep Breath", "tile": 1, "rarity": "common", "cost": 1, "block": 7, "buffs": {"submerge": 1}, "type": "skill", "target": "self", "upgrade": {"block": 10}},
-			{"id": "shark_below_sight", "name": "Below Sight", "tile": 2, "rarity": "common", "cost": 1, "damage": 6, "buffs": {"submerge": 1}, "type": "attack", "target": "enemy", "upgrade": {"damage": 9}},
+			{"id": "shark_below_sight", "name": "Below Sight", "tile": 2, "rarity": "common", "cost": 1, "damage": 8, "buffs": {"submerge": 1}, "type": "attack", "target": "enemy", "upgrade": {"damage": 11}},
 			{"id": "shark_down_current", "name": "Down Current", "tile": 3, "rarity": "common", "cost": 0, "buffs": {"submerge": 1}, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"buffs": {"submerge": 2}}},
-			{"id": "shark_riptide_coil", "name": "Riptide Coil", "tile": 4, "rarity": "common", "cost": 1, "damage": 8, "special": "double_if_submerged", "draw": 1, "type": "attack", "target": "enemy", "upgrade": {"damage": 11}},
+			{"id": "shark_riptide_coil", "name": "Riptide Coil", "tile": 4, "rarity": "common", "cost": 1, "damage": 9, "special": "double_if_submerged", "draw": 1, "type": "attack", "target": "enemy", "upgrade": {"damage": 12}},
 			{"id": "shark_surface_break", "name": "Surface Break", "tile": 5, "rarity": "uncommon", "cost": 1, "damage": 10, "special": "double_if_submerged", "block": 4, "type": "attack", "target": "enemy", "upgrade": {"damage": 14}},
 			{"id": "shark_kelp_veil", "name": "Kelp Veil", "tile": 6, "rarity": "uncommon", "cost": 1, "buffs": {"submerge": 1}, "debuffs": {"weak": 1}, "type": "skill", "target": "enemy", "upgrade": {"debuffs": {"weak": 2}}},
 			{"id": "shark_silent_shoal", "name": "Silent Shoal", "tile": 7, "rarity": "uncommon", "cost": 1, "block": 9, "special": "energy_if_submerged", "type": "skill", "target": "self", "upgrade": {"block": 12}},
 			{"id": "shark_upwelling", "name": "Upwelling", "tile": 8, "rarity": "uncommon", "cost": 2, "damage": 10, "target": "all_enemies", "special": "double_if_submerged", "type": "attack", "upgrade": {"damage": 14}},
 			{"id": "shark_sunken_shrine", "name": "Sunken Shrine", "tile": 9, "rarity": "rare", "cost": 2, "buffs": {"submerge": 2, "artifact": 2}, "type": "power", "target": "self", "upgrade": {"buffs": {"submerge": 3}}},
-			{"id": "shark_whale_road", "name": "Whale Road", "tile": 10, "rarity": "rare", "cost": 2, "buffs": {"submerge": 2}, "block": 9, "draw": 2, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"cost": 1}},
+			{"id": "shark_whale_road", "name": "Whale Road", "tile": 10, "rarity": "rare", "cost": 2, "buffs": {"submerge": 2}, "block": 11, "draw": 2, "exhaust": true, "type": "skill", "target": "self", "upgrade": {"cost": 1}},
 		],
 		"Transform": [
 			{"id": "shark_red_wake", "name": "Red Wake", "tile": 11, "rarity": "common", "cost": 1, "type": "attack", "target": "all_enemies", "damage": 5, "transform_hand": 1, "upgrade": {"damage": 8}},

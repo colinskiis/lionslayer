@@ -114,10 +114,10 @@ func _check() -> void:
 	check(fight._play_cost(surface) == 1 and fight._calc_card_block(surface) == 4 and fight._calc_hit_damage(surface, a) == 10, "Surface Break")
 	check(fight._play_cost(improved) == 1 and fight._calc_hit_damage(improved, a) == 14, "Surface Break+")
 	var coil = data.make_card_instance("shark_riptide_coil")
-	check(fight._calc_hit_damage(coil, a) == 8, "Riptide Coil without Submerge")
+	check(fight._calc_hit_damage(coil, a) == 9, "Riptide Coil without Submerge")
 	fight._resolve_card_effects(data.make_card_instance("deep_dive"), null)
 	check(fight._calc_hit_damage(surface, a) == 20 and fight._calc_hit_damage(improved, a) == 28, "Submerged Surface Break")
-	check(fight._calc_hit_damage(coil, a) == 16, "Riptide Coil doubles while submerged")
+	check(fight._calc_hit_damage(coil, a) == 18, "Riptide Coil doubles while submerged")
 	check(fight._calc_hit_damage(bite, a) == 9, "Submerge added passive damage")
 	check(fight._calc_hit_damage(data.make_card_instance("breach_strike"), a) == 36, "Breach while submerged")
 	var max_hp = run.max_hp
