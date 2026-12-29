@@ -109,7 +109,7 @@ func _ready() -> void:
 	controls.add_theme_color_override("font_color", UITheme.COL_TEXT)
 	vbox.add_child(controls)
 
-	if OS.get_name() == "macOS":
+	if OS.get_name() in ["macOS", "Windows"]:
 		vbox.add_child(preload("res://scripts/ui/UpdatePanel.gd").new())
 
 	var footer := HBoxContainer.new()

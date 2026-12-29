@@ -244,7 +244,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
-	rules.text = "Use the same game version and connection mode on every Mac.\nVote on the route together. The host sets difficulty.\nWin the fight to bring fallen heroes back with 1 HP on the map."
+	rules.text = "Use the same game version and connection mode on every device.\nVote on the route together. The host sets difficulty.\nWin the fight to bring fallen heroes back with 1 HP on the map."
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(rules)
 	info.custom_minimum_size = Vector2(510, 54)
@@ -440,7 +440,7 @@ func _online_failure(reason: String) -> void:
 		"url":"Enter a secure relay address starting with wss://.",
 		"connection":"Couldn’t reach the relay. Check the address and your connection.",
 		"missing":"Room not found. Check the code and relay address.",
-		"version":"Different game versions. Open v%s on every Mac." % version,
+		"version":"Different game versions. Open v%s on every device." % version,
 		"locked":"Hosting is restricted to the home network. You can still join with a code." if initial_host else "This room has already started. Ask the host for a new room.",
 		"invalid":"Check the room code and relay address.",
 		"full":"This room already has four players.",
@@ -532,7 +532,7 @@ func host_game() -> void:
 	else:
 		peer.set_bind_ip("0.0.0.0")
 	if peer.create_server(PORT + 2 if nearby else PORT, MAX_PLAYERS - 1) != OK:
-		info.text = "Could not host. Check for another game on this Mac."
+		info.text = "Could not host. Check for another game on this device."
 		peer = null
 		return
 	hosting = true
@@ -663,7 +663,7 @@ func join_game() -> void:
 		return
 	var ip := address.text.strip_edges()
 	if not ip.is_valid_ip_address() or ":" in ip:
-		info.text = "Enter the numeric IPv4 address shown on the host Mac."
+		info.text = "Enter the numeric IPv4 address shown on the host device."
 		return
 	_join_peer(ip, PORT)
 
@@ -680,7 +680,7 @@ func _join_peer(ip: String, port: int) -> void:
 		return
 	_connect_peer()
 	deadline = Time.get_ticks_msec() + 12000
-	info.text = "Found nearby host. Joining…" if nearby else "Connecting to %s… Allow Local Network access on both Macs." % ip
+	info.text = "Found nearby host. Joining…" if nearby else "Connecting to %s… Allow local network access on both devices." % ip
 
 func _new_game() -> void:
 	if hosting:
@@ -725,9 +725,10 @@ func _join_failed() -> void:
 		_bridge_error("Nearby host found but the game did not reply. Check both game versions.")
 		return
 	var attempted := address.text
-	var issue := "Host reached, but the lobby didn’t respond. Check v%s on both Macs." % version if handshake else "No reply from %s. Check the IP and use the same non-guest Wi-Fi." % attempted
+	var issue := "Host reached, but the lobby didn’t respond. Check v%s on both devices." % version if handshake else "No reply from %s. Check the IP and use the same non-guest Wi-Fi." % attempted
 	close()
-	open(issue + "\nAllow Lion Slayer in Privacy & Security → Local Network on both Macs.")
+	var hint := "On Mac, check Privacy & Security → Local Network." if OS.get_name() == "macOS" else "Check local network permissions on both devices."
+	open(issue + "\n" + hint)
 	address.text = attempted
 
 func _disconnected() -> void:
@@ -844,7 +845,7 @@ func _process(_delta: float) -> void:
 				address.text = udp.get_packet_ip()
 				info.text = "Found host at %s. Click Join game." % address.text
 			elif packet.begins_with("LionSlayer-LAN-") and packet != BEACON and address.text.is_empty():
-				info.text = "Different Lion Slayer version found. Open v%s on every Mac." % version
+				info.text = "Different Lion Slayer version found. Open v%s on every device." % version
 	if fighting and hosting and now >= next_update:
 		next_update = now + 50
 		_publish()
@@ -1198,7 +1199,7 @@ func _save_map(key: String, payload := {}) -> bool:
 
 func _save_error() -> void:
 	_disconnected()
-	info.text = "Could not save co-op progress. Check free space on this Mac."
+	info.text = "Could not save co-op progress. Check free space on this device."
 
 func _depart() -> void:
 	chest_choices = []

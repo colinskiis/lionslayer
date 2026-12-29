@@ -20,6 +20,22 @@ Run `"./Try Tiger.command" --verify` to exercise the motion and impact checks in
 
 Unzip the download, move **Lion Slayer** to Applications and open it. The build supports Apple silicon and Intel Macs. It is signed locally and has no Apple notarization. If macOS blocks the download, you can run the source with Godot using the steps below.
 
+## Play on Windows x64
+
+[Download Lion Slayer for Windows x64](https://github.com/colinskiis/lionslayer/releases/latest/download/Lion-Slayer-Windows-x64.zip)
+
+Choose **Extract All** and keep the entire Lion Slayer folder in a writable location such as Documents. Double-click **Lion Slayer.exe** in the extracted folder. No installer, Godot or Go installation is required. The game has no Windows publisher certificate.
+
+From the profile or hero screen, open **Menu → Settings → Check for Updates**. Review the notes, then select **Install & Restart**. Close other copies first. Checks run only on request. The helper verifies the signed Windows ZIP before installing it. Profiles and saves stay in `%APPDATA%\Godot\app_userdata\Lion Slayer`. If you have a preview without the updater, extract this release into a new folder once.
+
+For [online co-op](docs/online.md), match the game version on all computers. The host opens **Co-op → Online → Host online** on the approved home network. Guests choose **Co-op → Online**, paste the invite or enter the room code, then choose **Join with code**. **Nearby Mac** and the built-in temporary hosting helper are Mac-only.
+
+### Build the Windows ZIP
+
+Install Godot 4.7.2 Standard, matching Windows x86-64 export templates, Python 3 and Go 1.23 or newer. Run `python tools/windows/package.py` from the repository root. Set `GODOT` to your engine executable if it isn't on PATH. The script creates `build/v<version>/Lion-Slayer-Windows-x64.zip` without publishing it. Run `go test ./...` in `tools/windows/updater` to check validation and rollback.
+
+On the release Mac run `xcrun swift tools/macos/SignUpdate.swift build/v<version>/Lion-Slayer-Windows-x64.zip` with the existing release key. Upload the Windows ZIP and its adjacent `.sig` together with both Mac assets to the same draft before publishing. Keep these asset names stable. The Windows signature is for in-app verification and is separate from Windows publisher signing.
+
 ## Update on Mac
 
 Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Menu → Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. All players should use the same version for co-op.

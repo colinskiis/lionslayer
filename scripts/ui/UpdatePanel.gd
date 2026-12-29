@@ -70,11 +70,25 @@ func _pressed() -> void:
 		_notes.hide()
 		_command("install")
 		return
-	var path := OS.get_executable_path().get_base_dir().path_join("LionUpdater")
-	if not FileAccess.file_exists(path):
+	var folder := OS.get_executable_path().get_base_dir()
+	var path := folder.path_join("LionUpdater")
+	var args := PackedStringArray()
+	if OS.get_name() == "Windows":
+		var installed := path + ".exe"
+		if not FileAccess.file_exists(installed):
+			_reset("Extract the full Lion Slayer Windows ZIP to enable updates.")
+			return
+		# Run a copy outside the installation so Windows can replace the helper too.
+		path = ProjectSettings.globalize_path("user://LionUpdater.exe")
+		if DirAccess.copy_absolute(installed, path) != OK:
+			_reset("Couldn’t prepare the updater. Close other copies and try again.")
+			return
+		args.append(folder)
+		args.append(str(ProjectSettings.get_setting(VERSION)))
+	elif not FileAccess.file_exists(path):
 		_reset("Updates require the installed Mac app.")
 		return
-	_helper = OS.execute_with_pipe(path, [], false)
+	_helper = OS.execute_with_pipe(path, args, false)
 	if _helper.is_empty():
 		_reset("Couldn’t start the updater. Please try again.")
 		return
