@@ -27,6 +27,7 @@ func _check() -> void:
 	main._on_profile_selected(0)
 	fight = main._combat_screen
 	main._show_screen(fight)
+	await _check_card_tips()
 	_check_dredge()
 	_check_chimp()
 	_check_discard()
@@ -58,6 +59,35 @@ func _start(hero: String, ids: Array) -> void:
 func _play(i := 0) -> void:
 	var c = fight.hand[i]
 	fight._play_card(c,fight.enemies[0] if c.target == "enemy" else null)
+
+func _check_card_tips() -> void:
+	var audio = root.get_node("AudioManager")
+	var original_size: int = audio.reading_size
+	_start("wolf", ["wolf_winter_pursuit", "wolf_defend", "wolf_strike", "wolf_defend", "wolf_strike",
+		"anteater_moss_mantle", "wolf_defend", "wolf_strike", "wolf_defend", "python_bend"])
+	await process_frame
+	await process_frame
+	var tip = fight._keyword_tooltip
+	for slot in [0, 5, 9]:
+		audio.reading_size = 14 if slot == 0 else 18
+		var widget = fight._hand_widgets[slot]
+		widget.card_hovered.emit(widget, true)
+		await create_timer(0.15).timeout
+		var box: Rect2 = tip.get_global_rect()
+		check(tip.visible and fight.get_viewport_rect().encloses(box), "Card tip outside viewport")
+		for other in fight._hand_widgets:
+			var card_rect: Rect2 = other.get_global_transform() * Rect2(Vector2.ZERO, other.size)
+			check(box.end.y < card_rect.position.y, "Card tip overlaps hand")
+		var text: String = tip._text.get_parsed_text()
+		if slot == 0:
+			check(tip._text.get_line_count() == 1 and "Rapid Attacks" in text and "Winter Pursuit" not in text, "Compact Winter Pursuit tip")
+		elif slot == 5:
+			check("Moss Queen" in text and "copies made" in text, "Merge preview and counter")
+		else:
+			check("Ancient Fang" in text, "Shed evolution preview")
+		widget.card_hovered.emit(widget, false)
+		check(not tip.visible, "Card tip remained after hover")
+	audio.reading_size = original_size
 
 func _check_dredge() -> void:
 	check("shark_dredge" in data.get_reward_card_pool("shark","rare"), "Dredge missing from rare Shark rewards")

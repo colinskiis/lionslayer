@@ -110,7 +110,7 @@ If LAN Join times out, check the address on the host, keep both games open, and 
 
 Everyone votes on the next map stop. You can change your vote until the last player votes. Agreement moves the party immediately. A split triggers “Eeny, Meeny, Miny, Mo” and gives each distinct nominated stop an equal chance. Portraits mark votes, and everyone sees map cursors, clicks and drawings. Erasing or clearing affects the shared map.
 
-The host sets difficulty. The party display shows who has ended their turn. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. After pressing **End Turn**, you can press **Cancel** to keep playing while a teammate is still taking their turn. The last player to end their turn sends the whole party straight into the enemy turn. **E** and **Space** also toggle readiness. In solo, **End Turn** commits immediately, letting any attack in progress finish. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack everyone. If any hero falls, the team loses.
+The host sets difficulty. The party display shows who has ended their turn. Everyone plays during the same turn with individual hands, potions, health, energy and rewards. After pressing **End Turn**, you can press **Cancel** to keep playing while a teammate is still taking their turn. When the last surviving hero ends their turn, the enemies act. **E** and **Space** also toggle readiness. In solo, **End Turn** commits immediately, letting any attack in progress finish. Each additional hero adds 70% of base enemy HP, including both Emperor phases. Enemies attack each surviving hero. A fallen hero sits out the rest of the fight. If the party wins, everyone can collect rewards and fallen heroes return with 1 HP on the map, even after a boss. The party loses when all heroes fall.
 
 Shared chests offer one relic per player. When the party runs low on unowned relics, an already-owned choice grants 5 Max HP instead. Point with your hero’s hand, paw or tail and click to lock in your choice. Matching picks start an automatic thumb war. Three or four contenders start with a tug-of-war. Each contender has equal odds. Uncontested picks are safe and the other contenders draw from the unclaimed relics. You can also skip. Saving before everyone picks lets you choose again on resume. Saving during the animation keeps the result.
 
@@ -164,7 +164,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 
 ## Features
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
-- **9 Playable Heroes** (3 starter + 6 unlockable). Each starts with four 1-Energy attacks for 6 damage, four 1-Energy defenses for 5 Block and two distinct class cards. The basic attacks upgrade to 9 damage and the defenses to 8 Block.
+- **9 Playable Heroes** (3 starter + 6 unlockable). Every hero starts with four 1-Energy attacks for 6 damage and four 1-Energy defenses for 5 Block. Moundwarden gets three distinct class cards. All other heroes get two. The basic attacks upgrade to 9 damage and the defenses to 8 Block.
   - **Rivercoil (Python)** — Start with Drop Strike and Venom Drop. Suppress attacks with Constrict, evolve cards with Shed or spread Poison with Venom.
   - **Bengal Ravager (Tiger)** — Combo, Prowl, Vulnerable. **Rending Claw** costs 2 Energy and deals 14 damage, then applies 2 Vulnerable. Its upgrade deals 18 damage and applies 3 Vulnerable. Tiger also starts with **Boulder Lift**, which grants 7 Block and makes your next Attack cost 1 less, even on a later turn. **Prowl** is a Power. Each Skill reduces the cost of your next Attack this turn by 1, down to zero. **Prowl+** costs 0 and starts in your opening hand. Any Attack spends the discount, including free and X-cost Attacks. X still spends your available Energy. **Twin Fangs** repeats the next Attack this turn for free. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
   - **Canopy Trickster (Chimpanzee)** — The starting deck includes Thorny Vines and Sling Dart. Choose **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
@@ -180,7 +180,7 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 
 ### Combining and replaying cards
 
-The Anteater starts with one **Shield Ants** and one **Tunnel Ants**. **Moss Ants** is a common reward. Playing any of the three sends the original and one extra copy to the discard pile. Each type can make up to six extra copies per combat. Matching cards glow yellow. Drag one onto another in your hand. A glow and a soft chime indicate a match. Drop to merge those two copies immediately for the rest of combat. You can also use **Merge pair**. Both copies must be upgraded to make an upgraded card. Merged cards cost 0, stop making copies and go to discard after play.
+The Anteater starts with one copy each of **Shield Ants**, **Tunnel Ants** and **Moss Ants**. All three are Merge cards available as common rewards. Playing any of the three sends the original and one extra copy to the discard pile. Each type can make up to six extra copies per combat. Matching cards glow yellow. Drag one onto another in your hand. A glow and a soft chime indicate a match. Drop to merge those two copies immediately for the rest of combat. You can also use **Merge pair**. Both copies must be upgraded to make an upgraded card. Merged cards cost 0, stop making copies and go to discard after play.
 
 * **Shield Ants → United Shield** grants 19 Block (23 upgraded) and draws 2 cards every time you play it. Shield Ants grants 7 Block (9 upgraded).
 * **Tunnel Ants → Tunnel Collapse** deals 20 damage to all enemies (24 upgraded). Tunnel Ants deals 6 damage (8 upgraded).
@@ -194,7 +194,7 @@ The Anteater starts with one **Shield Ants** and one **Tunnel Ants**. **Moss Ant
 
 * **Watchful Eye** shows the top card face-up on your draw pile.
 * **Sun Vessel** carries unused Energy into your next turn. **Resting Stone** grants 3 Block per unspent Energy at turn end.
-* **Second Sunrise** gives the party one extra turn after turn 1, before the enemies act. Keep your Block and start with 1 base Energy. Multiple owners still grant just one extra turn.
+* **Second Sunrise** gives the party one extra turn after turn 1, before the enemies act. Keep your Block and start with 1 base Energy. In co-op, the party can own one **Second Sunrise** and one **Hushbell**. Both benefit everyone.
 
 If ten full rounds pass without a hero, Slash or an enemy ending a round at a new combat low for HP, the fight is stalled. Each living enemy gains 1 Ritual after that round and each further stalled round. Reaching a new low resets the ten-round count. Bonus turns do not count as full rounds.
 

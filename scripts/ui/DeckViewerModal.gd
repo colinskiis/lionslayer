@@ -145,7 +145,7 @@ func _render() -> void:
 		cw.set_card_width(CardWidget.COLLECTION_WIDTH)
 		cw.card_hovered.connect(func(w, hovered):
 			if hovered:
-				_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, deck_change, preview_upgrade)
+				_tooltip.show_for_card(w, _scroll, deck_change, preview_upgrade)
 			else:
 				_tooltip.hide_tooltip()
 		)

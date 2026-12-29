@@ -213,7 +213,7 @@ func _show_options(title: String, options: Array, choose: Callable, plus := fals
 			cw.set_card_width(202)
 			cw.card_clicked.connect(func(_w): select.call())
 			cw.card_hovered.connect(func(w,hov):
-				if hov: _keyword_tooltip.show_for_card(w.card_data,w.get_global_rect(),get_viewport_rect().size)
+				if hov: _keyword_tooltip.show_for_card(w, _card_pick_row)
 				else: _keyword_tooltip.hide_tooltip())
 			_card_pick_row.add_child(cw)
 		else:
@@ -297,8 +297,7 @@ func open_blessing(saved: Dictionary = {}) -> void:
 	completed = false
 	_choices_box.visible = true
 
-	# Ensure full HP at the start of every act!
-	if draft_ids.is_empty() and RunState.hp < RunState.max_hp:
+	if draft_ids.is_empty() and RunState.hp < RunState.max_hp and not RunState.awaiting_revival():
 		RunState.hp = RunState.max_hp
 		RunState.state_changed.emit()
 
@@ -477,7 +476,7 @@ func _show_rare_card_picker() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, _card_pick_row.get_global_rect(), get_viewport_rect().size, 1)
+				_keyword_tooltip.show_for_card(w, _card_pick_row, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)

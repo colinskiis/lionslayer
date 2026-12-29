@@ -147,6 +147,18 @@ func _check_x_and_fortified() -> void:
 	check(fight.player_view.block == 2, "Fortified created new Block")
 
 func _check_relics() -> void:
+	_start("tiger", ["foxfire_wick", "silk_spindle", "second_sunrise"])
+	fight._play_card(_give("tiger_open_season"), null)
+	check(fight.energy == 5, "First Power should trigger Foxfire Wick and Silk Spindle")
+	fight._play_card(_give("tiger_dread_call"), null)
+	check(fight.energy == 3, "A second Power on the same turn must not grant Energy")
+	fight._on_end_turn_pressed()
+	fight._play_card(_give("tiger_open_season"), null)
+	check(fight.turn_number == 2 and fight.energy == 1, "Only Foxfire Wick should refresh on the extra turn")
+	_advance()
+	fight._play_card(_give("tiger_open_season", true), null)
+	check(fight.energy == fight.max_energy + 1, "A free first Power should trigger Foxfire Wick on the next turn")
+
 	_start("tiger", ["watchful_eye", "sun_vessel", "resting_stone", "second_sunrise"])
 	check(fight._draw_btn.face_card == fight.draw_pile.back(), "Watchful Eye did not reveal the next card")
 	fight.draw_pile.clear()

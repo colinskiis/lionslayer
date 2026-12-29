@@ -461,12 +461,14 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 	if not resuming:
 		for member in party:
 			member._apply_tusk_cost()
-	if party.any(func(member): return member.player_view.hp <= 0):
+	if party.any(func(member): return member._fallen()):
+		_check_combat_end()
+	if combat_over:
 		energy = 0
 		_refresh_all_ui()
-		_check_combat_end()
 		return
 	for member in party:
+		if member._fallen(): continue
 		member._apply_start_of_combat_relics()
 		member._start_player_turn()
 	_track_round_progress()
@@ -697,7 +699,7 @@ func _turn_gifts() -> int:
 	return extra
 
 func _start_player_turn(extra := false) -> void:
-	if combat_over:
+	if combat_over or _fallen():
 		return
 	turn_number += 1
 	if is_instance_valid(_cub_view) and run_state.cub_hp > 0 and run_state.cub_hp < run_state.cub_max_hp:
@@ -822,7 +824,7 @@ func _start_player_turn(extra := false) -> void:
 			run_state.trigger_relic("swift_anklet")
 	_draw_cards(draw_count)
 	Flow.start(self)
-	if combat_over: return
+	if combat_over or _fallen(): return
 	if turn_number == 1 and encounter_kind == "boss":
 		_show_turn_banner(enemies[0].display_name.to_upper(), 1.35)
 		enemies[0].play_roar_anim()
@@ -1123,8 +1125,7 @@ func _refresh_all_ui() -> void:
 		if is_same(card, _dragging_card):
 			_hide_drag_source(cw)
 
-	if choice != "" or turned >= 0:
-		_keyword_tooltip.hide_tooltip()
+	_keyword_tooltip.hide_tooltip()
 	if choice != "" and not transforming:
 		if not _choice_panel:
 			_choice_panel = ChoicePanel.new()
@@ -1342,11 +1343,10 @@ func _on_card_hovered(widget: CardWidget, hovered: bool) -> void:
 	if hovered and not _targeting_arrow.active and _dragging_card.is_empty():
 		_hovered_hand_widget = widget
 		_update_arc_hover_spread()
-		_keyword_tooltip.show_for_card(widget.card_data, widget.get_global_rect(), get_viewport_rect().size, 0, false, _turn_hint(widget.card_data))
-	elif not hovered:
-		if _hovered_hand_widget == widget:
-			_hovered_hand_widget = null
-			_update_arc_hover_spread()
+		_keyword_tooltip.show_for_card(widget, _hand_arc, 0, false, _turn_hint(widget.card_data))
+	elif not hovered and _hovered_hand_widget == widget:
+		_hovered_hand_widget = null
+		_update_arc_hover_spread()
 		_keyword_tooltip.hide_tooltip()
 
 func _hide_drag_source(widget: CardWidget) -> void:
@@ -1636,7 +1636,7 @@ func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 	return preview
 
 func _execute_potion(potion_idx: int, target: FighterView) -> void:
-	if Flow.pick(self) != "": return
+	if _fallen() or Flow.pick(self) != "": return
 	if potion_idx < 0 or potion_idx >= run_state.potions.size():
 		return
 	if network and not network.hosting:
@@ -1809,11 +1809,11 @@ func _card_gifts(kind: String) -> void:
 				if run_state.has_relic("amethyst_quill"):
 					_draw_cards(1)
 					run_state.trigger_relic("amethyst_quill")
-			if not _guardian_state.has("played_power"):
-				_guardian_state.played_power = true
 				if run_state.has_relic("foxfire_wick"):
 					energy += 1
 					run_state.trigger_relic("foxfire_wick")
+			if not _guardian_state.has("played_power"):
+				_guardian_state.played_power = true
 				if run_state.has_relic("silk_spindle"):
 					energy += 2
 					_draw_cards(2)
@@ -1862,7 +1862,7 @@ func _choose_card(index: int) -> void:
 
 func _play_free(card: Dictionary) -> void:
 	var living := _living_enemies()
-	if living.is_empty() or combat_over: return
+	if living.is_empty() or combat_over or _fallen(): return
 	var target: FighterView
 	if card.target == "enemy":
 		target = living[0]
@@ -2377,21 +2377,27 @@ func _on_end_turn_pressed() -> void:
 		AudioManager.play("click")
 	# The host accepts cancellations until the last player commits. Clear
 	# readiness for everyone synchronously before any end-of-turn effects.
-	if not host.turn_ready or not host.teammates.all(func(member): return member.turn_ready):
+	if not host._party_ready():
 		_refresh_all_ui()
 		return
 	host._end_party_turn()
 
+func _fallen() -> bool:
+	return player_view.dead or player_view.hp <= 0
+
+func _party_ready() -> bool:
+	return (turn_ready or _fallen()) and teammates.all(func(m): return m.turn_ready or m._fallen())
+
 func _end_party_turn() -> void:
-	var party := [self]
-	party.append_array(teammates)
+	var party := ([self] + teammates).filter(func(m): return not m._fallen())
 	for member in party:
 		member.turn_ready = false
 	for member in party:
 		member._commit_end_turn()
 		if combat_over: return
-	# One shared bonus turn, even if multiple seats own the relic.
-	if turn_number == 1:
+	# Burn can drop a hero during cleanup. The host may be spectating.
+	party = party.filter(func(m): return not m._fallen())
+	if party[0].turn_number == 1:
 		var sources := party.filter(func(m): return m.run_state.has_relic("second_sunrise"))
 		if not sources.is_empty():
 			for owner in sources: owner.run_state.trigger_relic("second_sunrise")
@@ -2426,6 +2432,9 @@ func _commit_end_turn() -> void:
 			origin = w.global_position + w.size * 0.5
 		if card.has("end_turn_damage"):
 			_receive_party_damage(int(card["end_turn_damage"]), false, card.name)
+			if _fallen():
+				_check_combat_end()
+				return
 		if card.get("ethereal", false):
 			ethereal.append(card)
 			_animate_card_exhaust(card, origin, float(i) * 0.05)
@@ -2576,7 +2585,7 @@ func _run_enemy_turns() -> void:
 			var p_dmg := e.get_status("poison")
 			e.receive_damage(p_dmg, true)
 			AudioManager.play("poison")
-			if player_view.get_status("emerald_moon") == 0 and not teammates.any(func(m): return m.player_view.get_status("emerald_moon") > 0):
+			if not ([self] + teammates).any(func(m): return not m._fallen() and m.player_view.get_status("emerald_moon") > 0):
 				e.add_status("poison", -1)
 			_check_combat_end()
 			if combat_over or e.dead:
@@ -2604,12 +2613,10 @@ func _run_enemy_turns() -> void:
 			for bk in intent["buffs"].keys():
 				e.add_status(bk, int(intent["buffs"][bk]))
 			AudioManager.play("buff")
-		await _resolve_intent(e, intent, mtype, generation)
-		if generation != _combat_generation:
-			return
-		for member in teammates:
+		for member in [self] + teammates:
 			if e.dead or combat_over:
 				break
+			if member._fallen(): continue
 			await member._resolve_intent(e, intent, mtype, member._combat_generation)
 			if generation != _combat_generation:
 				return
@@ -2625,14 +2632,11 @@ func _run_enemy_turns() -> void:
 
 	if not combat_over:
 		_track_round_progress()
-		if vulnerable_at_start:
-			player_view.decay_debuffs(["vulnerable"])
-		player_view.decay_debuffs(["climb", "submerge"])
-		_start_player_turn()
-		for member in teammates:
+		for member in [self] + teammates:
 			if combat_over:
 				break
-			if member in vulnerable_members:
+			if member._fallen(): continue
+			if (member == self and vulnerable_at_start) or member in vulnerable_members:
 				member.player_view.decay_debuffs(["vulnerable"])
 			member.player_view.decay_debuffs(["climb", "submerge"])
 			member._start_player_turn()
@@ -2689,6 +2693,7 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			if defender == player_view and player_view.get_status("thorns") > 0 and not e.dead:
 				e.receive_damage(player_view.get_status("thorns"))
 			_check_combat_end()
+			if _fallen(): return
 			if hits > 1:
 				var recovery := 0.29 if _animate_solo() and _h + 1 < hits else 0.18
 				await get_tree().create_timer(recovery).timeout
@@ -2705,6 +2710,19 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 		discard_pile.append(GameData.make_card_instance(intent["status_card"], false))
 		player_view.spawn_floating_text("+%s!" % GameData.CARDS[intent["status_card"]]["name"], Color(0.95, 0.45, 0.35))
 
+func _sit_out() -> void:
+	_guardian_state.fallen = true
+	_guardian_state.erase("choices")
+	is_player_turn = false
+	turn_ready = false
+	energy = 0
+	hand.clear()
+	run_state.hp = 0
+	if not secondary:
+		_cancel_targeting()
+		_refresh_all_ui()
+		_show_turn_banner("FALLEN")
+
 func _check_combat_end() -> void:
 	if secondary:
 		leader._check_combat_end()
@@ -2712,13 +2730,13 @@ func _check_combat_end() -> void:
 	if combat_over:
 		return
 	var generation := _combat_generation
-	if player_view.dead or player_view.hp <= 0 or teammates.any(func(member): return member.player_view.hp <= 0):
+	if _fallen() and teammates.all(func(member): return member._fallen()):
 		for member in teammates:
 			member.combat_over = true
-			if member.player_view.hp > 0:
-				member.run_state.report.cause = "Partner fell"
-		if player_view.hp > 0:
-			run_state.report.cause = "Partner fell"
+			member.is_player_turn = false
+			member.turn_ready = false
+		is_player_turn = false
+		turn_ready = false
 		combat_over = true
 		run_state.hp = player_view.hp
 		run_state.state_changed.emit()
@@ -2728,6 +2746,12 @@ func _check_combat_end() -> void:
 		if generation == _combat_generation:
 			combat_lost.emit()
 		return
+	var lost_active_player := false
+	if not teammates.is_empty():
+		for member in [self] + teammates:
+			if member._fallen() and not member._guardian_state.has("fallen"):
+				lost_active_player = lost_active_player or member.is_player_turn
+				member._sit_out()
 	if _living_enemies().is_empty():
 		combat_over = true
 		for member in teammates:
@@ -2737,6 +2761,9 @@ func _check_combat_end() -> void:
 		if generation == _combat_generation:
 			victory_active = false
 			combat_won.emit(encounter_kind, run_state.recruit_cub(_cub_reward_hp))
+	elif lost_active_player and _party_ready():
+		# A final player can fall to Thorns after everyone else pressed End Turn.
+		_end_party_turn()
 
 func _victory_wait(seconds: float, generation: int) -> void:
 	while seconds > 0.0 and not _skip_victory and generation == _combat_generation:

@@ -71,7 +71,7 @@ func open(cards: Array, relic_name: String) -> void:
 		widget.setup(card)
 		widget.set_card_width(222 if cards.size()==5 else 250)
 		widget.card_hovered.connect(func(w,hovered):
-			if hovered: _tooltip.show_for_card(w.card_data,w.get_global_rect(),get_viewport_rect().size)
+			if hovered: _tooltip.show_for_card(w, _cards)
 			else: _tooltip.hide_tooltip())
 		_cards.add_child(widget)
 	show()

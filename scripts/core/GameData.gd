@@ -165,7 +165,7 @@ func _init_heroes() -> void:
 			"sprite": ART_HERO + "hero_anteater.png",
 			"accent": Color(0.84, 0.59, 0.33),
 			"description": "Start each combat with 3 Ants. Grow your Colony, trade HP for power or Forage for Attacks in your Exhaust pile.",
-			"starter_deck": _starter_deck("anteater_strike", "anteater_defend", "anteater_shale_coat", "tunnel_rush"),
+			"starter_deck": _starter_deck("anteater_strike", "anteater_defend", "anteater_shale_coat", "tunnel_rush") + ["anteater_moss_mantle"],
 		},
 		"duo": {
 			"id": "duo",
@@ -2157,7 +2157,7 @@ func _init_relics() -> void:
 		{"id": "sunstone_amulet", "name": "Sunstone Amulet", "rarity": "guardian", "guardian": 4, "giver":"Eli", "icon": "☀", "color": Color(1.0, 0.78, 0.2), "desc": "Draw 1 additional card every turn and start each combat with 1 Artifact."},
 		{"id": "sacred_bark_idol", "name": "Elder Baobab Heart", "rarity": "guardian", "guardian": 2, "giver":"Moyo", "icon": "🌳", "color": Color(0.32, 0.88, 0.48), "desc": "Gain 18 Max HP."},
 		# Visiting spirits and ordinary finds.
-		{"id":"foxfire_wick","name":"Foxfire Wick","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("ff8145"),"desc":"Gain 1 Energy the first time you play a Power each fight."},
+		{"id":"foxfire_wick","name":"Foxfire Wick","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("ff8145"),"desc":"Gain 1 Energy the first time you play a Power each turn."},
 		{"id":"trail_star","name":"Trail Star","guardian":1,"giver":"Safi","rarity":"guardian","color":Color("5de0fc"),"desc":"Draw 1 extra card on turns 1 and 2."},
 		{"id":"crag_hammer","name":"Crag Hammer","guardian":1,"giver":"Baro","rarity":"guardian","color":Color("d39660"),"desc":"On turn 2, apply 2 Vulnerable to all enemies."},
 		{"id":"granite_hoof","name":"Granite Hoof","guardian":1,"giver":"Baro","rarity":"guardian","color":Color("cab8e8"),"desc":"Gain 5 Block on your first Skill each turn."},

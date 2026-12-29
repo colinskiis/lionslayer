@@ -17,8 +17,9 @@ func _run_checks() -> void:
 
 	for id in gd.HEROES:
 		var deck: Array = gd.HEROES[id].starter_deck
-		if deck.size() != 10 or deck.count(deck[0]) != 4 or deck.count(deck[4]) != 4 or deck[8] == deck[9]:
-			errors.append("Expected four Strikes, four Defends and two distinct class cards for " + id)
+		var class_count := 3 if id == "anteater" else 2
+		if deck.size() != 8 + class_count or deck.count(deck[0]) != 4 or deck.count(deck[4]) != 4 or deck[8] == deck[9]:
+			errors.append("Expected four Strikes, four Defends and %d class cards for %s" % [class_count, id])
 			continue
 		for i in deck.size():
 			var card = gd.make_card_instance(deck[i])
@@ -282,9 +283,7 @@ func _run_checks() -> void:
 		await _check_armadillo(main, gd, rs, comp, errors)
 
 		await _check_interface(main, rs, errors)
-		# Advance through Act 2 & Act 3
-		if not rs.advance_to_next_act() or rs.act_index != 1:
-			errors.append("Failed to advance to Act 2")
+		# The boss reward test already advanced to Act 2.
 		if not rs.advance_to_next_act() or rs.act_index != 2:
 			errors.append("Failed to advance to Act 3")
 		for idx in [3, 4]:
@@ -427,7 +426,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	if title._embark_btn.disabled:
 		errors.append("Anteater unlock did not persist in the profile")
 	title._embark_btn.pressed.emit()
-	if rs.hero_id != "anteater" or rs.deck.filter(func(card): return card.id == "anteater_shale_coat").size() != 1 or rs.deck.size() != 10 or rs.hp != 50 or rs.max_hp != 50 or not rs.has_relic("living_deck"):
+	if rs.hero_id != "anteater" or rs.deck.map(func(card): return card.id) != gd.HEROES.anteater.starter_deck or rs.hp != 50 or rs.max_hp != 50 or not rs.has_relic("living_deck"):
 		errors.append("Anteater could not embark with its starter deck")
 		return
 
@@ -451,7 +450,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	main._open_map()
 	main._save_and_quit_to_title()
 	main._on_continue_run()
-	if rs.hero_id != "anteater" or rs.max_hp != 56 or rs.hp != 46 or rs.deck.size() != 11:
+	if rs.hero_id != "anteater" or rs.max_hp != 56 or rs.hp != 46 or rs.deck.size() != 12:
 		errors.append("Save and Continue changed Anteater deck or HP")
 	rs.delete_saved_run()
 
@@ -470,7 +469,7 @@ func _check_anteater(main, gd, rs, comp, errors: Array[String]) -> void:
 	cs._play_card(deep_forage, null)
 	if cs.player_view.get_status("strength") != 0:
 		errors.append("Living Deck alone should not grant Strength on healing")
-	if rs.hp != 49 or rs.max_hp != 56 or rs.deck.size() != 11:
+	if rs.hp != 49 or rs.max_hp != 56 or rs.deck.size() != 12:
 		errors.append("Forage healing or temporary Exhaust changed permanent deck life")
 	cs.player_view.hp = 3
 	cs.energy = 3
@@ -1738,6 +1737,19 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	var reward = main._reward_screen
 	main._show_screen(reward)
 	await _check_card_layout(main, rs, errors)
+	# A shared relic that is now unavailable must keep its original receipt.
+	rs.blocked_party_relics.assign(rs.PARTY_RELICS)
+	for rid in rs.PARTY_RELICS:
+		var saved := {"kind":"elite", "cub":false, "unlock":"", "gold":0, "relic":rid,
+			"relics_claimed":true, "cards":[rs.deck[0]]}
+		reward.setup_rewards("elite", false, "", saved)
+		if reward.offer.relic != rid or not reward._entries.relic.disabled:
+			errors.append("Changed a claimed party relic on resume")
+		saved.relics_claimed = false
+		reward.setup_rewards("elite", false, "", saved)
+		if reward.offer.relic in rs.PARTY_RELICS or reward._entries.relic.disabled:
+			errors.append("Failed to replace an unavailable party relic on resume")
+	rs.blocked_party_relics.clear()
 	reward.setup_rewards("elite")
 	await process_frame
 	var original_gold = rs.gold
@@ -1773,6 +1785,7 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	if rs.max_hp != before + 3 or reward.offer.has("cards") or rs.gold != original_gold:
 		errors.append("Claimed card was lost or offered twice")
 	rs.delete_saved_run()
+	main._show_screen(reward)
 	reward.setup_rewards("boss")
 	await process_frame
 	for act in 5:
@@ -1808,15 +1821,17 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 	if not rs.has_relic(choices[1]) or rs.has_relic(choices[2]) or reward.offer.has("choices") or not reward._loot.visible:
 		errors.append("Chest should allow exactly one relic")
 	rs.delete_saved_run()
-	reward.setup_rewards("boss")
+	reward.setup_rewards("boss", false, "", {"kind":"boss", "cub":false, "unlock":"", "gold":0,
+			"cards":[data.make_card_instance("anteater_strike")], "relic":choices[0]})
 	reward._entries.relic.pressed.emit()
 	if not rs.has_relic(reward.offer.relic) or not reward.offer.has("cards") or not reward._loot.visible:
 		errors.append("Act relic did not preserve card choice")
 	reward._entries.cards.pressed.emit()
 	reward._skip_card_btn.pressed.emit()
-	if not reward._continue_btn.visible or reward.offer.has("cards"):
-		errors.append("Skipping card should allow continuation")
+	if main._current_screen != main._blessing_screen or rs.act_index != 1 or reward.offer.has("cards"):
+		errors.append("Resolving the last boss reward should open the next blessing")
 
+	main._show_screen(reward)
 	var offered = data.make_card_instance("shark_blood_current", true)
 	var upgrades := []
 	var record := func(before_card, after_card): upgrades.append([before_card, after_card])
@@ -1828,20 +1843,54 @@ func _check_interface(main, rs, errors: Array[String]) -> void:
 		errors.append("Blood Current+ should explain Bite without another upgrade preview")
 	upgraded_widget.card_clicked.emit(upgraded_widget)
 	rs.card_upgraded.disconnect(record)
-	if rs.deck.back() != offered or not upgrades.is_empty() or not reward._loot.visible:
-		errors.append("An already upgraded reward should enter the deck without an upgrade reveal")
+	if rs.deck.back() != offered or not upgrades.is_empty() or main._current_screen != main._map_screen:
+		errors.append("The last upgraded card should enter the deck and return to the map without an upgrade reveal")
 
+	main._show_screen(reward)
 	reward.setup_rewards("elite")
 	var pending = reward.offer.duplicate(true)
 	pending.picker = "relic"
 	reward.setup_rewards("elite", false, "", pending)
 	if not reward._loot.visible or reward.offer.picker != "" or reward._entries.relic.disabled:
 		errors.append("Old relic picker saves should reopen on loot")
+	var deck_size = rs.deck.size()
+	if not reward._continue_btn.visible or reward._continue_btn.text != "Skip":
+		errors.append("Skip should be available even with an unopened card reward")
+	reward._continue_btn.pressed.emit()
+	if main._current_screen != main._map_screen or rs.has_relic(pending.relic) or rs.deck.size() != deck_size:
+		errors.append("Skip should leave all remaining battle rewards behind")
+
+	main._show_screen(reward)
+	pending.picker = ""
+	pending.erase("potion")
+	reward.setup_rewards("elite", false, "", pending)
+	reward._entries.cards.pressed.emit()
+	reward.close_picker()
+	if not reward.offer.has("cards") or not reward._continue_btn.visible:
+		errors.append("Backing out of the card picker should preserve the offer")
 	reward._entries.cards.pressed.emit()
 	reward._skip_card_btn.pressed.emit()
-	reward._continue_btn.pressed.emit()
-	if main._current_screen != main._map_screen or rs.has_relic(pending.relic):
-		errors.append("Continuing should leave the unclaimed relic behind")
+	if main._current_screen != reward or not reward._continue_btn.visible:
+		errors.append("Skipping a card should leave a pending relic available")
+	reward._entries.relic.pressed.emit()
+	if main._current_screen != main._map_screen or not rs.has_relic(pending.relic):
+		errors.append("Collecting the last relic should return to the map")
+
+	main._show_screen(reward)
+	rs.potions.clear()
+	pending.erase("cards")
+	pending.relics_claimed = true
+	pending.potion = "healing_brew"
+	reward.setup_rewards("elite", false, "", pending)
+	if main._current_screen != reward or not reward._continue_btn.visible:
+		errors.append("A remaining potion should keep battle rewards open")
+	reward._rewards_vbox.get_child(1).pressed.emit()
+	if main._current_screen != main._map_screen or rs.potions != ["healing_brew"]:
+		errors.append("Collecting the last potion should return to the map")
+	main._show_screen(reward)
+	reward.setup_rewards("elite", false, "", reward.offer)
+	if main._current_screen != main._map_screen or rs.potions.size() != 1:
+		errors.append("An exhausted reward save should return to the map without paying twice")
 
 func _check_card_layout(main, rs, errors: Array[String]) -> void:
 	var gd = root.get_node("GameData")

@@ -12,6 +12,9 @@ signal card_upgraded(before: Dictionary, after: Dictionary)
 const LEVEL_SAVE_IDS := [0, 2, 3]
 const LEVELS := ["Explorer", "Slayer", "Legend"]
 const ENERGY_RELICS := ["bloodmoon_idol", "obsidian_crown", "cursed_fang", "shackled_mane"]
+const PARTY_RELICS := ["second_sunrise", "hushbell"]
+# Co-op refreshes this list at each map checkpoint and before private offers.
+var blocked_party_relics: Array = []
 const SAVE_VERSION := 3
 var difficulty := 0
 
@@ -133,6 +136,7 @@ func start_new_run(selected_hero: String, level: int = 0) -> void:
 	stats_turns_taken = 0
 	deck.clear()
 	relics.clear()
+	blocked_party_relics.clear()
 	potions.clear()
 	visited_node_ids.clear()
 	current_node_id = ""
@@ -162,6 +166,7 @@ func has_relic(relic_id: String) -> bool:
 	return relics.has(relic_id)
 
 func add_relic(relic_id: String) -> void:
+	if relic_id in blocked_party_relics: return
 	if self == RunState: Compendium.mark_relic(relic_id)
 	if relics.has(relic_id):
 		return
@@ -325,6 +330,7 @@ func next_mystery_kind(allies: Array = []) -> String:
 	return "combat"
 
 func can_offer_relic(id: String, source: String = "", giver: String = "") -> bool:
+	if id in blocked_party_relics: return false
 	var relic: Dictionary = GameData.RELICS[id]
 	if relic.rarity == "guardian":
 		return source == "blessing" and relic.guardian == act_index and relic.giver == giver and not has_relic(id)
@@ -417,13 +423,24 @@ func _ensure_attack_choice(offer: Array) -> void:
 func get_current_act() -> Dictionary:
 	return GameData.ACTS[clampi(act_index, 0, GameData.ACTS.size() - 1)]
 
+# Zero HP persists through co-op rewards and blessings, including saved games.
+func awaiting_revival() -> bool:
+	return hp == 0 and not coop_slot.is_empty()
+
+func revive_fallen_hero() -> void:
+	if awaiting_revival():
+		hp = 1
+		report.cause = ""
+		state_changed.emit()
+
 func advance_to_next_act() -> bool:
 	if act_index >= GameData.ACTS.size() - 1:
 		return false # Victory!
 	act_index += 1
 	relic_counters.erase("golden_seed")
 	relic_counters.erase("path_used")
-	hp = max_hp # Full HP restore at the start of every act!
+	if not awaiting_revival():
+		hp = max_hp
 	current_node_id = ""
 	visited_node_ids.clear()
 	generate_act_map()

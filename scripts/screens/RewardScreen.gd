@@ -288,7 +288,8 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	# kind: combat | elite | boss | treasure
 	_was_boss = (kind == "boss")
 	_title_label.text = "TREASURE CHEST!" if kind == "treasure" else ("ACT BOSS SLAIN!" if _was_boss else "SPOILS OF BATTLE")
-	_continue_btn.text = "Advance to Next Act →" if (_was_boss and RunState.act_index < GameData.ACTS.size() - 1) else ("Claim Victory!" if _was_boss else "Continue to Map →")
+	_continue_btn.text = "Continue to Map →" if kind == "treasure" else "Skip"
+	_continue_btn.tooltip_text = "" if kind == "treasure" else "Leave all remaining rewards behind."
 	_cub_label.visible = recruited_cub
 	_cub_label.text = "Slash joined your party · %d HP" % RunState.cub_hp
 	_unlock_label.visible = unlocked_hero != ""
@@ -337,6 +338,11 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 			offer.potion = RunState.get_random_potion()
 		if kind != "treasure":
 			offer.cards = RunState.get_reward_cards(3, _was_boss)
+	# An older co-op save may still offer a teammate's party relic.
+	if not offer.get("relics_claimed", false) and offer.get("relic", "") in RunState.blocked_party_relics:
+		offer.erase("relic")
+		var replacement := RunState.loot_relics(false)
+		if not replacement.is_empty(): offer.relic = replacement.front()
 	_gold_label.visible = offer.gold > 0
 	_gold_label.text = "+%d Gold" % offer.gold
 	if offer.has("chosen_relic"):
@@ -371,9 +377,9 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 			cw.card_clicked.connect(func(_w):
 				if not _card_section.visible or not offer.has("cards"):
 					return
-				_resolve("cards")
 				RunState.add_card_to_deck(card)
 				AudioManager.play("card_play")
+				_resolve("cards")
 			)
 			cw.hover_lift = false
 			cw.card_hovered.connect(_inspect_card)
@@ -388,13 +394,13 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	# Every peer uses the same order, independent of local RNG and inventory.
 	if offer.has("choices"):
 		for i in offer.choices.size():
-			if GameData.RELICS[offer.choices[i]].rarity == "guardian":
+			if GameData.RELICS[offer.choices[i]].rarity == "guardian" or offer.choices[i] in RunState.blocked_party_relics:
 				for id in GameData.RELICS:
 					var relic: Dictionary = GameData.RELICS[id]
-					if relic.rarity in ["common","uncommon","rare"] and id not in offer.choices and not relic.has("hero") and id not in GameData.SLASH_RELICS and (party or not RunState.has_relic(id)):
+					if relic.rarity in ["common","uncommon","rare"] and id not in offer.choices and not relic.has("hero") and id not in GameData.SLASH_RELICS and (id not in RunState.PARTY_RELICS if party else not RunState.has_relic(id)):
 						offer.choices[i] = id
 						break
-		offer.choices = offer.choices.filter(func(id): return GameData.RELICS[id].rarity != "guardian")
+		offer.choices = offer.choices.filter(func(id): return GameData.RELICS[id].rarity != "guardian" and id not in RunState.blocked_party_relics)
 		if offer.choices.is_empty():
 			offer.erase("choices")
 		if party:
@@ -437,8 +443,19 @@ func _show_picker(key: String) -> void:
 	_chest_section.visible = key == "sealed"
 	_choice_section.visible = key == "choices"
 	hands.visible = party != null and key == "choices"
-	_continue_btn.visible = not offer.has("cards") and not offer.has("choices") and not offer.has("sealed")
 	_bg_rect.texture = UITheme.load_tex(RunState.get_current_act().bg)
+	_refresh_loot()
+
+func _refresh_loot() -> void:
+	_continue_btn.visible = _loot.visible
+	# Chests keep their result screen, including the outcome of a co-op draw.
+	if not _loot.visible or offer.kind == "treasure":
+		return
+	if offer.has("cards") or (offer.has("relic") and not offer.get("relics_claimed", false)):
+		return
+	if offer.has("potion") and not offer.get("potions_claimed", false):
+		return
+	_finish_loot()
 
 func close_picker() -> bool:
 	if _loot.visible or _chest_section.visible or _choice_section.visible:
@@ -458,7 +475,12 @@ func _resolve(key: String) -> void:
 func _continue_run() -> void:
 	if _loot.visible and _continue_btn.visible:
 		AudioManager.play("click")
-		finished.emit(_was_boss)
+		_finish_loot()
+
+func _finish_loot() -> void:
+	_loot.hide()
+	_continue_btn.hide()
+	finished.emit(_was_boss)
 
 # The whole illustration and caption form one keyboard-focusable choice.
 func _relic_choice(rid: String) -> Button:
@@ -527,9 +549,9 @@ func _relic_choice(rid: String) -> Button:
 		_collect(art, rid)
 		offer.chosen_relic = rid
 		_show_chosen_relic(rid)
-		_resolve("choices")
 		RunState.add_relic(rid)
 		AudioManager.play("buff")
+		_resolve("choices")
 	)
 	var caption := VBoxContainer.new()
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -603,6 +625,7 @@ func _add_claim_button(label_txt: String, icon_cat: String, icon_id: String, col
 		on_claim.call()
 		btn.disabled = true
 		btn.text = claimed_text
+		_refresh_loot()
 	)
 	_rewards_vbox.add_child(btn)
 	return btn

@@ -224,5 +224,6 @@ func _apply(a: Dictionary) -> void:
 				else:
 					var widget = r._cards_row.get_child(a.slot)
 					widget.card_clicked.emit(widget)
-			assert(r._continue_btn.visible)
-			r._continue_run()
+			if game._current_screen == r and not game._end_modal.visible:
+				assert(r._continue_btn.visible)
+				r._continue_run()

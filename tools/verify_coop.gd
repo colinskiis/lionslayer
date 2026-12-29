@@ -43,7 +43,9 @@ func _prepare_opener(test_balance: bool) -> void:
 		for id in (["bleed_slash", "bleed_slash"] if host else ["serrated_bite", "shark_coral_cut", "shark_taste_of_iron", "shark_strike", "shark_hunting_run"]):
 			run.add_card_to_deck(root.get_node("GameData").make_card_instance(id))
 	if test_balance and count == 4 and slot < 3:
-		if slot == 1: run.add_relic("second_sunrise")
+		if slot == 1:
+			run.add_relic("second_sunrise")
+			run.add_relic("foxfire_wick")
 		run.deck.clear()
 		var openers := [
 			["armadillo_overlapping_scales", "armadillo_geode"],
@@ -182,7 +184,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	assert(net.party_size == count)
 	if not again:
 		var hero = root.get_node("GameData").HEROES[wanted]
-		assert(run.deck.size() == 10 and run.deck.map(func(card): return card.id) == hero.starter_deck)
+		assert(run.deck.map(func(card): return card.id) == hero.starter_deck)
 		assert(run.hp == hero.max_hp and run.max_hp == hero.max_hp)
 		var gifts = load("res://scripts/core/GuardianGifts.gd")
 		var blessing = main._blessing_screen
@@ -219,6 +221,10 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	while not net.voting_open:
 		await process_frame
 	print("SHARED MAP ", net.checkpoint, " ", run.hero_id, " ", run.floor_num)
+	if count == 3:
+		assert(not run.can_offer_relic("hushbell") and "hushbell" not in main._shop_screen._relic_pool())
+	if count == 4 and test_balance:
+		assert(not run.can_offer_relic("second_sunrise") and "second_sunrise" not in main._shop_screen._relic_pool())
 	assert(net.at_map and main._map_screen.can_choose)
 	assert(run.difficulty == host_level)
 	if host:
@@ -266,6 +272,15 @@ func _test() -> void:
 	while not net.fighting or not screen.is_player_turn:
 		await process_frame
 	assert(run.hp == before_tusk - (9 if slot == 1 else 0) and screen.player_view.hp == run.hp)
+	# The same unowned relic can enter only one private pool in this room.
+	for rid in run.PARTY_RELICS:
+		var eligible: bool = not (count == 3 and rid == "hushbell") and (net.checkpoint + rid).hash() % count == net.my_slot
+		assert(run.can_offer_relic(rid) == eligible)
+		assert((rid in main._shop_screen._relic_pool()) == eligible)
+		if not eligible and not run.has_relic(rid):
+			run.add_relic(rid)
+			assert(not run.has_relic(rid))
+	print("PARTY RELIC OFFERS PASS")
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
 	var original_hand = screen.hand.duplicate(true)
 	var original_energy = screen.energy
@@ -350,8 +365,20 @@ func _test() -> void:
 	if slot == 1:
 		assert(run.max_hp == before_max and run.relic_counters.golden_seed == 5)
 		print("GUEST VICTORY RELIC PASS")
+	var loot = main._reward_screen
+	assert(loot._continue_btn.visible and loot._continue_btn.text == "Skip")
+	if host:
+		for entry in loot._rewards_vbox.get_children():
+			if entry != loot._entries.cards:
+				entry.pressed.emit()
+		loot._entries.cards.pressed.emit()
+		var card = loot._cards_row.get_child(0)
+		card.card_clicked.emit(card)
+		assert(run.deck.back().id == card.card_data.id)
+	else:
+		loot._continue_btn.pressed.emit()
+	assert(main._current_screen == main._map_screen and net.at_map)
 	var hp = run.hp
-	main._reward_screen.finished.emit(false)
 	while not net.voting_open:
 		await process_frame
 	await create_timer(0.4 if host else 0.9).timeout
@@ -363,6 +390,7 @@ func _test() -> void:
 			await process_frame
 		net.close()
 	assert(run.coop_slot == "" and not run.has_saved_run())
+	assert(run.blocked_party_relics.is_empty())
 	await _connect_pair(true)
 	assert(run.hp == hp and run.floor_num == 2)
 	assert(run.base_energy == (4 if slot == 1 else 3))
@@ -379,8 +407,9 @@ func _test() -> void:
 		for id in relics:
 			if relics[id].rarity in ["common", "uncommon", "rare"]:
 				run.relics.append(id)
-		var spare = net._shared_relics()
-		assert(spare.size() == count and spare.all(func(id): return relics[id].rarity != "guardian" and spare.count(id) == 1))
+		for i in 32:
+			var spare = net._shared_relics()
+			assert(spare.size() == count and spare.all(func(id): return relics[id].rarity != "guardian" and id not in run.PARTY_RELICS and spare.count(id) == 1))
 		run.relics = owned
 		print("DEPLETED CHEST PASS")
 	await _check_chest(true)
@@ -434,6 +463,7 @@ func _test() -> void:
 	await _connect_pair(true, true)
 	assert(net.fighting and screen.current_enemy_ids == ids)
 	print("FIGHT RESUME PASS")
+	await _check_revival()
 	await _verify_transitions()
 	await create_timer(0.4).timeout
 	main._return_to_title()
@@ -453,15 +483,22 @@ func _test() -> void:
 		if count == 2:
 			victim.run_state.hp = 9
 			screen.start_combat(screen.current_enemy_ids, "combat")
-			assert(screen.combat_over and victim.combat_over and screen.turn_number == 0 and victim.turn_number == 0)
+			assert(not screen.combat_over and screen.is_player_turn and screen.turn_number == 1)
+			assert(not victim.is_player_turn and victim.turn_number == 0 and victim.hand.is_empty())
 			assert(victim.run_state.hp == 0 and victim.run_state.report.cause == "Splintered Tusk")
 		else:
 			victim._receive_party_damage(10000, true, "Defeat test")
 			victim._check_combat_end()
+		assert(not screen.combat_over and not victim.turn_ready)
+		for member in [screen] + screen.teammates:
+			if not member.player_view.dead:
+				member._receive_party_damage(10000, true, "Party wipe")
+				member._check_combat_end()
+		assert(screen.combat_over)
 	while not main._end_modal.visible:
 		await process_frame
 	assert(not run.has_saved_run() and run.stats_bosses_slain == 0)
-	assert(run.hp == 0 if slot == 1 else run.hp > 0)
+	assert(run.hp == 0)
 	print("TEAM DEFEAT PASS")
 	print("COOP PASS")
 	await create_timer(0.3).timeout
@@ -471,6 +508,59 @@ func _test() -> void:
 			player.stop()
 	await create_timer(0.2).timeout
 	quit()
+
+func _check_revival() -> void:
+	# Leave one player to complete a full round, including a guest with a fallen host.
+	var survivor := "tiger" if count == 3 else "chimp"
+	if host:
+		var party = [screen] + screen.teammates
+		var last = party.filter(func(m): return m.run_state.hero_id == survivor).front()
+		for enemy in screen.enemies:
+			enemy.current_intent = {"type":"attack", "damage":2, "hits":2, "label":"Test attack"}
+		last.player_view.gain_block(60)
+		if count == 2:
+			# A knockout after the partner committed must start the enemy turn.
+			last._on_end_turn_pressed()
+			assert(last.turn_ready)
+		for member in party:
+			if member == last: continue
+			# Avoid a random Phoenix pickup rescuing a test victim.
+			member.run_state.relic_counters.phoenix = 1
+			member._receive_party_damage(10000, true, "Test knockout")
+			member._check_combat_end()
+			assert(not member.combat_over and not member.is_player_turn and not member.turn_ready)
+		if count != 2: last._on_end_turn_pressed()
+		while not last.is_player_turn: await process_frame
+		assert(last.turn_number == 2 and not screen.combat_over)
+		for member in party:
+			if member != last:
+				assert(member.turn_number == 1 and member.hand.is_empty() and member.run_state.hp == 0)
+		for enemy in screen.enemies.slice(1): enemy.receive_damage(10000, true)
+		var target = screen.enemies[0]
+		target.hp = 1
+		target.block = 0
+		last.hand.assign([root.get_node("GameData").make_card_instance("tiger_strike")])
+		net._publish()
+	if run.hero_id == survivor:
+		while screen.turn_number != 2 or screen.hand.size() != 1: await process_frame
+		await _play_named("tiger_strike")
+	else:
+		while not screen.player_view.dead: await process_frame
+		assert(not screen.is_player_turn and not screen.turn_ready and run.hp == 0)
+		screen._on_end_turn_pressed()
+		assert(not net.pending)
+	while net.fighting: await process_frame
+	assert(main._current_screen == main._reward_screen)
+	var hp_after := int(run.hp)
+	if run.hero_id != survivor: assert(hp_after == 0)
+	main._reward_screen._continue_btn.pressed.emit()
+	while not net.voting_open: await process_frame
+	assert(net.at_map and run.hp == (hp_after if run.hero_id == survivor else 1))
+	assert(run.report.cause == "" and run.get_saved_run_info().hp == run.hp)
+	if host:
+		for member in screen.teammates:
+			if member.run_state.hero_id != survivor: assert(member.run_state.hp == 1)
+	print("REVIVAL PASS ", run.hero_id, " ", run.hp)
 
 func _check_predators() -> void:
 	while not screen.is_player_turn or net.pending: await process_frame
@@ -684,7 +774,7 @@ func _check_shared_scent() -> void:
 		for i in 5: ant.draw_pile.append(root.get_node("GameData").make_card_instance("anteater_strike"))
 		net._publish()
 		while not ant.turn_ready: await process_frame
-		assert(ant.energy == 0 and ant.player_view.block == 19 and ant.player_view.get_status("ants")==11)
+		assert(ant.energy == 1 and ant.player_view.block == 19 and ant.player_view.get_status("ants")==11)
 		assert(ant.hand.any(func(c): return c.has("spectral")))
 		assert(ant.player_view.get_status("hunt_guard")==1 and screen.player_view.get_status("hunt_guard")==0)
 		assert(ant.hand.filter(func(c):return c.id=="anteater_strike").size()==5)
@@ -775,14 +865,17 @@ func _check_shared_scent() -> void:
 		while net.pending: await process_frame
 		assert(screen.hand.size() == 5 and not screen._fuse_btn.visible)
 		await _play_named("tiger_open_season")
+		assert(screen.energy == 5)
 		await _play_named("tiger_dread_call")
+		assert(screen.energy == 3)
+		print("GUEST FOXFIRE WICK PASS")
 		await _play_named("tunnel_rush")
 		await _play_named("anteater_shale_coat")
 		assert(screen.player_view.block == 19 and screen.discard_pile.back().name == "United Shield")
 		await _play_named("eagle_white_volley")
-		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false)))
+		assert(screen.energy == 2 and screen.hand.any(func(c):return c.get("spectral",false)))
 		await _play_named("eagle_white_volley")
-		assert(screen.energy == 0 and screen.hand.any(func(c):return c.get("spectral",false) and c.cost == 1))
+		assert(screen.energy == 1 and screen.hand.any(func(c):return c.get("spectral",false) and c.cost == 1))
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "anteater_colony_instinct"): await process_frame
 		await _play_named("anteater_colony_instinct")
@@ -902,6 +995,12 @@ func _verify_transitions() -> void:
 			main._combat_screen:
 				if host and screen.victory_active: screen._skip_victory = true
 				if host and not screen.combat_over:
+					if count == 2 and run.act_index == 0 and screen.encounter_kind == "boss":
+						var guest = screen.teammates[0]
+						guest.run_state.relic_counters.phoenix = 1
+						guest._receive_party_damage(10000, true, "Boss knockout")
+						guest._check_combat_end()
+						assert(not screen.combat_over and guest.player_view.dead)
 					for enemy in screen._living_enemies():
 						enemy.receive_damage(10000, true)
 					screen._check_combat_end()
@@ -916,6 +1015,8 @@ func _verify_transitions() -> void:
 					await create_timer(0.15).timeout
 			main._blessing_screen:
 				var blessing = main._blessing_screen
+				var recovering: bool = count == 2 and run.act_index == 1 and not host
+				if recovering: assert(run.hp == 0)
 				var giver = blessing.guardian_for(run.act_index, blessing.guide_index).giver
 				assert(blessing.Gifts.matches_giver(blessing.offers, giver))
 				print("ACT GIVER ", run.act_index + 1, " ", giver)
@@ -928,6 +1029,9 @@ func _verify_transitions() -> void:
 				if selected.has("card"): blessing.preview.accept.pressed.emit()
 				if selected.id == "kings_weakness": blessing._card_pick_row.get_child(0).pressed.emit()
 				assert(blessing.completed and main._current_screen == main._map_screen)
+				if recovering:
+					assert(run.hp == 1)
+					print("BOSS REVIVAL PASS")
 			main._reward_screen:
 				main._reward_screen.finished.emit(main._reward_screen._was_boss)
 			main._rest_screen:

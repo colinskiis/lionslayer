@@ -456,6 +456,8 @@ func _claim_rewards() -> void:
 			best.pressed.emit()
 		else:
 			screen._skip_relic_btn.pressed.emit()
+	if game._current_screen != screen or game._end_modal.visible:
+		return
 	if not screen._continue_btn.visible:
 		failure = "Reward screen cannot continue"
 		return

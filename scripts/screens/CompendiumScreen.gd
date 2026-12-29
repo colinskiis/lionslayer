@@ -152,6 +152,7 @@ func _build_ui() -> void:
 
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_v): _keyword_tooltip.hide_tooltip())
 
 func _layout_card_grid() -> void:
 	if _current_tab == "cards":
@@ -225,7 +226,7 @@ func _populate_cards() -> void:
 			cw.setup(GameData.make_card_instance(cid, false), -1, -1, true)
 			cw.card_hovered.connect(func(w, hov):
 				if hov:
-					_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 0, true)
+					_keyword_tooltip.show_for_card(w, _scroll, 0, true)
 				else:
 					_keyword_tooltip.hide_tooltip()
 			)

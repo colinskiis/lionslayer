@@ -546,6 +546,8 @@ func _on_reward_finished(was_boss: bool) -> void:
 			_show_screen(_blessing_screen)
 			_blessing_screen.open_blessing({"guide":coop.next_guide} if coop.active else {})
 		else:
+			# The final boss has no map to return to.
+			RunState.revive_fallen_hero()
 			_show_end_screen(true)
 	else:
 		_open_map()
@@ -556,7 +558,7 @@ func _on_combat_lost() -> void:
 	_show_end_screen(false)
 
 func _on_hud_potion_clicked(idx: int, origin_global: Vector2) -> void:
-	if coop.active and coop.at_map:
+	if coop.active and (coop.at_map or RunState.awaiting_revival()):
 		return
 	if idx < 0 or idx >= RunState.potions.size():
 		return

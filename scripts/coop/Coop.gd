@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-35"
+const BEACON := "LionSlayer-LAN-36"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -190,7 +190,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", UITheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
-	rules.text = "Use the same game version and connection mode on every Mac.\nVote on the route together. The host sets difficulty. Everyone must end their turn.\nEnemies attack everyone. If one hero falls, the run ends."
+	rules.text = "Use the same game version and connection mode on every Mac.\nVote on the route together. The host sets difficulty.\nWin the fight to bring fallen heroes back with 1 HP on the map."
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(rules)
 	info.custom_minimum_size = Vector2(510, 54)
@@ -521,6 +521,7 @@ func close() -> void:
 	main._top_hud._potion_popup.set_item_disabled(1, false)
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	RunState.coop_slot = ""
+	RunState.blocked_party_relics.clear()
 	status.hide()
 	hide()
 
@@ -599,7 +600,8 @@ func _receive(kind: String, data: Array) -> void:
 					g.ready = false
 					g.screen.run_state.act_index = RunState.act_index
 					party_ids.append(g.screen.run_state.hero_id)
-				_send("restore", [party_ids])
+				RunState.blocked_party_relics = _owned_party_relics()
+				_send("restore", [party_ids, RunState.blocked_party_relics])
 				_resume_room()
 		elif kind == "pick" and data.size() == 2 and data[0] == checkpoint and data[1] is String:
 			_record_pick(guest.slot, data[1])
@@ -659,6 +661,7 @@ func _receive(kind: String, data: Array) -> void:
 		"restore":
 			if not restoring.is_empty():
 				party_ids = data[0]
+				RunState.blocked_party_relics = data[1]
 				_resume_room()
 		"picks":
 			if data[0] == checkpoint and not chest_choices.is_empty():
@@ -683,6 +686,7 @@ func _receive(kind: String, data: Array) -> void:
 					RunState.mystery_chests.assign(data[5])
 				RunState.map_marks.assign(data[2])
 				party_ids = data[3]
+				RunState.blocked_party_relics = data[6]
 				main._map_screen.ink.set_party(party_ids)
 				if _save_map(data[1]):
 					_send("saved", [checkpoint])
@@ -785,6 +789,8 @@ func _restore(target: Object, keys: Array, values: Dictionary) -> void:
 		target.set(key, values[key])
 
 func arrive() -> void:
+	# Revive before sending player data or writing the shared checkpoint.
+	RunState.revive_fallen_hero()
 	# A new act has independently generated maps until the host shares its layout.
 	# Mid-act, players can mark a stop before everyone has finished this room.
 	main._map_screen.can_choose = hosting or not RunState.current_node_id.is_empty()
@@ -840,7 +846,8 @@ func _try_map() -> void:
 		for member in local.teammates:
 			party_ids.append(member.run_state.hero_id)
 		main._map_screen.ink.set_party(party_ids)
-		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids, RunState.knows_path(), RunState.mystery_chests])
+		RunState.blocked_party_relics = _owned_party_relics()
+		_send("map", [RunState.map_rows, key, RunState.map_marks, party_ids, RunState.knows_path(), RunState.mystery_chests, RunState.blocked_party_relics])
 
 func _save_map(key: String, payload := {}) -> bool:
 	if RunState.has_saved_run() and RunState.get_saved_run_info().get("checkpoint") == checkpoint:
@@ -892,7 +899,20 @@ func choose(node: Dictionary) -> void:
 	_send("room", [node.id, kind, ids, event_id, chest_choices, RunState.mystery_chests])
 	_enter_room(kind, ids, event_id)
 
+func _owned_party_relics() -> Array:
+	return RunState.PARTY_RELICS.filter(func(id):
+		return RunState.has_relic(id) or local.teammates.any(func(member): return member.run_state.has_relic(id)))
+
+func _reserve_party_relics() -> void:
+	# Everyone rolls private loot locally. Use the same map key on every device
+	# to give each unowned party relic one eligible seat for this room only.
+	for rid in RunState.PARTY_RELICS:
+		if rid not in RunState.blocked_party_relics and (checkpoint + rid).hash() % party_size != my_slot:
+			RunState.blocked_party_relics.append(rid)
+
 func _enter_room(kind: String, ids: Array, event_id: String) -> void:
+	if kind != "treasure":
+		_reserve_party_relics()
 	if not ids.is_empty():
 		_fight(ids, kind)
 	else:
@@ -960,6 +980,8 @@ func finish_fight(won: bool) -> void:
 		AudioManager.set_act_music(RunState.act_index)
 	fighting = false
 	status.text = "Co-op  ·  Choose your rewards"
+	if won and local.player_view.dead:
+		status.text = "Return with 1 HP on the map"
 	main._top_hud._potion_popup.set_item_disabled(1, false)
 	main._screen_before_map_peek = null
 
@@ -976,7 +998,7 @@ func _apply_action(data: Array, guest: Dictionary) -> void:
 		return
 	guest.ack += 1
 	next_update = 0
-	if remote.combat_over or data[1] != remote.turn_number:
+	if remote.combat_over or remote._fallen() or data[1] != remote.turn_number:
 		return
 	if data[2] == "cancel_end":
 		if remote.turn_ready:
@@ -1023,7 +1045,8 @@ func _show_party(roster: Array, own: int) -> void:
 		_show_ally(entry.id, entry.fighter.duplicate(true))
 		status.text = "%s  ·  %s" % [GameData.HEROES[entry.id].species, entry.action]
 		return
-	status.text = "Party  ·  %d of %d ended" % [roster.filter(func(r): return r.ended).size(), roster.size()]
+	var living := roster.filter(func(r): return not r.fighter.dead)
+	status.text = "Party  ·  %d of %d ended" % [living.filter(func(r): return r.ended).size(), living.size()]
 	if not ally_rows:
 		ally_rows = VBoxContainer.new()
 		ally_rows.add_theme_constant_override("separation", 6)
@@ -1051,7 +1074,7 @@ func _show_party(roster: Array, own: int) -> void:
 		var entry: Dictionary = allies[i]
 		var v: Dictionary = entry.fighter
 		ally_labels[i].text = "P%d · %s\n%d/%d HP · %d Block\n%s" % [entry.slot, GameData.HEROES[entry.id].species, v.hp, v.max_hp, v.block, entry.action]
-		ally_labels[i].modulate = UITheme.COL_EMERALD if entry.ended else Color.WHITE
+		ally_labels[i].modulate = UITheme.COL_CRIMSON if v.dead else (UITheme.COL_EMERALD if entry.ended else Color.WHITE)
 
 func _publish() -> void:
 	var enemies := []
@@ -1061,9 +1084,14 @@ func _publish() -> void:
 	var party := [local]
 	party.append_array(local.teammates)
 	for member in party:
+		var action := "Ready" if member.turn_ready else "Turn ended"
+		if member._fallen():
+			action = "Fallen"
+		elif member.is_player_turn:
+			action = str(member.energy) + " Energy"
 		roster.append({"id":member.run_state.hero_id, "slot":roster.size() + 1,
 			"fighter":_fields(member.player_view, FIGHTER), "ended":not member.is_player_turn,
-			"action":str(member.energy) + " Energy" if member.is_player_turn else ("Ready" if member.turn_ready else "Turn ended")})
+			"action":action})
 	_show_party(roster, 0)
 	for id in guests:
 		var g: Dictionary = guests[id]
@@ -1101,8 +1129,9 @@ func _sync_fighter(view: FighterView, values: Dictionary) -> void:
 
 func _sync(data: Array) -> void:
 	var new_turn: bool = data[2].turn_number > local.turn_number
+	var fell: bool = data[3].dead and not local.player_view.dead
 	var confirmed: bool = pending and data[0] == sequence
-	if confirmed or new_turn or data[2].combat_over:
+	if confirmed or new_turn or fell or data[2].combat_over:
 		pending = false
 	if confirmed:
 		if data[2].attacks_played_this_turn > local.attacks_played_this_turn:
@@ -1129,14 +1158,16 @@ func _sync(data: Array) -> void:
 	for i in local.enemies.size():
 		_sync_fighter(local.enemies[i], data[4][i])
 	_show_party(data[5], data[6])
-	if new_turn or confirmed or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
+	if new_turn or confirmed or fell or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
 		local._cancel_targeting()
 		_restore(local, HAND, data[2])
 		if local.combat_over:
-			if local.player_view.dead or not local._living_enemies().is_empty():
+			if data[5].all(func(r): return r.fighter.dead):
 				local._show_turn_banner("DEFEATED")
 			else:
 				local.victory_active = true
+		elif fell:
+			local._show_turn_banner("FALLEN")
 		elif new_turn:
 			local._animate_card_draw(local.hand.duplicate())
 			local._show_player_turn_banner()
@@ -1305,6 +1336,8 @@ func _save_for_exit(key: String) -> bool:
 	main._reward_screen.finish_contest()
 	var payload := fight_start if fighting else RunState.snapshot(main._capture_resume_info())
 	payload.resume.next_guide = next_guide
+	# A mid-room save changes the checkpoint and guests can rejoin in any order.
+	payload.resume.blocked_party_relics = RunState.blocked_party_relics.duplicate()
 	if not _save_map(key, payload): return false
 	quitting = true
 	status.text = "Saving party…"
@@ -1316,6 +1349,12 @@ func _save_for_exit(key: String) -> bool:
 func _resume_room() -> void:
 	var saved := restoring
 	next_guide = int(saved.get("next_guide", 0))
+	if saved.has("blocked_party_relics"):
+		for rid in saved.blocked_party_relics:
+			if rid in RunState.PARTY_RELICS and rid not in RunState.blocked_party_relics:
+				RunState.blocked_party_relics.append(rid)
+	elif saved.screen != "map" and saved.get("offer", {}).get("kind") != "treasure":
+		_reserve_party_relics()
 	restoring = {}
 	main._map_screen.ink.set_party(party_ids)
 	status.text = "Co-op  ·  Finish the room to regroup"
@@ -1349,7 +1388,7 @@ func _shared_relics() -> Array:
 				specials.append(rid)
 			else:
 				pool.append(rid)
-		elif not relic.has("hero") and rid not in GameData.SLASH_RELICS:
+		elif not relic.has("hero") and rid not in GameData.SLASH_RELICS and rid not in RunState.PARTY_RELICS:
 			var owners := party.filter(func(run): return run.has_relic(rid)).size()
 			if owners > 0:
 				spares[owners-1].append(rid)

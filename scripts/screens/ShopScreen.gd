@@ -160,6 +160,7 @@ func _ready() -> void:
 	_remove_grid.add_theme_constant_override("h_separation", 10)
 	_remove_grid.add_theme_constant_override("v_separation", 10)
 	rscroll.add_child(_remove_grid)
+	rscroll.get_v_scroll_bar().value_changed.connect(func(_v): _keyword_tooltip.hide_tooltip())
 
 	_confirm_modal = CardConfirmModal.new()
 	_confirm_modal.confirmed.connect(_on_confirm_remove)
@@ -315,7 +316,7 @@ func open_shop(saved: Dictionary = {}) -> void:
 		else:
 			_item_slot(entry)
 		entry.btn.pressed.connect(_select.bind(entry))
-		if item.get("sold", false) or (item.category == "relics" and RunState.has_relic(item.id)):
+		if item.get("sold", false) or (item.category == "relics" and (RunState.has_relic(item.id) or item.id in RunState.blocked_party_relics)):
 			_sold(entry)
 	_refresh_affordability()
 
@@ -344,7 +345,7 @@ func _card_slot(e: Dictionary) -> void:
 	cw.card_clicked.connect(func(_w): _select(e))
 	cw.card_hovered.connect(func(w, hovered):
 		if hovered and not e.sold:
-			_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, 1)
+			_keyword_tooltip.show_for_card(w, _cards_row, 1)
 		else:
 			_keyword_tooltip.hide_tooltip()
 	)
@@ -521,7 +522,7 @@ func _on_open_remove() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, w.get_global_rect(), get_viewport_rect().size, -1)
+				_keyword_tooltip.show_for_card(w, _remove_grid.get_parent(), -1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)

@@ -602,7 +602,7 @@ func _show_next_card_reward() -> void:
 		)
 		cw.card_hovered.connect(func(w, hov):
 			if hov:
-				_keyword_tooltip.show_for_card(w.card_data, _card_reward_row.get_global_rect(), get_viewport_rect().size, 1)
+				_keyword_tooltip.show_for_card(w, _card_reward_row, 1)
 			else:
 				_keyword_tooltip.hide_tooltip()
 		)

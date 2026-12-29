@@ -53,7 +53,12 @@ func _check_living_deck() -> void:
 	var before = [run.hp, run.max_hp]
 	fight.start_combat(["royal_lion_guard"], "combat")
 	var pile: Array = fight.hand + fight.draw_pile
-	check(pile.size() == 11 and pile.filter(func(c): return c.has("fuse")).size() == 3, "Missing temporary Ant")
+	var merge_ids := ["tunnel_rush", "anteater_shale_coat", "anteater_moss_mantle"]
+	var ants := pile.filter(func(c): return c.has("fuse")).map(func(c): return c.id)
+	check(pile.size() == 12 and ants.size() == 4, "Expected three starter Ants and one temporary copy")
+	for id in merge_ids:
+		check(permanent.filter(func(c): return c.id == id and c.has("fuse")).size() == 1, "Missing starting " + id)
+		check(ants.count(id) in [1, 2], "Unexpected combat count for " + id)
 	run.deck.assign([data.make_card_instance("anteater_shale_coat", true)])
 	for i in 2:
 		fight.start_combat(["royal_lion_guard"], "combat")
@@ -283,8 +288,6 @@ func _check_all_ants() -> void:
 
 func _check_powers() -> void:
 	check("anteater_moss_mantle" in data.get_reward_card_pool("anteater","common"), "Moss Ants should be common")
-	for id in ["tunnel_rush", "anteater_shale_coat"]:
-		check(run.deck.filter(func(c): return c.id == id).size() == 1, "Missing starting " + id)
 	check("twin_talons" in data.get_reward_card_pool("anteater","common"), "Twin Talons should be common")
 	for plus in [false, true]:
 		_start()
