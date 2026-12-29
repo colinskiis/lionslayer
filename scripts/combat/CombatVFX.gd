@@ -68,6 +68,8 @@ func _draw() -> void:
 	var hot := Color(1.0, 0.96, 0.85, alpha)
 
 	match _kind:
+		"absorb", "shatter":
+			_draw_shield(p, c)
 		"rake", "parry", "bite", "slice", "slam":
 			_draw_contact(p, c)
 		"march", "guard":
@@ -100,6 +102,37 @@ func _draw() -> void:
 			var r2 := lerpf(8.0, 68.0, p)
 			draw_arc(c, r1, 0.0, TAU, 36, col, lerpf(9.0, 1.5, p), true)
 			draw_arc(c, r2, 0.0, TAU, 32, hot, lerpf(5.0, 1.0, p), true)
+
+static func shield_hit(parent: Control, center: Vector2, broken: bool) -> void:
+	var fx := CombatVFX.new()
+	fx._kind = "shatter" if broken else "absorb"
+	fx._duration = 0.44 if broken else 0.29
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.z_index = 39
+	fx.position = parent.get_global_transform().affine_inverse() * center - Vector2(110,110)
+	parent.add_child(fx)
+
+func _draw_shield(p: float, center: Vector2) -> void:
+	var fade := 1.0 - p * p
+	var split := maxf(0.0, (p - 0.13) / 0.87) if _kind == "shatter" else 0.0
+	var rim := Color(Color("ccf6ff"), fade)
+	var blue := Color(Color("54caff"), fade)
+	draw_arc(center, 28 + 42 * sqrt(p), 0, TAU, 48, blue, 4 * fade, true)
+	for side in [-1, 1]:
+		var pos := center + Vector2(side * 39 * sqrt(split), 31 * split * split)
+		draw_set_transform(pos, side * split * 0.6, Vector2.ONE * (0.84 + 0.24 * sqrt(p)))
+		var half := PackedVector2Array([
+			Vector2(0,-39), Vector2(side * 34,-26), Vector2(side * 31,5),
+			Vector2(side * 22,24), Vector2(0,42), Vector2(5,9),
+			Vector2(-6,-3), Vector2(3,-16)])
+		draw_colored_polygon(half, Color(Color("236ad2" if side < 0 else "2fb9ed"), 0.72 * fade))
+		half.append(half[0])
+		draw_polyline(half if split > 0 else half.slice(0, 5), rim, 3 * fade, true)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	for i in 7:
+		var ray := Vector2.RIGHT.rotated(i * TAU / 7.0 + 0.23)
+		var shard := center + ray * (25 + sqrt(p) * (42 + i % 3 * 10))
+		draw_line(shard, shard + ray * 15 * fade, rim, 4 * fade, true)
 
 static func hero_hit(parent: Control, center: Vector2, reverse: bool, heavy: bool, blocked: bool, bite: bool, effect := "rake", accent := Color("ffb53e")) -> void:
 	var fx := CombatVFX.new()

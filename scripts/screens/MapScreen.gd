@@ -32,6 +32,21 @@ var ink := preload("res://scripts/ui/MapInk.gd").new()
 class MapCanvas extends Control:
 	var node_positions: Dictionary = {}
 	var available_ids: Array = []
+	var _progress := 1.0
+	var _reveal: Tween
+
+	func reveal_paths(animate: bool) -> void:
+		if _reveal:
+			_reveal.kill()
+		_progress = 1.0
+		if animate and node_positions.has(RunState.current_node_id):
+			_progress = 0.0
+			_reveal = create_tween()
+			_reveal.tween_method(func(t: float):
+				_progress = t
+				queue_redraw()
+			, 0.0, 1.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		queue_redraw()
 
 	func _draw() -> void:
 		if RunState.map_rows.is_empty():
@@ -44,9 +59,14 @@ class MapCanvas extends Control:
 					var p2: Vector2 = node_positions.get(nxt_id, Vector2.ZERO)
 					var is_active_edge: bool = (n["id"] == RunState.current_node_id and available_ids.has(nxt_id))
 					var is_visited_edge: bool = (n["visited"] and RunState.visited_node_ids.has(nxt_id))
-					var col := Color(0.98, 0.80, 0.30, 0.95) if is_active_edge else (Color(0.55, 0.82, 0.45, 0.7) if is_visited_edge else Color(0.68, 0.56, 0.42, 0.45))
-					var w := 4.5 if is_active_edge else 2.5
-					draw_line(p1, p2, col, w, true)
+					var base := Color(0.55, 0.82, 0.45, 0.7) if is_visited_edge else Color(0.68, 0.56, 0.42, 0.45)
+					draw_line(p1, p2, base, 2.5, true)
+					if is_active_edge and _progress > 0.0:
+						var tip := p1.lerp(p2, _progress)
+						draw_line(p1, tip, Color("ffce52"), 4.5, true)
+						if _progress < 1.0:
+							draw_circle(tip, 10, Color(1, 0.82, 0.34, 0.25), true, -1, true)
+							draw_circle(tip, 4, Color("fff4cc"), true, -1, true)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -299,7 +319,7 @@ func refresh_map(is_peek: bool = false) -> void:
 				reveal.tween_property(btn, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	mc.move_child(ink, -1)
-	mc.queue_redraw()
-	# Scroll smoothly near the player's next available row
+	# Keep the targets still for input while the route lights up beneath them.
+	mc.reveal_paths(not is_peek and can_choose)
 	await get_tree().process_frame
 	_scroll.scroll_vertical = maxi(0, int(target_scroll_y - 300.0))

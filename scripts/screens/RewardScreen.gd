@@ -2,6 +2,7 @@ class_name RewardScreen
 extends Control
 
 signal finished(was_boss: bool)
+signal card_claimed(widget: CardWidget)
 
 var party
 var hands := preload("res://scripts/ui/RelicHands.gd").new()
@@ -27,9 +28,37 @@ var _inspected: CardWidget
 var _preview_caption: Label
 
 var _loot: VBoxContainer
+var _center: CenterContainer
+var _arrival: Tween
+var _loot_panel: PanelContainer
+var _gold_row: HBoxContainer
 var _chest_section: VBoxContainer
 var _chest_button: TextureButton
+var _open_art: TextureRect
 var _entries: Dictionary = {}
+
+class CoinShower extends Control:
+	var elapsed := 0.0
+
+	func _process(delta: float) -> void:
+		elapsed += delta
+		if elapsed >= 0.9 or not is_visible_in_tree():
+			queue_free()
+		else:
+			queue_redraw()
+
+	func _draw() -> void:
+		for i in 21:
+			var t := elapsed - (i % 5) * 0.035
+			if t <= 0: continue
+			var velocity := Vector2(sin(i * 2.4) * 380, -370 - 160 * absf(cos(i * 4.1)))
+			var p := velocity * t + Vector2.DOWN * 850 * t * t
+			var opacity := 1.0 - smoothstep(0.37, 0.64, t)
+			draw_set_transform(p, i + 4 * t, Vector2(0.2 + 0.8 * absf(sin(16 * t + i)), 1))
+			draw_circle(Vector2.ZERO, 9, Color("9e460f", opacity), true, -1, true)
+			draw_circle(Vector2.UP, 7, Color("ffe882", opacity), true, -1, true)
+			draw_circle(Vector2.UP, 5, Color("e59723", opacity), true, -1, true)
+			draw_line(Vector2(-2, -4), Vector2(1, -4), Color(1, 1, 0.8, opacity), 2, true)
 
 func _heading(parent: Control, words: String, px: int = 30) -> Label:
 	var label := UITheme.inscription(words, px, UITheme.COL_GOLD)
@@ -65,6 +94,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
 
+func set_battle_backdrop(active: bool) -> void:
+	_bg_rect.visible = not active
+	if _arrival: _arrival.kill()
+	modulate.a = 1.0
+	if active:
+		_arrival = create_tween()
+		_arrival.tween_property(self, "modulate:a", 1.0, 0.24).from(0.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
 func _build_ui() -> void:
 	_bg_rect = TextureRect.new()
 	_bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -74,33 +111,32 @@ func _build_ui() -> void:
 
 	var veil := ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.06, 0.04, 0.05, 0.82)
+	veil.color = Color(0.045, 0.025, 0.04, 0.78)
 	add_child(veil)
 
 	var center := CenterContainer.new()
+	_center = center
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.offset_top = 94
 	add_child(center)
 
+	_loot_panel = PanelContainer.new()
+	var frame := UITheme.make_panel_style(Color("1d1414f5"), UITheme.COL_GOLD, 17)
+	frame.set_content_margin_all(24)
+	frame.shadow_size = 24
+	_loot_panel.add_theme_stylebox_override("panel", frame)
+	center.add_child(_loot_panel)
 	_loot = VBoxContainer.new()
 	_loot.add_theme_constant_override("separation", 18)
-	center.add_child(_loot)
+	_loot_panel.add_child(_loot)
 
-	var header := HBoxContainer.new()
-	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 20)
-	_loot.add_child(header)
-	_title_label = Label.new()
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 28)
-	_title_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
-	header.add_child(_title_label)
-
-	_gold_label = Label.new()
-	_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gold_label.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	_title_label = _heading(_loot, "")
+	_gold_row = _row(_loot)
+	_gold_row.add_theme_constant_override("separation", 8)
+	_gold_row.add_child(UITheme.make_icon("ui", "gold", 34))
+	_gold_label = UITheme.inscription("", 19, UITheme.COL_GOLD.lightened(0.42))
 	_gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	header.add_child(_gold_label)
+	_gold_row.add_child(_gold_label)
 
 	_cub_label = Label.new()
 	_cub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -119,7 +155,7 @@ func _build_ui() -> void:
 	_rewards_vbox.add_theme_constant_override("separation", 8)
 	_loot.add_child(_rewards_vbox)
 
-	_continue_btn = _action(_loot, "", _continue_run, UITheme.COL_EMERALD)
+	_continue_btn = _action(_loot, "", _continue_run, UITheme.COL_TEXT_DIM)
 
 	_card_section = _picker(center, "Choose a Card")
 	_cards_row = _row(_card_section)
@@ -157,7 +193,17 @@ func _build_ui() -> void:
 	_chest_button.pressed.connect(_open_chest)
 	_chest_section.add_child(_chest_button)
 	UITheme.illuminate(_chest_button, _chest_button)
-	_action(_chest_section, "Open Chest", _open_chest)
+	var open := _action(_chest_section, "Open Chest", _open_chest)
+	var rim := ShaderMaterial.new()
+	rim.shader = preload("res://scripts/screens/ChestRim.gdshader")
+	var outline := func():
+		var active := open.is_hovered() or open.has_focus() or _chest_button.is_hovered() or _chest_button.has_focus()
+		_chest_button.material = rim if active else null
+	for action in [_chest_button, open]:
+		action.mouse_entered.connect(outline)
+		action.mouse_exited.connect(outline)
+		action.focus_entered.connect(outline)
+		action.focus_exited.connect(outline)
 
 	_choice_section = _picker(center, "Choose One Relic")
 	_choice_section.add_theme_constant_override("separation", 12)
@@ -167,7 +213,7 @@ func _build_ui() -> void:
 	_choice_row = _row(_choice_section)
 	hands.row = _choice_row
 	add_child(hands)
-	var _open_art := TextureRect.new()
+	_open_art = TextureRect.new()
 	_open_art.texture = _chest_texture(true)
 	_open_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_open_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -192,6 +238,11 @@ func _open_chest() -> void:
 	AudioManager.play("gold")
 	_reveal_choices()
 	_show_picker("")
+	if offer.gold > 0 and _choice_section.visible and DisplayServer.get_name() != "headless":
+		var coins := CoinShower.new()
+		coins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_open_art.add_child(coins)
+		coins.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	for i in _choice_row.get_child_count():
 		var item := _choice_row.get_child(i)
 		var tween := item.create_tween().set_parallel()
@@ -343,7 +394,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 		offer.erase("relic")
 		var replacement := RunState.loot_relics(false)
 		if not replacement.is_empty(): offer.relic = replacement.front()
-	_gold_label.visible = offer.gold > 0
+	_gold_row.visible = offer.gold > 0
 	_gold_label.text = "+%d Gold" % offer.gold
 	if offer.has("chosen_relic"):
 		_show_chosen_relic(offer.chosen_relic)
@@ -367,7 +418,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	# Card picker (for combat/elite/boss)
 	if offer.has("cards"):
 		var cards := _action(_rewards_vbox, "Add a card to your deck   →", _show_picker.bind("cards"))
-		cards.custom_minimum_size = Vector2(356, 56)
+		_style_reward(cards, UITheme.COL_GOLD)
 		UITheme.set_btn_icon(cards, "ui", "deck", 44)
 		_entries.cards = cards
 		for card in offer.cards:
@@ -377,6 +428,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 			cw.card_clicked.connect(func(_w):
 				if not _card_section.visible or not offer.has("cards"):
 					return
+				card_claimed.emit(_w)
 				RunState.add_card_to_deck(card)
 				AudioManager.play("card_play")
 				_resolve("cards")
@@ -435,11 +487,16 @@ func _show_picker(key: String) -> void:
 	offer.picker = key
 	_clear_preview()
 	_loot.visible = key.is_empty()
+	_loot_panel.visible = _loot.visible
+	# Leave space for the team on the left. Full card drafts still use the
+	# entire screen, including room for their upgrade preview.
+	_center.anchor_left = 0.38 if _loot.visible and party and not _bg_rect.visible else 0.0
 	_card_section.visible = key == "cards"
 	if _card_section.visible:
 		for card in _cards_row.get_children():
-			if card.card_data.rarity in ["rare", "legendary"]:
-				card.create_tween().tween_property(card, "modulate", Color.WHITE, 0.45).from(Color(1.6, 1.4, 0.8, 0.65))
+			var rare: bool = card.card_data.rarity in ["rare", "legendary"]
+			var tint := Color(1.6, 1.4, 0.8, 0.65) if rare else Color(1, 1, 1, 0.64)
+			card.create_tween().tween_property(card, "modulate", Color.WHITE, 0.45 if rare else 0.18).from(tint).set_delay(card.get_index() * 0.045)
 	_chest_section.visible = key == "sealed"
 	_choice_section.visible = key == "choices"
 	hands.visible = party != null and key == "choices"
@@ -479,6 +536,7 @@ func _continue_run() -> void:
 
 func _finish_loot() -> void:
 	_loot.hide()
+	_loot_panel.hide()
 	_continue_btn.hide()
 	finished.emit(_was_boss)
 
@@ -602,6 +660,20 @@ func _collect(source: Control, rid: String) -> void:
 	tw.tween_property(ghost, "scale", Vector2(0.48,0.48), 0.48)
 	tw.chain().tween_callback(ghost.queue_free)
 
+func _style_reward(btn: Button, accent: Color) -> void:
+	btn.custom_minimum_size = Vector2(368, 58)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.add_theme_constant_override("h_separation", 15)
+	var plate := UITheme.make_panel_style(Color("2d211f").lerp(accent, 0.09), accent, 9)
+	plate.border_width_left = 3
+	plate.shadow_size = 2
+	btn.add_theme_stylebox_override("normal", plate)
+	var lit := plate.duplicate() as StyleBoxFlat
+	lit.bg_color = plate.bg_color.lerp(accent, 0.16)
+	lit.border_color = accent
+	for state in ["hover", "focus", "pressed"]:
+		btn.add_theme_stylebox_override(state, lit)
+
 func _add_claim_button(label_txt: String, icon_cat: String, icon_id: String, col: Color, tip_txt: String, on_claim: Callable, claimed_text := "✓  Claimed") -> Button:
 	var btn := Button.new()
 	btn.text = label_txt
@@ -609,10 +681,10 @@ func _add_claim_button(label_txt: String, icon_cat: String, icon_id: String, col
 	btn.tooltip_text = tip_txt
 	btn.accessibility_description = tip_txt
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.custom_minimum_size = Vector2(356, 56)
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.add_theme_font_size_override("font_size", 15)
 	UITheme.style_button(btn, col)
+	_style_reward(btn, col)
 	btn.add_theme_color_override("font_color", col.lightened(0.45))
 	btn.add_theme_color_override("font_hover_color", UITheme.COL_GOLD)
 	btn.disabled = offer.get(icon_cat + "_claimed", false)

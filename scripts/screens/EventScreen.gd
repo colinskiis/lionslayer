@@ -2,6 +2,7 @@ class_name EventScreen
 extends Control
 
 signal finished
+signal card_claimed(widget: CardWidget)
 signal start_event_combat(enemy_ids: Array, reward_kind: String, cub_reward_hp: int)
 signal run_lost
 
@@ -596,6 +597,7 @@ func _show_next_card_reward() -> void:
 		cw.setup(card, -1, -1, true)
 		cw.set_card_width(208)
 		cw.card_clicked.connect(func(_w):
+			card_claimed.emit(_w)
 			RunState.add_card_to_deck(card)
 			AudioManager.play("card_play")
 			_advance_card_reward()

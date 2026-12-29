@@ -360,6 +360,7 @@ func _test() -> void:
 	print("PARTY STATUS PASS")
 	print("REWARD ",run.hp, " cards ", run.stats_cards_played)
 	assert(main._current_screen == main._reward_screen and run.stats_cards_played > 0)
+	assert(screen.visible and screen.input_blocked and not main._reward_screen._bg_rect.visible)
 	assert(main._reward_screen.offer.cards.size() == 3)
 	assert(pulses.size() == int(slot == 1))
 	if slot == 1:
@@ -375,9 +376,11 @@ func _test() -> void:
 		var card = loot._cards_row.get_child(0)
 		card.card_clicked.emit(card)
 		assert(run.deck.back().id == card.card_data.id)
+		assert(main._top_hud._flights.get_child_count() == 1)
 	else:
 		loot._continue_btn.pressed.emit()
 	assert(main._current_screen == main._map_screen and net.at_map)
+	assert(not screen.visible and main._top_hud._flights.get_child_count() == int(host))
 	var hp = run.hp
 	while not net.voting_open:
 		await process_frame
@@ -543,6 +546,7 @@ func _check_revival() -> void:
 		net._publish()
 	if run.hero_id == survivor:
 		while screen.turn_number != 2 or screen.hand.size() != 1: await process_frame
+		assert(screen.player_view.absorbed_total > 0 and not screen.extra_turn)
 		await _play_named("tiger_strike")
 	else:
 		while not screen.player_view.dead: await process_frame
@@ -848,6 +852,7 @@ func _check_shared_scent() -> void:
 		assert(screen.hand.size() == 1 and screen.hand[0].upgraded and screen.hand[0].cost == 0)
 		screen._on_end_turn_pressed()
 		while net.pending or screen.turn_number != 2 or screen.hand.size() != 9 or not screen._fuse_btn.visible: await process_frame
+		assert(screen.extra_turn and screen._banner_label.text == "EXTRA TURN")
 		var source = screen._hand_widgets[7]
 		var target = screen._hand_widgets[8]
 		var drop: Vector2 = target.get_global_transform() * (target.size * 0.5)

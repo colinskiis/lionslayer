@@ -20,6 +20,7 @@ var arc_pos: Vector2 = Vector2.ZERO
 var arc_rot: float = 0.0
 var arc_z: int = 0
 var arc_tween: Tween
+var _hover_tween: Tween
 
 var _cost_panel: PanelContainer
 var _cost_label: Label
@@ -376,13 +377,17 @@ func _gui_input(event: InputEvent) -> void:
 		card_pressed.emit(self, get_global_transform() * event.position)
 		card_clicked.emit(self)
 
+func _tween_hover(target: Vector2) -> void:
+	if _hover_tween: _hover_tween.kill()
+	_hover_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_hover_tween.tween_property(self, "scale", target, 0.12)
+
 func _on_mouse_entered() -> void:
 	card_hovered.emit(self, true)
 	if hover_lift and not in_combat_hand:
 		z_index = 35
 		_apply_frame_glow(true)
-		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(self, "scale", base_scale * 1.05, 0.10)
+		_tween_hover(base_scale * 1.05)
 	elif in_combat_hand:
 		_apply_frame_glow(true)
 
@@ -391,7 +396,6 @@ func _on_mouse_exited() -> void:
 	if hover_lift and not in_combat_hand:
 		z_index = 0
 		_apply_frame_glow(false)
-		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(self, "scale", base_scale, 0.10)
+		_tween_hover(base_scale)
 	elif in_combat_hand:
 		_apply_frame_glow(false)

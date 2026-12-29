@@ -19,6 +19,8 @@ var _relics_box: HBoxContainer
 var _relic_badges: Dictionary = {} # relic_id -> PanelContainer
 var _last_chime := -1000
 var _last_gold := -1
+var _gold_count: Tween
+var _flights := Node2D.new()
 var _potion_popup: PopupMenu
 var _popup_potion_idx: int = -1
 var _popup_potion_origin: Vector2 = Vector2.ZERO
@@ -83,6 +85,7 @@ func _ready() -> void:
 	gold_row.add_theme_constant_override("separation", 4)
 	gold_row.add_child(UITheme.make_icon("ui", "gold", 18))
 	_gold_label = Label.new()
+	_gold_label.custom_minimum_size.x = 35
 	_gold_label.add_theme_font_size_override("font_size", 15)
 	_gold_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	gold_row.add_child(_gold_label)
@@ -205,6 +208,9 @@ func _ready() -> void:
 			RunState.remove_potion_at(_popup_potion_idx)
 	)
 	add_child(_potion_popup)
+	_flights.z_index = 90
+	add_child(_flights)
+	visibility_changed.connect(_on_hud_visibility_changed)
 
 	RunState.state_changed.connect(refresh)
 	RunState.relic_triggered.connect(_on_relic_triggered)
@@ -215,10 +221,7 @@ func refresh() -> void:
 	var h: Dictionary = GameData.HEROES[RunState.hero_id]
 	_hero_label.text = h["name"]
 	_update_total(_hp_label, "%d/%d" % [RunState.hp, RunState.max_hp])
-	_update_total(_gold_label, str(RunState.gold))
-	if _last_gold >= 0 and RunState.gold > _last_gold and is_visible_in_tree():
-		_float_gold(RunState.gold - _last_gold)
-	_last_gold = RunState.gold
+	_update_gold(RunState.gold)
 	_floor_label.text = "Act %d  •  Floor %d" % [RunState.act_index + 1, RunState.floor_num]
 	_cub_label.visible = RunState.cub_max_hp > 0
 	_cub_label.text = "Slash %d/%d" % [RunState.cub_hp, RunState.cub_max_hp] if RunState.cub_hp > 0 else "Slash fallen"
@@ -324,6 +327,49 @@ func _update_total(label: Label, value: String) -> void:
 		label.pivot_offset = label.size * 0.5
 		label.scale = Vector2.ONE * 1.18
 		_pulse(label).tween_property(label, "scale", Vector2.ONE, 0.32).set_ease(Tween.EASE_OUT)
+
+func _on_hud_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		if _gold_count: _gold_count.kill()
+		_last_gold = -1
+		for card in _flights.get_children(): card.queue_free()
+	elif RunState.active:
+		_update_gold(RunState.gold)
+
+func _update_gold(value: int) -> void:
+	if value == _last_gold: return
+	if _gold_count: _gold_count.kill()
+	if _last_gold >= 0 and value > _last_gold and is_visible_in_tree():
+		_float_gold(value - _last_gold)
+		_gold_count = create_tween()
+		_gold_count.tween_method(_display_gold, float(_gold_label.text), float(value), 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_update_total(_gold_label, str(value))
+	_last_gold = value
+
+func _display_gold(value: float) -> void:
+	_gold_label.text = str(roundi(value))
+
+# The HUD survives auto-return to the map, unlike the chosen card's row.
+func fly_to_deck(source: CardWidget) -> void:
+	if not is_visible_in_tree() or not source.is_visible_in_tree(): return
+	var card := CardWidget.new()
+	card.setup(source.card_data)
+	card.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
+	card.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
+	_flights.add_child(card)
+	var rect := source.get_global_rect()
+	card.scale = Vector2.ONE * rect.size.x / card.size.x
+	card.pivot_offset = card.size * 0.5
+	var start := _flights.to_local(rect.get_center())
+	var end := _flights.to_local(_deck_btn.get_global_rect().get_center())
+	var motion := preload("res://scripts/combat/CardFlight.gd").fly(card, start, end, 58.0, 0.43, 0.09, 0.38)
+	motion.tween_callback(card.queue_free)
+	motion.tween_callback(_deck_arrival)
+
+func _deck_arrival() -> void:
+	_deck_btn.pivot_offset = _deck_btn.size * 0.5
+	_pulse(_deck_btn).tween_property(_deck_btn, "scale", Vector2.ONE, 0.25).from(Vector2.ONE * 1.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _float_gold(amount: int) -> void:
 	var delta := Label.new()

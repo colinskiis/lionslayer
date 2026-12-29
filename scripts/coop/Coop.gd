@@ -4,8 +4,8 @@ extends ColorRect
 const PORT := 28764
 const BEACON := "LionSlayer-LAN-36"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
-const FIGHTER := ["hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
-const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
+const FIGHTER := ["absorbed_total", "hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
+const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "extra_turn", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
 
 @onready var main = get_parent()
 @onready var local: CombatScreen = main._combat_screen
@@ -1112,8 +1112,19 @@ func _publish() -> void:
 			_send("state", state, id)
 
 func _sync_fighter(view: FighterView, values: Dictionary) -> void:
+	# Older hosts on this LAN version omit presentation-only counters.
+	if not values.has("absorbed_total"): values.absorbed_total = view.absorbed_total
 	var was_dead := view.dead
 	var loss: int = view.hp - values.hp
+	# Block also expires at turn boundaries. Only absorbed damage is a hit.
+	var absorbed: int = values.absorbed_total - view.absorbed_total
+	if absorbed > 0 and local.turn_number > 0:
+		view.show_shield_impact(values.block == 0)
+		if loss == 0:
+			view.spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
+			AudioManager.play("block")
+	elif values.block > view.block and local.turn_number > 0:
+		view.play_block_flash()
 	if values._phase_name != view._phase_name:
 		local._bloodmoon(view)
 	elif loss > 0 and local.turn_number > 0:
@@ -1128,12 +1139,13 @@ func _sync_fighter(view: FighterView, values: Dictionary) -> void:
 	view.update_ui()
 
 func _sync(data: Array) -> void:
+	if not data[2].has("extra_turn"): data[2].extra_turn = false
 	var new_turn: bool = data[2].turn_number > local.turn_number
 	var fell: bool = data[3].dead and not local.player_view.dead
 	var confirmed: bool = pending and data[0] == sequence
 	if confirmed or new_turn or fell or data[2].combat_over:
 		pending = false
-	if confirmed:
+	if confirmed and data[2].cards_played_this_turn > local.cards_played_this_turn:
 		if data[2].attacks_played_this_turn > local.attacks_played_this_turn:
 			local.player_view.play_attack_lunge(1.0)
 		AudioManager.play("card_play")
@@ -1160,6 +1172,10 @@ func _sync(data: Array) -> void:
 	_show_party(data[5], data[6])
 	if new_turn or confirmed or fell or data[2].combat_over or local.hand != data[2].hand or local.turn_ready != data[2].turn_ready:
 		local._cancel_targeting()
+		var was_acting := local.is_player_turn or local.turn_ready
+		local._guest_hand_motion(data[2], confirmed)
+		if confirmed and not new_turn and not data[2].combat_over:
+			local._animate_energy_change(data[2].energy - local.energy)
 		_restore(local, HAND, data[2])
 		if local.combat_over:
 			if data[5].all(func(r): return r.fighter.dead):
@@ -1169,10 +1185,9 @@ func _sync(data: Array) -> void:
 		elif fell:
 			local._show_turn_banner("FALLEN")
 		elif new_turn:
-			local._animate_card_draw(local.hand.duplicate())
-			local._show_player_turn_banner()
-		elif not local.is_player_turn and not local.turn_ready:
-			local._show_turn_banner("TURN ENDED")
+			local._show_player_turn_banner(local.extra_turn)
+		elif was_acting and not local.is_player_turn and not local.turn_ready and not local._fallen():
+			local._show_turn_banner("ENEMY TURN")
 	else:
 		local.discard_pile = data[2].discard_pile
 		local._entries = data[2]._entries

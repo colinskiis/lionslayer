@@ -15,6 +15,7 @@ var _blessing_screen: BlessingScreen
 var _map_screen: MapScreen
 var _combat_screen: CombatScreen
 var _reward_screen: RewardScreen
+var _battle_loot := false
 var _rest_screen: RestSiteScreen
 var _shop_screen: ShopScreen
 var _event_screen: EventScreen
@@ -105,6 +106,8 @@ func _build_screens() -> void:
 	_top_hud.potion_clicked.connect(_on_hud_potion_clicked)
 	_top_hud.map_toggled.connect(_on_hud_map_toggled)
 	add_child(_top_hud)
+	for screen in [_reward_screen, _event_screen, _blessing_screen]:
+		screen.card_claimed.connect(_top_hud.fly_to_deck)
 
 	add_child(_menu)
 	_menu.selected.connect(_menu_selected)
@@ -261,7 +264,7 @@ func _update_modal_input() -> void:
 			or _settings_modal.visible or _abandon_modal.visible or _end_modal.visible
 			or _deck_modal.visible or _room_confirmation() != null)
 	var focus_behavior := Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
-	_combat_screen.input_blocked = blocked
+	_combat_screen.input_blocked = blocked or _current_screen != _combat_screen
 	_map_screen.ink.set_process_input(not blocked)
 	if _current_screen != null:
 		_current_screen.focus_behavior_recursive = focus_behavior
@@ -334,8 +337,15 @@ func _show_screen(target: Control) -> void:
 		_upgrade_reveal.reset()
 	if _current_screen != null:
 		_current_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	# Keep the finished encounter alive behind its own rewards, including after
+	# a map peek. Resumed rewards and treasure have no matching battlefield.
+	if target != _reward_screen and not (target == _map_screen and _screen_before_map_peek == _reward_screen):
+		_battle_loot = false
+	var backdrop := _battle_loot and target == _reward_screen
+	_reward_screen.set_battle_backdrop(backdrop)
+	_combat_screen.set_backdrop_mode(backdrop)
 	for s in [_profile_screen, _title_screen, _blessing_screen, _map_screen, _combat_screen, _reward_screen, _rest_screen, _shop_screen, _event_screen]:
-		s.visible = (s == target)
+		s.visible = s == target or (backdrop and s == _combat_screen)
 	_current_screen = target
 	_update_modal_input()
 
@@ -534,6 +544,8 @@ func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void
 			unlocked_hero = "anteater"
 	elif encounter_kind == "boss" and RunState.act_index == 2:
 		unlocked_hero = Compendium.record_act3_boss_clear(RunState.hero_id)
+	_screen_before_map_peek = null
+	_battle_loot = true
 	_show_screen(_reward_screen)
 	_reward_screen.setup_rewards(encounter_kind, recruited_cub, unlocked_hero)
 

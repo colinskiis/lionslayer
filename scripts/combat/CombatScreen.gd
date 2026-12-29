@@ -1,6 +1,8 @@
 class_name CombatScreen
 extends Control
 
+const Flight = preload("res://scripts/combat/CardFlight.gd")
+const TurnPresentation = preload("res://scripts/combat/TurnPresentation.gd")
 const Flow = preload("res://scripts/combat/CardFlow.gd")
 const ChoicePanel = preload("res://scripts/ui/CombatChoice.gd")
 var _choice_panel
@@ -24,7 +26,9 @@ signal reward_text(text: String)
 signal log_requested(entries: String)
 
 var _entries := PackedStringArray()
-var _banner_tween: Tween
+var _energy_tween: Tween
+var _arena_shake: Tween
+var _arena_rest: Vector2
 var _motes := CPUParticles2D.new()
 var _lighting: Tween
 signal request_pile_view(title: String, cards: Array)
@@ -40,6 +44,7 @@ var enemies: Array[FighterView] = []
 var energy: int = 3
 var max_energy: int = 3
 var turn_number: int = 0
+var extra_turn := false
 var attacks_played_this_turn: int = 0
 var cards_played_this_turn: int = 0
 var last_partner: String = ""
@@ -73,7 +78,11 @@ var pending_potion_idx: int = -1
 var _bg_rect: TextureRect
 var _arena_row: HBoxContainer
 var _enemy_box: HBoxContainer
+var _bottom_dock: HBoxContainer
 var _hand_arc: Control
+var _guest_play_slot := -1
+var _guest_play_origin := Vector2.ZERO
+var _shuffle_flight: Tween
 var _hand_widgets: Array[CardWidget] = []
 var _hovered_hand_widget: CardWidget = null
 var _newly_drawn_cards: Array = []
@@ -92,10 +101,13 @@ var _discard_btn: CombatButton
 var _exhaust_label: Label
 var _fuse_btn := Button.new()
 var _fuse_menu := PopupMenu.new()
+var _merge_tip := Label.new()
+var _previewed_slot := -1
 var _fusion_slot := -1
 var _fusion := preload("res://scripts/ui/FusionOverlay.gd").new()
 var _end_turn_btn: CombatButton
-var _banner_label: Label
+var _banner_label := TurnPresentation.new()
+var _refill_burst: Node2D
 var _cancel_aim_btn: Button
 var _targeting_arrow: TargetingArrow
 var _keyword_tooltip: KeywordTooltip
@@ -189,6 +201,7 @@ func _build_layout() -> void:
 
 	# Bottom dock: Energy + Draw | Hand | Discard + End Turn
 	var bottom := HBoxContainer.new()
+	_bottom_dock = bottom
 	var fit_hand := func():
 		bottom.custom_minimum_size.y = clampf(size.y - 442, 278, 310)
 	resized.connect(fit_hand)
@@ -221,6 +234,9 @@ func _build_layout() -> void:
 	_energy_disc.add_theme_stylebox_override("panel", UITheme.resource_disc(50))
 	_energy_orb.add_child(_energy_disc)
 	var orb_center := CenterContainer.new()
+	# Keep resources visible when a fast turn sends cards past the draw pile.
+	orb_center.z_index = 86
+	_ant_meter.z_index = 86
 	orb_center.add_child(_energy_orb)
 	var log_button := Button.new()
 	log_button.text = "Battle log"
@@ -336,15 +352,6 @@ func _build_layout() -> void:
 	right_col.add_child(_discard_btn)
 
 	# Center floating Turn Banner
-	_banner_label = Label.new()
-	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_label.add_theme_font_size_override("font_size", 38)
-	_banner_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
-	_banner_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-	_banner_label.add_theme_constant_override("outline_size", 6)
-	_banner_label.visible = false
-	_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_banner_label)
 
 	_targeting_arrow = TargetingArrow.new()
@@ -359,6 +366,11 @@ func _build_layout() -> void:
 	_keyword_tooltip = KeywordTooltip.new()
 	add_child(_keyword_tooltip)
 	add_child(_fusion)
+	_merge_tip.mouse_filter = MOUSE_FILTER_IGNORE
+	_merge_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_merge_tip.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color("211716f7"), UITheme.COL_GOLD, 8))
+	_merge_tip.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	_fusion.add_child(_merge_tip)
 	visibility_changed.connect(func():
 		if not is_visible_in_tree() and (_fusion.visible or not _dragging_card.is_empty()):
 			_cancel_targeting()
@@ -381,6 +393,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 	_cub_reward_hp = cub_reward_hp
 	combat_over = false
 	turn_number = 0
+	extra_turn = false
 	last_partner = ""
 	_starter_triggers.clear()
 	_guardian_state.clear()
@@ -414,6 +427,9 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 		for e in enemies:
 			e.queue_free()
 		enemies.clear()
+		# Reserve this formation's space so the last defeat doesn't pull the
+		# heroes into the middle of the battlefield behind the loot panel.
+		var formation := Vector2.ZERO
 		for eid in enemy_ids:
 			Compendium.mark_enemy(eid)
 			var enemy_data := Blessings.enemy_data(self,eid,run_state.encounter_data(eid))
@@ -431,7 +447,12 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 			fv.defeated.connect(_finisher.bind(fv))
 			if cub_reward_hp == 0:
 				fv.defeated.connect(_on_enemy_defeated.bind(enemy_data.get("is_boss", false)))
+			var frame := fv.get_combined_minimum_size()
+			if not enemies.is_empty(): formation.x += _enemy_box.get_theme_constant("separation")
+			formation.x += frame.x
+			formation.y = maxf(formation.y, frame.y)
 			enemies.append(fv)
+		_enemy_box.custom_minimum_size = formation
 
 	draw_pile.clear()
 	hand.clear()
@@ -470,7 +491,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 	for member in party:
 		if member._fallen(): continue
 		member._apply_start_of_combat_relics()
-		member._start_player_turn()
+		member._start_player_turn(false, resuming)
 	_track_round_progress()
 
 func _add_living_deck_copy() -> void:
@@ -505,6 +526,19 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
+	_banner_label.hide()
+	_stop_shake()
+	if is_instance_valid(_refill_burst): _refill_burst.queue_free()
+	if _energy_tween:
+		_energy_tween.kill()
+		_energy_orb.scale = Vector2.ONE
+		_energy_orb.modulate = Color.WHITE
+	_guest_play_slot = -1
+	_newly_drawn_cards.clear()
+	_shuffle_flight = null
+	if _drag_layer:
+		for visual in _drag_layer.get_children():
+			visual.queue_free()
 	_fusion_slot = -1
 	victory_active = false
 	_skip_victory = false
@@ -698,10 +732,11 @@ func _turn_gifts() -> int:
 		run_state.trigger_relic("comet_pendant")
 	return extra
 
-func _start_player_turn(extra := false) -> void:
+func _start_player_turn(extra := false, resuming := false) -> void:
 	if combat_over or _fallen():
 		return
 	turn_number += 1
+	extra_turn = extra
 	if is_instance_valid(_cub_view) and run_state.cub_hp > 0 and run_state.cub_hp < run_state.cub_max_hp:
 		_cub_view.heal_hp(run_state.slash_recovery())
 		run_state.cub_hp = _cub_view.hp
@@ -733,13 +768,11 @@ func _start_player_turn(extra := false) -> void:
 	player_view.gain_block(player_view.get_status("metallicize"))
 	var carried := energy if turn_number > 1 and run_state.has_relic("sun_vessel") else 0
 	if carried > 0: run_state.trigger_relic("sun_vessel")
-	var previous := energy
 	# The bonus turn replaces only the hero's base allowance. Keep permanent Energy relics.
 	var allowance := max_energy
 	if extra: allowance = 1 + maxi(0, max_energy - int(GameData.HEROES[run_state.hero_id].energy))
 	energy = allowance + carried + int(_guardian_state.get("next_energy",0))
 	_guardian_state.erase("next_energy")
-	var gained := energy - previous
 	for relic in TURN_RELICS:
 		if run_state.has_relic(relic):
 			_buff_player(TURN_RELICS[relic], 1)
@@ -769,8 +802,6 @@ func _start_player_turn(extra := false) -> void:
 	if turn_number % 3 == 0 and run_state.has_relic("ember_heart"):
 		energy += 1
 		run_state.trigger_relic("ember_heart")
-	if gained > 0 or turn_number == 1:
-		_animate_energy_change(allowance)
 	selected_card_widget = null
 	pending_potion_idx = -1
 	if _targeting_arrow:
@@ -825,6 +856,15 @@ func _start_player_turn(extra := false) -> void:
 	_draw_cards(draw_count)
 	Flow.start(self)
 	if combat_over or _fallen(): return
+	if not resuming:
+		_show_player_turn_banner(extra)
+	_refresh_all_ui()
+
+# Guests arrive here only after the host confirms a new turn.
+func _show_player_turn_banner(extra := false) -> void:
+	if secondary: return
+	if energy > 0:
+		_animate_energy_change(energy, true)
 	if turn_number == 1 and encounter_kind == "boss":
 		_show_turn_banner(enemies[0].display_name.to_upper(), 1.35)
 		enemies[0].play_roar_anim()
@@ -837,18 +877,14 @@ func _start_player_turn(extra := false) -> void:
 		_bg_rect.modulate = Color(0.25, 0.18, 0.17)
 		_lighting = create_tween()
 		_lighting.tween_property(_bg_rect, "modulate", Color.WHITE, 1.1)
-	else:
-		_show_player_turn_banner(extra)
-	_refresh_all_ui()
-
-func _show_player_turn_banner(extra := false) -> void:
-	if _guardian_state.get("stalled_rounds", 0) == STALEMATE_ROUNDS:
+	elif _guardian_state.get("stalled_rounds", 0) == STALEMATE_ROUNDS:
 		_show_turn_banner("STALEMATE · ENEMIES GAIN RITUAL", 1.5)
 	else:
 		_show_turn_banner("EXTRA TURN" if extra else "YOUR TURN")
 
 func _ensure_draw() -> void:
 	if draw_pile.is_empty() and not discard_pile.is_empty():
+		_animate_reshuffle(discard_pile.size())
 		draw_pile = discard_pile.duplicate(true)
 		discard_pile.clear()
 		draw_pile.shuffle()
@@ -1080,6 +1116,8 @@ func _refresh_all_ui() -> void:
 	# Rebuild hand cards along a true Slay-the-Spire curved fan arc
 	var sel_card_ref: Dictionary = selected_card_widget.card_data if selected_card_widget else {}
 	selected_card_widget = null
+	if _hovered_hand_widget and _dragging_card.is_empty() and not _targeting_arrow.active:
+		_show_card_targets({})
 	_hovered_hand_widget = null
 	# Compare the old hand to the authoritative result. Guests animate only
 	# after the host confirms a replacement in the selected slot.
@@ -1202,10 +1240,6 @@ func _layout_hand_arc() -> void:
 	var zoom := clampf(vp.y / 625.0, 1.15, 1.20)
 	var edge := CardWidget.BASE_SIZE.x * zoom + 2.0 * CardWidget.BASE_SIZE.y * zoom * minf(0.135, (n - 1) * 0.015)
 	var spacing := minf(152.0 * zoom, (arc_w - edge) / maxf(1.0, float(n - 1)))
-	var draw_origin := Vector2(40.0, arc_h - 60.0)
-	if _draw_btn != null and is_instance_valid(_draw_btn):
-		draw_origin = (_draw_btn.global_position + _draw_btn.size * 0.5) - _hand_arc.global_position - Vector2(77, 111)
-
 	var draw_idx := 0
 	for i in range(n):
 		var cw := _hand_widgets[i]
@@ -1219,28 +1253,43 @@ func _layout_hand_arc() -> void:
 		cw.arc_z = i + 1
 		cw.z_index = cw.arc_z
 
-		# A draw can start before the dock has received its final size.
-		# Never let an old tween restore coordinates from the prior layout.
+		# A pending deal reads its destination after the containers settle.
+		if cw.mouse_filter == MOUSE_FILTER_IGNORE and cw.arc_tween and cw.arc_tween.get_total_elapsed_time() == 0:
+			continue
 		if cw.arc_tween:
 			cw.arc_tween.kill()
-		if _newly_drawn_cards.has(cw.card_data):
-			cw.position = draw_origin
-			cw.scale = Vector2(0.26, 0.26)
-			cw.rotation = -0.35
-			var delay := float(draw_idx) * 0.045
+		cw.mouse_filter = MOUSE_FILTER_STOP
+		# Equal dictionaries may represent different copies of one card.
+		if DisplayServer.get_name() != "headless" and _newly_drawn_cards.any(func(c): return is_same(c, cw.card_data)):
+			cw.scale = Vector2.ZERO
+			cw.mouse_filter = MOUSE_FILTER_IGNORE
+			cw.arc_tween = cw.create_tween()
+			cw.arc_tween.tween_callback(_deal_into_hand.bind(cw, draw_idx))
 			draw_idx += 1
-			var tw := cw.create_tween()
-			cw.arc_tween = tw
-			if delay > 0.0:
-				tw.tween_interval(delay)
-			var par := tw.parallel()
-			par.tween_property(cw, "position", cw.arc_pos, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			par.tween_property(cw, "scale", cw.base_scale, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			par.tween_property(cw, "rotation", cw.arc_rot, 0.24).set_ease(Tween.EASE_OUT)
 		else:
 			cw.position = cw.arc_pos
 			cw.rotation = cw.arc_rot
 			cw.scale = cw.base_scale
+
+func _hand_landing(cw: CardWidget) -> Vector2:
+	return cw.arc_pos + cw.pivot_offset + ((cw.size * 0.5 - cw.pivot_offset) * cw.base_scale).rotated(cw.arc_rot)
+
+func _deal_into_hand(cw: CardWidget, index: int) -> void:
+	if cw.is_queued_for_deletion(): return
+	var origin := _center(_draw_btn) - _hand_arc.global_position
+	var landing := _hand_landing(cw)
+	var delay := index * 0.038
+	if _shuffle_flight and _shuffle_flight.is_running():
+		delay += maxf(0.0, 0.26 - _shuffle_flight.get_total_elapsed_time())
+	cw.scale = Vector2.ONE * 0.24
+	cw.rotation = -0.38
+	cw.arc_tween = Flight.fly(cw, origin, landing, 46, 0.29, cw.base_scale.x, cw.arc_rot, Color("ffda7a"), delay)
+	cw.arc_tween.tween_callback(func():
+		cw.position = cw.arc_pos
+		cw.rotation = cw.arc_rot
+		cw.scale = cw.base_scale
+		cw.mouse_filter = MOUSE_FILTER_STOP
+	)
 
 func _update_arc_hover_spread() -> void:
 	var n := _hand_widgets.size()
@@ -1249,6 +1298,7 @@ func _update_arc_hover_spread() -> void:
 		var cw := _hand_widgets[i]
 		if not is_instance_valid(cw):
 			continue
+		if cw.mouse_filter == MOUSE_FILTER_IGNORE: continue
 		var target_pos := cw.arc_pos
 		var target_rot := cw.arc_rot
 		var target_scale := cw.base_scale
@@ -1256,7 +1306,7 @@ func _update_arc_hover_spread() -> void:
 			target_pos = Vector2(cw.arc_pos.x, minf(cw.arc_pos.y - 12.0, _hand_arc.size.y - 240.0))
 			target_rot = 0.0
 			# Keep the enlarged card below the arena even at 720p.
-			var max_zoom := (_hand_arc.size.y - 16.0) / CardWidget.BASE_SIZE.y
+			var max_zoom := (_hand_arc.size.y - 6.0) / CardWidget.BASE_SIZE.y
 			target_scale = Vector2.ONE * clampf(max_zoom, cw.base_scale.x, cw.base_scale.x * 1.10)
 			target_pos.y = maxf(target_pos.y, CardWidget.BASE_SIZE.y * (target_scale.y - 1.0))
 			cw.z_index = 45
@@ -1264,7 +1314,9 @@ func _update_arc_hover_spread() -> void:
 			cw.z_index = cw.arc_z
 			if hov_i >= 0:
 				var dist := i - hov_i
-				var push := (28.0 / float(abs(dist))) * (1.0 if dist > 0 else -1.0)
+				var spacing := absf(cw.arc_pos.x - _hovered_hand_widget.arc_pos.x) / absf(dist)
+				var room := clampf(CardWidget.BASE_SIZE.x * cw.base_scale.x - spacing + 16.0, 20.0, 46.0)
+				var push := room / float(dist)
 				# Keep the outside cards inside the hand when a neighbor lifts.
 				var margin := (CardWidget.BASE_SIZE.x * (cw.base_scale.x - 1.0) * .5
 					+ CardWidget.BASE_SIZE.y * cw.base_scale.y * absf(sin(cw.arc_rot)))
@@ -1339,13 +1391,23 @@ func _turn_hint(card: Dictionary) -> String:
 		return "Spends %d Soar." % cost
 	return ""
 
+func _show_card_targets(card: Dictionary) -> void:
+	player_view.set_aim_highlighted(card.get("target") == "self")
+	var all_enemies: bool = card.get("target") == "all_enemies"
+	for enemy in _living_enemies():
+		enemy.set_aim_highlighted(all_enemies)
+		if all_enemies: _attack_preview(card, enemy)
+
 func _on_card_hovered(widget: CardWidget, hovered: bool) -> void:
+	if widget not in _hand_widgets: return
 	if hovered and not _targeting_arrow.active and _dragging_card.is_empty():
 		_hovered_hand_widget = widget
+		if widget.playable and not widget.transform_target: _show_card_targets(widget.card_data)
 		_update_arc_hover_spread()
 		_keyword_tooltip.show_for_card(widget, _hand_arc, 0, false, _turn_hint(widget.card_data))
 	elif not hovered and _hovered_hand_widget == widget:
 		_hovered_hand_widget = null
+		if _dragging_card.is_empty() and not _targeting_arrow.active: _show_card_targets({})
 		_update_arc_hover_spread()
 		_keyword_tooltip.hide_tooltip()
 
@@ -1388,6 +1450,8 @@ func _on_card_pressed(widget: CardWidget, pointer: Vector2) -> void:
 
 	if _dragging_card.get("target") == "enemy":
 		_set_enemies_targetable(true)
+	else:
+		_show_card_targets(_dragging_card)
 
 # The hand is a rotated, overlapping fan. Hit-test in each card's local space
 # and respect the top card even when a matching copy is underneath it.
@@ -1396,7 +1460,8 @@ func _ant_drop_slot(point: Vector2) -> int:
 	var top := -1
 	for i in _hand_widgets.size():
 		var widget := _hand_widgets[i]
-		if not widget.visible or (top >= 0 and widget.z_index <= _hand_widgets[top].z_index): continue
+		if not widget.visible or widget.mouse_filter == MOUSE_FILTER_IGNORE: continue
+		if top >= 0 and widget.z_index <= _hand_widgets[top].z_index: continue
 		var local := widget.get_global_transform().affine_inverse() * point
 		if Rect2(Vector2.ZERO, widget.size).has_point(local): top = i
 	return top
@@ -1407,6 +1472,18 @@ func _drag_pair(slot: int) -> Array:
 	if pair.is_empty() or not is_same(_dragging_card, hand[source]) or not is_same(_hand_widgets[slot].card_data, hand[slot]):
 		return []
 	return pair
+
+func _preview_merge(slot: int) -> void:
+	var result := Flow.fused(_dragging_card, hand[slot])
+	var living := _living_enemies()
+	var damage := _calc_card_damage(result, living[0] if living.size() == 1 else null)
+	_merge_tip.add_theme_font_size_override("font_size", AudioManager.reading_size)
+	_merge_tip.text = "%s  ·  %d Energy\n%s" % [GameData.get_card_display_name(result), result.cost,
+			GameData.get_card_description(result, damage, _calc_card_block(result))]
+	_merge_tip.reset_size()
+	var center := _center(_hand_widgets[slot]).x
+	var left := clampf(center - _merge_tip.size.x * 0.5, 12, size.x - _merge_tip.size.x - 12)
+	_merge_tip.global_position = Vector2(left, _hand_arc.global_position.y - _merge_tip.size.y - 62).floor()
 
 func _drop_on_hand(point: Vector2) -> bool:
 	var slot := _ant_drop_slot(point)
@@ -1420,6 +1497,7 @@ func _finish_card_drag(mpos: Vector2) -> void:
 		return
 	var card := _dragging_card
 	var src_widget := _drag_source_widget
+	var released_at := _center(_drag_ghost)
 	var moved := _drag_moved or mpos.distance_to(_drag_start_pos) > 12.0
 	if moved and _drop_on_hand(mpos): return
 	var vp := get_viewport_rect().size
@@ -1431,7 +1509,7 @@ func _finish_card_drag(mpos: Vector2) -> void:
 			_clear_drag_visuals()
 			if tgt_enemy != null and not tgt_enemy.dead:
 				_cancel_targeting()
-				_play_card(card, tgt_enemy)
+				_play_card(card, tgt_enemy, false, released_at)
 			else:
 				_cancel_targeting()
 				_refresh_all_ui()
@@ -1451,7 +1529,7 @@ func _finish_card_drag(mpos: Vector2) -> void:
 			_clear_drag_visuals()
 			if in_play_zone:
 				_cancel_targeting()
-				_play_card(card, null)
+				_play_card(card, null, false, released_at)
 			else:
 				_cancel_targeting()
 				_refresh_all_ui()
@@ -1513,6 +1591,7 @@ func _cancel_targeting() -> void:
 	selected_card_widget = null
 	pending_potion_idx = -1
 	_hovered_enemy = null
+	if player_view: player_view.set_aim_highlighted(false)
 	if _targeting_arrow:
 		_targeting_arrow.stop_aiming()
 	_set_enemies_targetable(false)
@@ -1546,6 +1625,10 @@ func _process(delta: float) -> void:
 					_targeting_arrow.stop_aiming()
 					_hovered_enemy = null
 					_set_enemies_targetable(false)
+					player_view.set_aim_highlighted(false)
+				if _previewed_slot != slot or not _fusion.visible:
+					_previewed_slot = slot
+					_preview_merge(slot)
 				_fusion.highlight(_hand_widgets[slot], _drag_ghost, delta)
 				_last_drag_x = mpos.x
 				return
@@ -1553,6 +1636,7 @@ func _process(delta: float) -> void:
 				_fusion.clear()
 				_drag_ghost.scale = Vector2.ONE * 1.08
 				if _dragging_card.target == "enemy": _set_enemies_targetable(true)
+				else: _show_card_targets(_dragging_card)
 		if mpos.y < vp.y - 120.0:
 			_aim_left_bottom = true
 		# Auto-cancel if user moves a click-attached card back down close to bottom edge
@@ -1567,7 +1651,7 @@ func _process(delta: float) -> void:
 
 		if is_enemy_card and in_play_zone:
 			# Aim from the play area, clear of both the hand and the first target.
-			var center := Vector2(minf(vp.x * 0.5, _enemy_box.global_position.x - 96.0), vp.y * 0.42)
+			var center := _play_center() + _drag_layer.global_position
 			var dock_pos := center - _drag_layer.global_position - CardWidget.BASE_SIZE * 0.5
 			_drag_ghost.position = _drag_ghost.position.lerp(dock_pos, minf(1.0, delta * 18.0))
 			_drag_ghost.rotation = lerpf(_drag_ghost.rotation, 0.0, minf(1.0, delta * 18.0))
@@ -1618,6 +1702,7 @@ func _process(delta: float) -> void:
 			preview = _attack_preview(active_card, _hovered_enemy)
 		elif pending_potion_idx >= 0 and pending_potion_idx < run_state.potions.size():
 			var pid: String = run_state.potions[pending_potion_idx]
+			if pid == "fire_potion": _hovered_enemy.set_damage_preview(20)
 			preview = "20" if pid == "fire_potion" else GameData.POTIONS[pid]["name"]
 	_targeting_arrow.update_aim(mpos, _hovered_enemy != null, preview)
 
@@ -1628,8 +1713,10 @@ func _attack_preview(card: Dictionary, enemy: FighterView) -> String:
 		return GameData.get_card_display_name(card)
 	var damage := _calc_hit_damage(card, enemy)
 	var hits := energy if card.has("x_damage") else int(card.get("hits", 1))
+	var first_bite := hits > 1 and _first_bite(card, enemy)
+	enemy.set_damage_preview(damage * hits - (5 * (hits - 1) if first_bite else 0))
 	var preview := str(damage) if hits == 1 else "%d × %d" % [damage, hits]
-	if hits > 1 and _first_bite(card, enemy):
+	if first_bite:
 		preview = "%d + %d × %d" % [damage, damage - 5, hits - 1]
 	if card.get("type") == "attack" and player_view.get_status("twin_fangs") > 0:
 		preview += " " + _twin_fangs_hint()
@@ -1878,16 +1965,20 @@ func _hunts_vulnerable(card: Dictionary, target: FighterView) -> bool:
 		return enemies.any(func(e): return not e.dead and e.get_status("vulnerable") > 0)
 	return target != null and not target.dead and target.get_status("vulnerable") > 0
 
-func _play_card(card: Dictionary, target: FighterView, automatic := false) -> void:
+func _play_card(card: Dictionary, target: FighterView, automatic := false, released_at := Vector2.ZERO) -> void:
 	var cost := 0 if automatic else _play_cost(card)
 	var hand_index := hand.find_custom(func(entry): return is_same(entry, card))
 	if hand_index < 0 or not (Flow.can_pay_ants(self, card) if automatic else _can_play_card(card)):
 		return
+	var play_origin := released_at if released_at != Vector2.ZERO else _hand_origin(hand_index)
 	if network and not network.hosting:
+		if not network.pending:
+			_guest_play_slot = hand_index
+			_guest_play_origin = play_origin
 		network.request_action("card", hand_index, enemies.find(target))
 		return
 	if not automatic and _combo_active():
-		_after_combo = _play_card.bind(card, target)
+		_after_combo = _play_card.bind(card, target, false, play_origin)
 		if hand_index < _hand_widgets.size():
 			_hand_widgets[hand_index].modulate = Color(1.2, 0.92, 0.55, 0.62)
 		return
@@ -1988,15 +2079,6 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false) -> vo
 			continue
 		_play_free(next)
 	Flow.trim(self)
-
-	# Capture screen origin before removing card so discard/exhaust/power flights start right where it was played
-	var play_origin := get_viewport_rect().size * Vector2(0.5, 0.56)
-	if _drag_ghost != null and is_instance_valid(_drag_ghost):
-		play_origin = _drag_ghost.global_position + Vector2(77, 111)
-	elif selected_card_widget != null and is_instance_valid(selected_card_widget):
-		play_origin = selected_card_widget.global_position + Vector2(77, 111)
-	elif _drag_source_widget != null and is_instance_valid(_drag_source_widget):
-		play_origin = _drag_source_widget.global_position + Vector2(77, 111)
 
 	# Destination pile + flight animation
 	if card.get("type") == "power":
@@ -2426,10 +2508,7 @@ func _commit_end_turn() -> void:
 	# End-of-turn hand effects (Burn, Ethereal) & animated discard/exhaust of remaining hand
 	for i in range(hand.size()):
 		var card: Dictionary = hand[i]
-		var origin := get_viewport_rect().size * Vector2(0.5, 0.78)
-		if i < _hand_widgets.size() and is_instance_valid(_hand_widgets[i]):
-			var w := _hand_widgets[i]
-			origin = w.global_position + w.size * 0.5
+		var origin := _hand_origin(i)
 		if card.has("end_turn_damage"):
 			_receive_party_damage(int(card["end_turn_damage"]), false, card.name)
 			if _fallen():
@@ -2879,62 +2958,111 @@ func _spawn_anim_card(card: Dictionary, start_global: Vector2) -> CardWidget:
 	_drag_layer.add_child(g)
 	return g
 
-func _animate_card_draw(cards_drawn: Array) -> void:
-	if _drag_layer == null or _draw_btn == null:
-		return
-	_pulse_control(_draw_btn, 1.07)
-	var vp := get_viewport_rect().size
-	var start_pos := _draw_btn.global_position + _draw_btn.size * 0.5
-	var n := cards_drawn.size()
-	for i in range(n):
-		var g := _spawn_anim_card(cards_drawn[i], start_pos)
-		g.scale = Vector2(0.24, 0.24)
-		g.rotation = -0.38
-		g.modulate.a = 0.0
-		var target_x := vp.x * 0.5 + (float(i) - float(n - 1) * 0.5) * 95.0
-		var dest := Vector2(target_x, vp.y - 120.0) - _drag_layer.global_position - Vector2(77, 111)
-		var delay := float(i) * 0.055
-		var tw := create_tween()
-		tw.tween_interval(delay)
-		tw.tween_callback(func():
-			if i > 0:
-				AudioManager.play("card_draw", 0.09)
-		)
-		var move_tw := tw.parallel()
-		move_tw.tween_property(g, "position", dest, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		move_tw.tween_property(g, "scale", Vector2(0.95, 0.95), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		move_tw.tween_property(g, "rotation", 0.0, 0.24).set_ease(Tween.EASE_OUT)
-		move_tw.tween_property(g, "modulate:a", 0.92, 0.08)
-		tw.tween_property(g, "modulate:a", 0.0, 0.10)
-		tw.tween_callback(g.queue_free)
+func _center(widget: Control) -> Vector2:
+	return widget.get_global_transform() * (widget.size * 0.5)
 
-func _animate_card_discard(card: Dictionary, from_global: Vector2, delay: float = 0.0) -> void:
-	if _drag_layer == null or _discard_btn == null:
-		return
+func _hand_origin(i: int) -> Vector2:
+	if i < _hand_widgets.size() and is_instance_valid(_hand_widgets[i]):
+		var widget := _hand_widgets[i]
+		if widget.mouse_filter == MOUSE_FILTER_IGNORE:
+			# Fast play or End Turn can preempt the deal. Use its landing slot.
+			return _hand_arc.global_position + _hand_landing(widget)
+		return _center(widget)
+	return get_viewport_rect().size * Vector2(0.5, 0.78)
+
+# Compare the guest's old hand with the host's accepted result before restore.
+# Readiness can be cancelled, so discard only when the party actually commits.
+func _guest_hand_motion(state: Dictionary, confirmed: bool) -> void:
+	var new_turn: bool = state.turn_number > turn_number
+	var played: bool = (confirmed and not new_turn and state.cards_played_this_turn > cards_played_this_turn
+			and _guest_play_slot >= 0 and _guest_play_slot < hand.size())
+	if played:
+		var card: Dictionary = hand[_guest_play_slot]
+		if card.type == "power":
+			_animate_card_power(card, _guest_play_origin)
+		elif card.get("exhaust", false) or card.has("replayed"):
+			_animate_card_exhaust(card, _guest_play_origin)
+		else:
+			_animate_card_discard(card, _guest_play_origin)
+	if new_turn or confirmed or state.combat_over or _fallen(): _guest_play_slot = -1
+	if state.combat_over or _fallen(): return
+	var kept := hand.size() - int(played)
+	if new_turn or (not state.is_player_turn and not state.turn_ready and (is_player_turn or turn_ready)):
+		kept = 0
+		for i in hand.size():
+			var card: Dictionary = hand[i]
+			if card.get("ethereal", false):
+				_animate_card_exhaust(card, _hand_origin(i), float(i) * 0.05)
+			elif card.get("retain", false):
+				kept += 1
+			else:
+				_animate_card_discard(card, _hand_origin(i), float(i) * 0.045)
+	var gained: int = state.hand.size() - kept
+	if gained > 0:
+		if turn_number > 0 and gained > draw_pile.size() and state.discard_pile.size() < discard_pile.size():
+			_animate_reshuffle(discard_pile.size())
+		_newly_drawn_cards.append_array(state.hand.slice(kept))
+		_pulse_control(_draw_btn, 1.07)
+		AudioManager.play("card_draw")
+
+func _animate_reshuffle(count: int) -> void:
+	if secondary or not _drag_layer or DisplayServer.get_name() == "headless": return
+	var start := _center(_discard_btn) - _drag_layer.global_position
+	var finish := _center(_draw_btn) - _drag_layer.global_position
+	for i in mini(count, 5):
+		var back := Panel.new()
+		back.mouse_filter = MOUSE_FILTER_IGNORE
+		back.size = Vector2(40, 58)
+		back.pivot_offset = back.size * 0.5
+		back.rotation = 0.4
+		back.add_theme_stylebox_override("panel", _draw_btn._back)
+		var emblem := TextureRect.new()
+		emblem.mouse_filter = MOUSE_FILTER_IGNORE
+		emblem.texture = UITheme.icon("map", "boss")
+		emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		emblem.size = Vector2(30, 32)
+		emblem.position = (back.size - emblem.size) * 0.5
+		back.add_child(emblem)
+		_drag_layer.add_child(back)
+		var motion := Flight.fly(back, start, finish, 116 + i * 10, 0.32, 0.76, -0.4, Color("f4be67"), i * 0.029)
+		if i == 0: _shuffle_flight = motion
+		motion.tween_callback(back.queue_free)
+
+func _play_center() -> Vector2:
+	# The gap moves right when Slash or a teammate joins the formation.
+	var x := _enemy_box.global_position.x - 90.0
+	return Vector2(x, size.y * 0.42) - _drag_layer.global_position
+
+func _animate_card_discard(card: Dictionary, from_global: Vector2, delay: float = -1.0) -> void:
+	if secondary or not _drag_layer or DisplayServer.get_name() == "headless": return
 	var g := _spawn_anim_card(card, from_global)
-	g.scale = Vector2(0.86, 0.86)
-	var dest := (_discard_btn.global_position + _discard_btn.size * 0.5) - _drag_layer.global_position - Vector2(77, 111)
-	var tw := create_tween()
-	if delay > 0.0:
-		tw.tween_interval(delay)
-	tw.tween_callback(func(): AudioManager.play("card_discard", 0.08))
-	tw.parallel().tween_property(g, "position", dest, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(g, "scale", Vector2(0.18, 0.18), 0.24).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(g, "rotation", 0.55, 0.24)
-	tw.parallel().tween_property(g, "modulate:a", 0.15, 0.24)
-	tw.tween_callback(func():
-		_pulse_control(_discard_btn, 1.07)
-		g.queue_free()
-	)
+	g.scale = Vector2.ONE * 1.08
+	if delay < 0.0:
+		# Keep the played face readable briefly. Inputs and damage never wait.
+		var lift := g.create_tween()
+		lift.tween_property(g, "position", _play_center() - g.pivot_offset, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		lift.tween_interval(0.09)
+		lift.tween_callback(_send_to_discard.bind(g, 0.0))
+	else:
+		_send_to_discard(g, delay)
 
-func _animate_card_exhaust(card: Dictionary, from_global: Vector2, delay: float = 0.0) -> void:
+func _send_to_discard(g: CardWidget, delay: float) -> void:
+	var dest := _center(_discard_btn) - _drag_layer.global_position
+	var start := _center(g) - _drag_layer.global_position
+	var rise := clampf(absf(dest.x - start.x) * 0.14, 55.0, 137.0)
+	var tw := Flight.fly(g, start, dest, rise, 0.30, 0.17, 0.68, Color("ffc95d"), delay)
+	g.create_tween().tween_callback(func(): AudioManager.play("card_discard", 0.08)).set_delay(delay)
+	tw.tween_callback(_pulse_control.bind(_discard_btn, 1.07))
+	tw.tween_callback(g.queue_free)
+
+func _animate_card_exhaust(card: Dictionary, from_global: Vector2, delay: float = -1.0) -> void:
 	_dissolve_card(card, from_global, delay, false)
 
 func _animate_card_power(card: Dictionary, from_global: Vector2) -> void:
-	_dissolve_card(card, from_global, 0.0, true)
+	_dissolve_card(card, from_global, -1.0, true)
 
 func _dissolve_card(card: Dictionary, origin: Vector2, delay: float, power: bool) -> void:
-	if not _drag_layer or DisplayServer.get_name() == "headless":
+	if secondary or not _drag_layer or DisplayServer.get_name() == "headless":
 		return
 	# Render the whole widget once so art, text and frame dissolve as one surface.
 	var surface := TextureRect.new()
@@ -2959,9 +3087,9 @@ func _dissolve_card(card: Dictionary, origin: Vector2, delay: float, power: bool
 		fx.set_shader_parameter("ember", Color("64f9ef"))
 	surface.material = fx
 	var tw := surface.create_tween()
-	var goal := surface.position.clamp(Vector2(0,90), _drag_layer.size - surface.size)
+	var goal := _play_center() - surface.size * 0.5 if delay < 0.0 else surface.position.clamp(Vector2(0,90), _drag_layer.size - surface.size)
 	tw.tween_property(surface, "position", goal, 0.13).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(delay + 0.18)
+	tw.tween_interval(maxf(0, delay) + 0.18)
 	tw.tween_callback(func():
 		if not power: AudioManager.play("card_exhaust", 0.06)
 		_sparks(surface.position + surface.size * 0.5, power)
@@ -2993,20 +3121,30 @@ func _sparks(center: Vector2, power: bool) -> void:
 		tw.parallel().tween_property(spark, "modulate:a", 0.0, 0.36).set_delay(0.16)
 	dust.create_tween().tween_interval(1.0).finished.connect(dust.queue_free)
 
+func _stop_shake() -> void:
+	if _arena_shake and _arena_shake.is_running():
+		_arena_shake.kill()
+		_arena_row.position = _arena_rest
+
 func _shake_arena(intensity: float = 6.0) -> void:
 	if _arena_row == null:
 		return
+	_stop_shake()
 	var orig := _arena_row.position
+	_arena_rest = orig
 	var tw := create_tween()
+	_arena_shake = tw
 	tw.tween_property(_arena_row, "position", orig + Vector2(intensity, -intensity * 0.5), 0.04)
 	tw.tween_property(_arena_row, "position", orig + Vector2(-intensity, intensity * 0.4), 0.04)
 	tw.tween_property(_arena_row, "position", orig + Vector2(intensity * 0.5, 0.0), 0.04)
 	tw.tween_property(_arena_row, "position", orig, 0.04)
 
-func _animate_energy_change(delta_energy: int) -> void:
-	if _energy_orb == null or delta_energy == 0:
+func _animate_energy_change(delta_energy: int, refill := false) -> void:
+	if secondary or _energy_orb == null or delta_energy == 0 or DisplayServer.get_name() == "headless":
 		return
+	if _energy_tween: _energy_tween.kill()
 	var tw := create_tween().set_parallel(true)
+	_energy_tween = tw
 	if delta_energy > 0:
 		_energy_orb.scale = Vector2(1.28, 1.28)
 		_energy_orb.modulate = Color(1.45, 1.35, 0.85)
@@ -3018,6 +3156,14 @@ func _animate_energy_change(delta_energy: int) -> void:
 		tw.tween_property(_energy_orb, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_energy_orb, "modulate", Color.WHITE, 0.22)
 
+	if refill:
+		# The meter shows the final allowance. A floating delta would imply
+		# that unspent Energy always carries over to the new turn.
+		if is_instance_valid(_refill_burst): _refill_burst.queue_free()
+		_refill_burst = TurnPresentation.Refill.new()
+		_refill_burst.position = _energy_orb.pivot_offset
+		_energy_orb.add_child(_refill_burst)
+		return
 	var pop := Label.new()
 	pop.text = ("+%d" % delta_energy) if delta_energy > 0 else ("%d" % delta_energy)
 	pop.add_theme_font_size_override("font_size", 18)
@@ -3033,24 +3179,25 @@ func _animate_energy_change(delta_energy: int) -> void:
 	ptw.tween_property(pop, "modulate:a", 0.0, 0.65).set_delay(0.18)
 	ptw.chain().tween_callback(pop.queue_free)
 
+func set_backdrop_mode(active: bool) -> void:
+	z_index = -512 if active else 0
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if active else MOUSE_BEHAVIOR_INHERITED
+	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if active else FOCUS_BEHAVIOR_INHERITED
+	# Preserve the arena layout when hiding the hand and combat controls.
+	_bottom_dock.modulate.a = 0.0 if active else 1.0
+	if active:
+		_banner_label.hide()
+		_drag_layer.hide()
+	else:
+		_drag_layer.show()
+
 func _show_turn_banner(txt: String, duration: float = 0.55) -> void:
-	if _banner_tween:
-		_banner_tween.kill()
-	_banner_label.text = txt
-	_banner_label.reset_size()
-	_banner_label.position = (size - _banner_label.size) * 0.5
-	_banner_label.pivot_offset = _banner_label.size * 0.5
-	_banner_label.scale = Vector2.ONE
-	_banner_label.visible = true
-	_banner_label.modulate = Color(1, 1, 1, 1)
-	var tw := create_tween()
-	_banner_tween = tw
-	if duration > 1.0:
-		_banner_label.scale = Vector2(0.75, 0.75)
-		tw.tween_property(_banner_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(duration)
-	tw.tween_property(_banner_label, "modulate:a", 0.0, 0.30)
-	tw.tween_callback(func(): _banner_label.visible = false)
+	if secondary: return
+	var number := turn_number
+	if txt == "ENEMY TURN" and _fallen():
+		for member in teammates:
+			number = maxi(number, member.turn_number)
+	_banner_label.present(txt, number, duration)
 
 func _input(event: InputEvent) -> void:
 	if not visible or input_blocked:
@@ -3108,8 +3255,9 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 				if _pointer_position.y < vp.y * 0.66:
+					var released_at := _center(_drag_ghost)
 					_cancel_targeting()
-					_play_card(card, null)
+					_play_card(card, null, false, released_at)
 				else:
 					AudioManager.play("click")
 					_cancel_targeting()
@@ -3179,7 +3327,8 @@ func _select_card_by_hotkey(widget: CardWidget) -> void:
 		_sticky_card_mode = true
 		_aim_left_bottom = false
 		_hide_drag_source(widget)
-		_drag_ghost = _spawn_anim_card(card, widget.global_position + Vector2(77, 111))
+		_show_card_targets(card)
+		_drag_ghost = _spawn_anim_card(card, _center(widget))
 		_show_play_cost(_drag_ghost)
 		_drag_ghost.set_selected(true)
 		_cancel_aim_btn.visible = true

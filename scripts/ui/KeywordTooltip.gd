@@ -152,11 +152,16 @@ func show_for_card(widget: CardWidget, area: Control, deck_change := 0, preview_
 	if widget.in_combat_hand:
 		# Use the final center, independent of draw and fan animations.
 		center = bounds.position.x + widget.arc_pos.x + widget.pivot_offset.x
-		bottom -= 6.0
+		bottom -= 20.0
 	elif widget.hover_lift:
 		bottom -= widget.get_global_rect().size.y * 0.05
 
-	var lines := _details(widget.card_data, deck_change, preview_upgrade, turn_hint)
+	var card := widget.card_data
+	var lines := _details(card, deck_change, preview_upgrade, turn_hint)
+	if (widget.in_combat_hand and lines.size() == 1 and card.get("rarity") == "starter"
+			and not card.has("build") and not card.has("partner") and turn_hint.is_empty()):
+		hide()
+		return
 	var padding := get_theme_stylebox("panel").get_minimum_size()
 	var screen_width := get_viewport_rect().size.x
 	var max_width := screen_width - padding.x - 24.0

@@ -14,6 +14,8 @@ var display_name: String = ""
 var hp: int = 50
 var max_hp: int = 50
 var block: int = 0
+# A co-op guest can distinguish a blocked hit from Block expiring at turn start.
+var absorbed_total := 0
 var statuses: Dictionary = {} # status_name -> int stacks
 var _pack_sprites: Array[TextureRect] = []
 var climb_dodge_pct: int = 0
@@ -35,11 +37,14 @@ var _intent_panel: PanelContainer
 var _intent_row: HBoxContainer
 var _name_label: Label
 var _hp_bar: ProgressBar
+var _health_trace: HealthTrace
 var _hp_label: Label
 var _block_badge: PanelContainer
 var _block_label: Label
 var _status_row: HFlowContainer
+var _status_pills := {}
 var _target_ring: TextureRect
+var _brackets: Control
 var _hp_bar_bg_style: StyleBoxFlat
 var _hp_bar_fill_style: StyleBoxFlat
 var _intent_pulse_tween: Tween
@@ -142,9 +147,12 @@ func setup_enemy(enemy_data: Dictionary, rng: RandomNumberGenerator) -> void:
 	update_ui()
 
 func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = false) -> void:
+	absorbed_total = 0
 	_shown_hp = -1
 	_shown_block = -1
 	_pending_hits = 0
+	_status_pills.clear()
+	targetable = false
 	for c in get_children():
 		c.queue_free()
 
@@ -243,6 +251,11 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 		intent_wrap.position = Vector2(0, frame_height - drawn_height - 46)
 		intent_wrap.size = Vector2(sprite_w, 36)
 	_rig.setup(texture, sprite_w, sprite_h, is_player, mirror_sprite)
+	_brackets = Control.new()
+	_brackets.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brackets.hide()
+	_brackets.draw.connect(_draw_brackets)
+	_rig.add_child(_brackets)
 	if fighter_id == "anteater":
 		_rig.pivot_offset = Vector2(sprite_w * 0.5, sprite_h)
 		_rig.scale = Vector2.ONE * _moundwarden_size()
@@ -313,6 +326,10 @@ func _build_ui(sprite_path: String, sprite_scale: float, mirror_sprite: bool = f
 	_hp_bar.add_theme_stylebox_override("fill", _hp_bar_fill_style)
 	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_wrap.add_child(_hp_bar)
+	_health_trace = HealthTrace.new()
+	_health_trace.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_trace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar_wrap.add_child(_health_trace)
 
 	_hp_label = Label.new()
 	_hp_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -440,6 +457,7 @@ func receive_damage(amount: int, pierce_block: bool = false, strike: FighterRig 
 		_shown_hp = hp
 		_shown_block = block
 	block -= absorbed
+	absorbed_total += absorbed
 	hp = maxi(0, hp - remaining)
 	if hp == 0:
 		dead = true
@@ -460,6 +478,8 @@ func _show_damage(damage: int, absorbed: int, after: int, armor: int, beat: int,
 		_shown_hp = after if _pending_hits else -1
 		_shown_block = armor if _pending_hits else -1
 		_update_health()
+	if absorbed > 0:
+		show_shield_impact(armor == 0)
 	if damage == 0:
 		spawn_floating_text("Blocked (%d)" % absorbed, UITheme.COL_BLOCK)
 		AudioManager.play("block")
@@ -481,6 +501,10 @@ func _show_damage(damage: int, absorbed: int, after: int, armor: int, beat: int,
 			_rig.play_death(_hide_defeated)
 		else:
 			hide()
+
+func show_shield_impact(broken: bool) -> void:
+	if _rig:
+		CombatVFX.shield_hit(self, get_impact_center(), broken)
 
 func play_enemy_defeat() -> void:
 	set_targetable(false)
@@ -653,6 +677,7 @@ func _update_health() -> void:
 	var armor := block if _shown_block < 0 else _shown_block
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = shown
+	_health_trace.show_hp(shown, max_hp)
 	_hp_label.text = "%d / %d" % [shown, max_hp]
 	if get_reserve_hp() > 0:
 		_hp_label.text = "I · " + _hp_label.text
@@ -672,9 +697,9 @@ func update_ui() -> void:
 	_update_health()
 	for i in _pack_sprites.size():
 		_pack_sprites[i].visible = get_status("pack") >= [1, 4, 7][i]
-	for c in _status_row.get_children():
-		c.queue_free()
-	_status_row.visible = false
+	# Repeated refreshes and network snapshots must not replay status effects.
+	var previous := _status_pills
+	_status_pills = {}
 	var visible_statuses := statuses.keys()
 	if visible_statuses.has("crystal_bursts"):
 		visible_statuses.erase("crystal_bursts")
@@ -685,6 +710,16 @@ func update_ui() -> void:
 		var val := get_status(k)
 		if val == 0 and k not in ["ants", "crystal"]:
 			continue
+		var detail := climb_dodge_pct if k == "climb" else (crystal_damage() if k == "crystal" else 0)
+		var stamp := Vector2i(val, detail)
+		var prior: Dictionary = previous.get(k, {})
+		previous.erase(k)
+		if prior.get("stamp") == stamp:
+			_status_pills[k] = prior
+			continue
+		if not prior.is_empty():
+			_status_row.remove_child(prior.pill)
+			prior.pill.queue_free()
 		var info: Dictionary = STATUS_INFO.get(k, {"icon": "•", "color": Color.GRAY, "desc": k})
 		var pill := PanelContainer.new()
 		if k == "climb":
@@ -727,8 +762,35 @@ func update_ui() -> void:
 		lbl.add_theme_constant_override("outline_size", 4)
 		prow.add_child(lbl)
 		pill.add_child(prow)
-		_status_row.visible = true
 		_status_row.add_child(pill)
+		_status_pills[k] = {"pill":pill, "stamp":stamp}
+		var bright := Color(1.75, 1.55, 1.14) if prior.is_empty() or val > prior.stamp.x else Color(0.72, 0.83, 1.0)
+		var pulse := pill.create_tween().set_parallel()
+		pulse.tween_property(pill, "modulate", Color.WHITE, 0.38).from(bright)
+		pill.pivot_offset = pill.get_combined_minimum_size() * 0.5
+		pulse.tween_property(pill, "scale", Vector2.ONE, 0.28).from(Vector2.ONE * 1.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	for k in previous:
+		_fade_status(previous[k].pill)
+	_status_row.visible = not _status_pills.is_empty()
+	var index := 0
+	for k in _status_pills:
+		var pill: PanelContainer = _status_pills[k].pill
+		if pill.get_index() != index:
+			_status_row.move_child(pill, index)
+		index += 1
+
+func _fade_status(pill: PanelContainer) -> void:
+	if dead or not pill.is_visible_in_tree() or pill.size.x == 0:
+		_status_row.remove_child(pill)
+		pill.queue_free()
+		return
+	pill.reparent(self)
+	pill.z_index = 5
+	pill.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	var fade := pill.create_tween().set_parallel()
+	fade.tween_property(pill, "position:y", pill.position.y - 34.0, 0.4)
+	fade.tween_property(pill, "modulate:a", 0.0, 0.4)
+	fade.chain().tween_callback(pill.queue_free)
 
 func set_targetable(enabled: bool) -> void:
 	targetable = enabled and not dead
@@ -737,9 +799,36 @@ func set_targetable(enabled: bool) -> void:
 func set_aim_highlighted(active: bool) -> void:
 	if not _target_ring:
 		return
+	active = active and not dead
+	if active != _brackets.visible:
+		_brackets.visible = active
+		if active:
+			# Animate the four corners into place, keeping the fighter itself still.
+			_brackets.pivot_offset = _rig.custom_minimum_size * 0.5
+			_brackets.create_tween().tween_property(_brackets, "scale", Vector2.ONE, 0.16).from(Vector2.ONE * 1.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not active:
+		set_damage_preview(0)
 	_target_ring.visible = (active or targetable) and not dead
 	_target_ring.modulate.a = 1.0 if active else 0.34
 	_rig.modulate = Color(1.24,1.1,1.04) if active and not dead else Color.WHITE
+
+func set_damage_preview(total: int) -> void:
+	if _health_trace:
+		_health_trace.preview = clampi(total - block, 0, hp) if not dead else 0
+
+func _draw_brackets() -> void:
+	var start := _rig._draw_offset
+	var extent := _rig.custom_minimum_size - Vector2(start.x * 2, start.y)
+	var shade := Color("7beaff") if is_player else Color("ffc24a")
+	for side in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+		var direction: Vector2 = Vector2.ONE - side * 2.0
+		var corner: Vector2 = start + extent * side
+		var path := PackedVector2Array([
+			corner + direction * Vector2(0, 18), corner + direction * Vector2(0, 6),
+			corner + direction * Vector2(6, 0), corner + direction * Vector2(18, 0)])
+		_brackets.draw_polyline(path, Color("1e0f18dd"), 7.0, true)
+		_brackets.draw_polyline(path, shade, 3.5, true)
+		_brackets.draw_circle(corner + direction * 3.0, 2.0, Color("fff8e2"), true, -1, true)
 
 func show_bloodmoon() -> void:
 	if fighter_id == "boss_lion_emperor":
@@ -794,22 +883,91 @@ func play_hit_flash() -> void:
 func spawn_floating_text(txt: String, col: Color, lane := INF) -> void:
 	var lbl := Label.new()
 	lbl.text = txt
-	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_font_size_override("font_size", 31 if txt.begins_with("-") else (22 if txt.length() > 12 else 26))
+	if col == UITheme.COL_BLOCK:
+		col = Color("90ecff")
+	elif txt.begins_with("-"):
+		col = col.lerp(Color("fff4d2"), 0.24)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
 	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.z_index = 50
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var start_y := size.y * .48
+	var start_y := size.y * .43
 	if not is_player and _intent_panel and _intent_panel.is_visible_in_tree():
 		var badge_bottom := _intent_panel.get_global_rect().end.y
 		start_y = maxf(start_y, (get_global_transform().affine_inverse() * Vector2(0, badge_bottom)).y + 54)
-	lbl.position = Vector2(size.x * 0.35 + (lane if is_finite(lane) else randf_range(-18, 18)), start_y)
-	add_child(lbl)
-	var tw := create_tween().set_parallel(true)
 	lbl.pivot_offset = lbl.get_combined_minimum_size() * 0.5
+	var center_x := size.x * 0.5 + (lane if is_finite(lane) else randf_range(-18, 18))
+	lbl.position = _float_position(Vector2(center_x - lbl.pivot_offset.x, start_y), lbl.pivot_offset * 2)
+	add_child(lbl)
+	var tw := lbl.create_tween().set_parallel(true)
 	lbl.scale = Vector2.ONE * 1.3
 	tw.tween_property(lbl, "scale", Vector2.ONE, .16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "position:y", lbl.position.y - 45.0, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 48.0, 0.95)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.25)
 	tw.chain().tween_callback(lbl.queue_free)
+
+# Separate simultaneous Block and HP hits. Equal drift speed preserves spacing.
+func _float_position(start: Vector2, extent: Vector2) -> Vector2:
+	var occupied: Array[Rect2] = []
+	for child in get_children():
+		if child is Label and child.modulate.a > 0.25:
+			occupied.append(Rect2(child.position, child.get_combined_minimum_size()))
+	var margin := extent.x * 0.12 + 4.0
+	var minimum := margin - global_position.x
+	var maximum := get_viewport_rect().size.x - global_position.x - extent.x - margin
+	start.x = clampf(start.x, minimum, maximum)
+	for offset in [Vector2.ZERO, Vector2(-56,0), Vector2(56,0), Vector2(0,44), Vector2(-56,44), Vector2(56,44)]:
+		var candidate := Rect2(start + offset, extent)
+		if candidate.position.x < minimum or candidate.position.x > maximum:
+			continue
+		if not occupied.any(func(rect): return rect.intersects(candidate)):
+			return candidate.position
+	return start
+
+# Presentation only. Follow the HP revealed at each contact or co-op snapshot.
+class HealthTrace extends Control:
+	var preview := 0:
+		set(value):
+			if value != preview:
+				preview = value
+				queue_redraw()
+	var _current := 0
+	var _maximum := 0
+	var _trail := 0.0
+	var _fade: Tween
+
+	func show_hp(current: int, maximum: int) -> void:
+		if current == _current and maximum == _maximum:
+			return
+		if _fade:
+			_fade.kill()
+		if current < _current and maximum == _maximum:
+			_trail = maxf(_trail, _current)
+			_fade = create_tween()
+			_fade.tween_method(_set_trail, _trail, float(current), 0.32).set_delay(0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			_trail = current
+		_current = current
+		_maximum = maximum
+		queue_redraw()
+
+	func _set_trail(value: float) -> void:
+		_trail = value
+		queue_redraw()
+
+	func _draw() -> void:
+		if _maximum <= 0 or size.y <= 4:
+			return
+		var unit := (size.x - 4.0) / _maximum
+		var edge := 2.0 + _current * unit
+		if _trail > _current:
+			draw_rect(Rect2(edge, 2, (_trail - _current) * unit, size.y - 4), Color("ffa346"))
+		if preview > 0:
+			var left := maxf(2.0, edge - preview * unit)
+			draw_rect(Rect2(left, 2, edge - left, size.y - 4), Color("381620c9"))
+			# Hatch the threatened part to distinguish an aim from an actual hit.
+			for x in range(int(left), int(edge) - 4, 7):
+				draw_line(Vector2(x, size.y - 3), Vector2(x + 4, 3), Color("ffc768bd"), 2, true)
+			draw_line(Vector2(left, 2), Vector2(left, size.y - 2), Color("fff2c6"), 2)

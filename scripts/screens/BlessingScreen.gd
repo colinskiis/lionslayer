@@ -16,6 +16,7 @@ var _pick_label: Label
 var _back: Button
 
 signal finished
+signal card_claimed(widget: CardWidget)
 
 var _bg_rect: TextureRect
 var _hdr_label: Label
@@ -470,6 +471,7 @@ func _show_rare_card_picker() -> void:
 		cw.set_card_width(208)
 		cw.card_clicked.connect(func(_w):
 			if completed or not _card_pick_box.visible: return
+			card_claimed.emit(_w)
 			RunState.add_card_to_deck(card)
 			AudioManager.play("card_play")
 			_complete()

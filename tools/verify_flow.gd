@@ -39,6 +39,7 @@ func _check() -> void:
 	_check_foresight()
 	_check_growth()
 	_survey()
+	await _check_loot_transition(main)
 	fight.stop_combat()
 	main.queue_free()
 	await process_frame
@@ -46,6 +47,51 @@ func _check() -> void:
 	await create_timer(0.4).timeout
 	print("Discard, spectral copies, fusion, foresight and growth · %d failures" % failures)
 	quit(int(failures > 0))
+
+func _check_loot_transition(main) -> void:
+	main._on_hero_chosen("anteater")
+	main._show_screen(fight)
+	fight.start_combat(["cheetah_sprinter", "black_panther"], "combat")
+	await process_frame
+	await process_frame
+	var hero_x: float = fight.player_view.global_position.x - fight._arena_row.global_position.x
+	for enemy in fight.enemies: enemy.receive_damage(10000, true)
+	fight._check_combat_end()
+	await fight.combat_won
+	await process_frame
+	var loot = main._reward_screen
+	var hud = main._top_hud
+	check(fight.visible and fight.input_blocked and not loot._bg_rect.visible, "Loot must keep a noninteractive battlefield")
+	# Ignore whole-arena shake and fractional container rounding.
+	var settled_x: float = fight.player_view.global_position.x - fight._arena_row.global_position.x
+	check(absf(hero_x - settled_x) <= 1.0, "Hero moved behind loot after victory")
+	main._on_hud_map_toggled()
+	check(not fight.visible, "Map peek did not cover battlefield")
+	main._close_map_peek()
+	check(fight.visible and fight.input_blocked and main._current_screen == loot, "Map peek lost loot backdrop")
+	for entry in loot._rewards_vbox.get_children():
+		if entry != loot._entries.cards: entry.pressed.emit()
+	loot._entries.cards.pressed.emit()
+	var card = loot._cards_row.get_child(0)
+	var before: int = run.deck.size()
+	card.card_clicked.emit(card)
+	card.card_clicked.emit(card)
+	check(run.deck.size() == before + 1 and hud._flights.get_child_count() == 1, "Reward card must fly and apply exactly once")
+	check(main._current_screen == main._map_screen and not fight.visible, "Flight delayed auto-return to map")
+	run.add_gold(16)
+	run.add_gold(12)
+	hud.refresh()
+	await create_timer(0.7).timeout
+	check(hud._gold_label.text == str(run.gold) and hud._flights.get_child_count() == 0, "Reward effects did not settle")
+	run.add_gold(10)
+	run.gold -= 5
+	hud.refresh()
+	await create_timer(0.45).timeout
+	check(hud._gold_label.text == str(run.gold), "Interrupted gold count overwrote spending")
+	main._open_treasure()
+	check(loot._bg_rect.visible and not fight.visible, "Treasure reused previous battlefield")
+	main._show_screen(fight)
+	check(not fight.input_blocked and fight._bottom_dock.modulate.a == 1.0, "Battle HUD not restored")
 
 func _start(hero: String, ids: Array) -> void:
 	run.start_new_run(hero)
@@ -310,6 +356,7 @@ func _check_drag_fusion() -> void:
 	check(not fight._fusion.visible and fight.hand.size() == 4, "Mismatched drop should cancel")
 	point = _drag_over(3, 0)
 	check(fight._fusion.visible and audio._fusion_player.playing, "A match should glow and chime")
+	check("United Shield" in fight._merge_tip.text and "19" in fight._merge_tip.text, "Merge preview should describe the matched pair")
 	fight._pointer_position = Vector2(0, 0)
 	fight._process(0.016)
 	check(not fight._fusion.visible and not audio._fusion_player.playing, "Leaving the match should stop the glow and chime")

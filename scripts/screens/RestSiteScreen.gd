@@ -7,6 +7,8 @@ var _status_label: Label
 var _actions_row: HBoxContainer
 const CARD_GAP := 12
 var _camp_menu: VBoxContainer
+const CampfireScene = preload("res://scripts/screens/CampfireScene.gd")
+var _camp: CampfireScene
 var _smith_area: Control
 var _previous: Button
 var _next: Button
@@ -41,27 +43,18 @@ func _style_action(btn: Button, accent: Color) -> void:
 	btn.add_theme_color_override("font_disabled_color", Color("baab99"))
 
 func _build_ui() -> void:
-	var bg := TextureRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.texture = UITheme.load_tex(GameData.ART_BG + "campfire_bg.png")
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	add_child(bg)
-
-	var veil := ColorRect.new()
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.05, 0.03, 0.05, 0.63)
-	add_child(veil)
+	if DisplayServer.get_name() != "headless":
+		_camp = CampfireScene.new()
+		add_child(_camp)
 
 	var vbox := VBoxContainer.new()
 	_camp_menu = vbox
 	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = 88
+	vbox.offset_top = 105
 	vbox.offset_left = 40
 	vbox.offset_right = -40
 	vbox.offset_bottom = -76
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 10)
 	add_child(vbox)
 
 	var title_row := HBoxContainer.new()
@@ -77,10 +70,8 @@ func _build_ui() -> void:
 	title_row.add_child(title)
 	vbox.add_child(title_row)
 
-	_status_label = Label.new()
+	_status_label = UITheme.inscription("", 18, UITheme.COL_TEXT)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 16)
-	_status_label.add_theme_color_override("font_color", UITheme.COL_TEXT)
 	vbox.add_child(_status_label)
 
 	_actions_row = HBoxContainer.new()
@@ -102,7 +93,7 @@ func _build_ui() -> void:
 
 	var smith_btn := Button.new()
 	smith_btn.custom_minimum_size = Vector2(300, 128)
-	smith_btn.text = "SMITH\nUpgrade a Card in your Deck"
+	smith_btn.text = "SMITH\nUpgrade a card"
 	smith_btn.icon = UITheme.icon("ui", "smith")
 	smith_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	smith_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -181,19 +172,19 @@ func _build_ui() -> void:
 	_smith_area.resized.connect(_layout_cards)
 	_smith_area.gui_input.connect(_browse_cards)
 
-	var leave_wrap := CenterContainer.new()
-	vbox.add_child(leave_wrap)
+	vbox.add_spacer(false)
 
 	_leave_btn = Button.new()
 	_leave_btn.text = "Return to Map →"
 	_leave_btn.custom_minimum_size = Vector2(220, 44)
+	_leave_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_leave_btn.add_theme_font_size_override("font_size", 16)
-	UITheme.style_button(_leave_btn, UITheme.COL_GOLD)
+	_style_action(_leave_btn, UITheme.COL_GOLD)
 	_leave_btn.pressed.connect(func():
 		AudioManager.play("click")
 		finished.emit()
 	)
-	leave_wrap.add_child(_leave_btn)
+	vbox.add_child(_leave_btn)
 
 	_confirm_modal = CardConfirmModal.new()
 	_confirm_modal.confirmed.connect(_on_confirm_upgrade)
@@ -201,6 +192,8 @@ func _build_ui() -> void:
 	add_child(_confirm_modal)
 
 func open_rest_site() -> void:
+	if _camp:
+		_camp.gather(RunState.hero_id, get_parent().get_node_or_null("Coop"))
 	_used = false
 	_pending_upgrade_idx = -1
 	_confirm_modal.visible = false
@@ -209,11 +202,12 @@ func open_rest_site() -> void:
 	_actions_row.show()
 	_revive_btn.text = "REVIVE SLASH\nRestore %d of %d HP" % [RunState.cub_revival_hp(), RunState.cub_max_hp]
 	_revive_btn.visible = RunState.cub_max_hp > 0 and RunState.cub_hp == 0
-	_status_label.text = "The embers crackle in the cool savanna night. Choose one action."
+	_status_label.text = "Choose one action"
+	_status_label.modulate = Color.WHITE
 	if RunState.has_relic("golden_mane"):
 		var healed := RunState.heal(10)
 		if healed > 0:
-			_status_label.text = "Golden Mane restored %d HP. Choose an action at the campfire." % healed
+			_status_label.text = "Golden Mane restored %d HP  ·  Choose one action" % healed
 
 	var heal_amt := mini(RunState.max_hp - RunState.hp, int(float(RunState.max_hp) * 0.30))
 	var rest_btn := _actions_row.get_node("RestBtn") as Button
@@ -233,7 +227,13 @@ func _on_rest() -> void:
 	var healed := RunState.heal(int(float(RunState.max_hp) * 0.30))
 	AudioManager.play("heal")
 	_actions_row.visible = false
-	_status_label.text = "You rested by the flames and recovered %d HP. (%d / %d)" % [healed, RunState.hp, RunState.max_hp]
+	_result("Recovered %d HP  ·  %d / %d" % [healed, RunState.hp, RunState.max_hp], UITheme.COL_EMERALD)
+
+func _result(words: String, accent: Color) -> void:
+	_status_label.text = words
+	if _camp:
+		_camp.celebrate(accent)
+		_status_label.create_tween().tween_property(_status_label, "modulate", Color.WHITE, 0.55).from(accent.lightened(0.42))
 
 func _on_revive() -> void:
 	if _used or not RunState.revive_cub():
@@ -241,7 +241,7 @@ func _on_revive() -> void:
 	_used = true
 	_actions_row.hide()
 	_revive_btn.hide()
-	_status_label.text = "Slash is back on its paws at %d HP." % RunState.cub_hp
+	_result("Slash is back on its paws at %d HP." % RunState.cub_hp, UITheme.COL_EMERALD)
 	AudioManager.play("heal")
 
 func close_card_picker() -> bool:
@@ -340,4 +340,4 @@ func _on_confirm_upgrade() -> void:
 	_smith_panel.hide()
 	_camp_menu.show()
 	_actions_row.hide()
-	_status_label.text = "Forged & Upgraded: %s!" % GameData.get_card_display_name(RunState.deck[idx])
+	_result("Upgraded " + GameData.get_card_display_name(RunState.deck[idx]), UITheme.COL_GOLD)
