@@ -4,7 +4,7 @@ extends RefCounted
 # values and pile indices cross the wire or enter a solver checkpoint.
 const LABELS := {
 	"discard_hand":"Discard a card", "exhaust_hand":"Exhaust a card",
-	"put_on_top":"Place a card on top of your deck",
+	"put_on_top":"Place a card from your hand on top of your deck.",
 	"transform_hand":"Transform a card",
 	"compress":"Choose a pair to combine", "play_exhaust":"Replay an exhausted Attack",
 }

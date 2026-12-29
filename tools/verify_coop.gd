@@ -330,6 +330,7 @@ func _test() -> void:
 			assert(not run.has_relic(rid))
 	print("PARTY RELIC OFFERS PASS")
 	print("FIGHT ", screen.enemies[0].hp, " ", screen.hand.size())
+	await _check_fight_pointers()
 	var original_hand = screen.hand.duplicate(true)
 	var original_energy = screen.energy
 	# Keep one player in play while the others check cancellation.
@@ -369,7 +370,7 @@ func _test() -> void:
 			click.pressed = true
 			screen._input(click)
 			asked_skip = true
-		if net.status.visible and (is_instance_valid(net.ally) or is_instance_valid(net.ally_rows)):
+		if net.status.visible and screen.formation.fighters.size() == count - 1:
 			saw_party_status = true
 		for node in screen.get_children():
 			if node is Label:
@@ -418,6 +419,11 @@ func _test() -> void:
 		assert(run.max_hp == before_max and run.relic_counters.golden_seed == 5)
 		print("GUEST VICTORY RELIC PASS")
 	var loot = main._reward_screen
+	await process_frame
+	await process_frame
+	assert(not screen.cursors.visible and screen.cursors.pointers.is_empty())
+	assert(absf(loot._loot_panel.get_global_rect().get_center().x - loot.get_global_rect().get_center().x) <= 1)
+	print("CENTERED SPOILS PASS")
 	assert(loot._continue_btn.visible and loot._continue_btn.text == "Skip")
 	if host:
 		for entry in loot._rewards_vbox.get_children():
@@ -561,6 +567,45 @@ func _test() -> void:
 	assert(run.hp == 0)
 	print("TEAM DEFEAT PASS")
 	await _finish()
+
+func _check_fight_pointers() -> void:
+	while screen.formation.fighters.size() != count - 1: await process_frame
+	await process_frame
+	await process_frame
+	var allies: Dictionary = screen.formation.fighters
+	assert(not allies.has(net.my_slot) and screen.cursors.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	var front: Rect2 = screen.player_view.get_global_rect()
+	for seat in allies:
+		var view = allies[seat]
+		assert(view.is_visible_in_tree() and view._rig.is_visible_in_tree() and view.fighter_id == net.party_ids[seat])
+		var rect: Rect2 = view.get_global_rect()
+		assert(screen.get_global_rect().encloses(rect) and rect.end.x <= front.position.x and rect.end.y < front.end.y)
+	await _barrier("formation")
+	# Click your own hero. Each receiver should see the pointer on your back-line copy.
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = screen.get_canvas_transform() * front.get_center()
+	screen.cursors._input(click)
+	await create_timer(0.55).timeout
+	var pointers: Dictionary = screen.cursors.pointers
+	assert(pointers.size() == count - 1 and not pointers.has(net.my_slot))
+	for seat in allies:
+		assert(pointers[seat].pos.distance_to(allies[seat].get_global_rect().get_center()) < 1)
+		assert(pointers[seat].pulse >= 0)
+	await _barrier("heroes")
+	var motion := InputEventMouseMotion.new()
+	motion.position = screen.get_canvas_transform() * screen.enemies[0].get_global_rect().get_center()
+	screen.cursors._input(motion)
+	await create_timer(0.55).timeout
+	for seat in allies:
+		assert(pointers[seat].pos.distance_to(screen.enemies[0].get_global_rect().get_center()) < 1)
+	var before := pointers.duplicate(true)
+	net._fight_pointer(1, "old-fight", 0, -1, Vector2.ZERO, true)
+	net._fight_pointer(1, net.checkpoint, 0, 999, Vector2.ZERO, true)
+	assert(pointers == before)
+	await _barrier("enemies")
+	print("PARTY FORMATION AND POINTERS PASS")
 
 func _finish() -> void:
 	Engine.time_scale = 1.0
@@ -1117,6 +1162,29 @@ func _verify_transitions() -> void:
 	assert(run.floor_num == 66 and run.stats_bosses_slain == 5 and run.report.bosses.size() == 5)
 	assert(not run.has_saved_run())
 
+func _check_pairings(contest: Dictionary) -> void:
+	var seats: Array = contest.slots
+	var scores := {}
+	var seen := {}
+	for seat in seats: scores[seat] = 0
+	assert(contest.regular == seats.size() * (seats.size()-1) / 2)
+	for i in contest.regular:
+		var duel: Dictionary = contest.bouts[i]
+		var pair: Array = duel.slots.duplicate()
+		pair.sort()
+		assert(pair.size() == 2 and pair[0] != pair[1] and duel.winner in pair)
+		assert(pair[0] in seats and pair[1] in seats and not seen.has(pair))
+		seen[pair] = true
+		scores[duel.winner] += 1
+	var best: int = scores.values().max()
+	var leaders := seats.filter(func(seat): return scores[seat] == best)
+	for duel in contest.bouts.slice(contest.regular):
+		assert(duel.winner in duel.slots and duel.slots.size() == 2)
+		for seat in duel.slots:
+			assert(seat in leaders)
+			if seat != duel.winner: leaders.erase(seat)
+	assert(leaders == [contest.winner])
+
 func _check_chest(tie: bool, save_mid := false) -> void:
 	var nid = run.get_available_next_node_ids()[0]
 	run.get_node_by_id(nid).type = "event" if save_mid else "treasure"
@@ -1125,7 +1193,21 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 	net.vote(nid)
 	var reward = main._reward_screen
 	while main._current_screen != reward: await process_frame
-	reward._open_chest()
+	await process_frame
+	await process_frame
+	# Exercise actual input routing on both the chest and its button.
+	var button = reward._chest_button if slot % 2 == 0 else reward._chest_section.get_child(-1)
+	var motion := InputEventMouseMotion.new()
+	motion.position = button.get_global_rect().get_center()
+	root.push_input(motion, true)
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = motion.position
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		root.push_input(click, true)
+	await process_frame
+	assert(reward._choice_section.is_visible_in_tree() and not reward._chest_section.visible)
 	var choices = reward.offer.choices.duplicate()
 	assert(choices.size() == count)
 	var before = run.relics.size()
@@ -1162,6 +1244,8 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 		assert(reward.contest.rounds.size() == (2 if paired else 1))
 		var duel = reward.contest.rounds[my_slot / 2 if paired else 0]
 		assert((my_slot in duel.slots) != single and duel.slots.size() == (2 if save_mid else count))
+		for contest in reward.contest.rounds:
+			_check_pairings(contest)
 		won = single or duel.winner == my_slot
 		if save_mid:
 			if host:

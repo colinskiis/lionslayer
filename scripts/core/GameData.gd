@@ -1722,7 +1722,7 @@ func _describe_tricks(card: Dictionary, bonus_included := false, damage_shown :=
 	if card.has("spectral_copy"): parts.append("Add a spectral copy to hand." if not card.has("spectral") else "Add another spectral copy.")
 	if card.has("reveal_top"): parts.append("See the top card of your deck this combat.")
 	if card.has("play_top"): parts.append("Play the top card of your deck for free if eligible.")
-	if card.has("put_on_top"): parts.append("Place a card from hand on your deck.")
+	if card.has("put_on_top"): parts.append("Place a card from your hand on top of your deck.")
 	if card.has("grow_damage"): parts.append("This gains %d damage each play." % card.grow_damage)
 	if card.has("next_energy"): parts.append("Gain %d Energy next turn." % card.next_energy)
 	if card.has("delayed_damage"): parts.append("In 2 turns, deal %d damage%s." % [card.delayed_damage," to ALL" if card.target=="all_enemies" else ""])

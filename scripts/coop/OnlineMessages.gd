@@ -4,6 +4,7 @@ extends RefCounted
 # checks the phase, turn, hand, inventory and targets at the point of use.
 const SHARED := {
 	"_pointer":[TYPE_INT, TYPE_INT, TYPE_VECTOR2],
+	"_aim":[TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_VECTOR2, TYPE_BOOL],
 	"_hand":[TYPE_STRING, TYPE_INT, TYPE_VECTOR2],
 	"mark":[TYPE_INT, TYPE_STRING, TYPE_VECTOR2, TYPE_VECTOR2]
 }

@@ -34,7 +34,7 @@ func _face(data: Dictionary, original: Dictionary = {}) -> CardWidget:
 
 func play(verb: String, changes: Array) -> void:
 	reset()
-	var tint: Color = {"Transform": Color("c495ff"), "Remove": Color("ff8467"),
+	var tint: Color = {"Transform": Color("c495ff"),
 		"Duplicate": Color("8ae8ff"), "Upgrade": Color("79f3b4")}[verb]
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -68,7 +68,7 @@ func play(verb: String, changes: Array) -> void:
 	_timeline = create_tween()
 	_timeline.tween_property(center, "modulate:a", 1.0, 0.16).from(0.0)
 	_timeline.tween_interval(0.45)
-	_timeline.tween_callback(AudioManager.play.bind("upgrade" if verb == "Upgrade" else "slash" if verb == "Remove" else "buff"))
+	_timeline.tween_callback(AudioManager.play.bind("upgrade" if verb == "Upgrade" else "buff"))
 	var results := PackedStringArray()
 	for pair in changes:
 		var holder := Control.new()
@@ -91,18 +91,15 @@ func play(verb: String, changes: Array) -> void:
 				_timeline.parallel().tween_property(card, "position:x", end, 0.68).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			_timeline.parallel().tween_property(twin, "modulate", Color.WHITE, 0.65).from(Color(tint, 0.35))
 		else:
-			if verb != "Remove":
-				var next := _face(pair[1], pair[0]) if verb == "Upgrade" else _face(pair[1])
-				holder.add_child(next)
-				results.append(GameData.get_card_display_name(pair[1]))
-			_sweep(holder, original, tint, verb == "Remove", verb == "Upgrade")
+			var next := _face(pair[1], pair[0]) if verb == "Upgrade" else _face(pair[1])
+			holder.add_child(next)
+			results.append(GameData.get_card_display_name(pair[1]))
+			_sweep(holder, original, tint, verb == "Upgrade")
 	var title := "  +  ".join(results)
 	if verb == "Upgrade":
 		title = "Card Upgraded" if changes.size() == 1 else "%d Cards Upgraded" % changes.size()
 	elif verb == "Duplicate":
 		title = "Duplicated " + heading.text
-	elif verb == "Remove":
-		title = "Removed " + heading.text
 	_timeline.tween_callback(func():
 		heading.text = title
 		_done.disabled = false
@@ -111,7 +108,7 @@ func play(verb: String, changes: Array) -> void:
 	_timeline.tween_property(_done, "modulate:a", 1.0, 0.16)
 
 # Clip the old face away while both cards stay aligned at the same position.
-func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool, downward: bool) -> void:
+func _sweep(holder: Control, card: CardWidget, tint: Color, downward: bool) -> void:
 	var mask := Control.new()
 	mask.size = Vector2(WIDTH, HEIGHT)
 	mask.clip_contents = true
@@ -142,15 +139,7 @@ func _sweep(holder: Control, card: CardWidget, tint: Color, removal: bool, downw
 		spark.modulate.a = 0
 		holder.add_child(spark)
 		var delay := t * duration
-		var end := spark.position + Vector2(sin(i * 2.4) * 38, 54 if removal else -50)
+		var end := spark.position + Vector2(sin(i * 2.4) * 38, -50)
 		_timeline.parallel().tween_property(spark, "position", end, 0.34).set_delay(delay)
 		_timeline.parallel().tween_property(spark, "modulate:a", 1.0, 0.05).set_delay(delay)
 		_timeline.parallel().tween_property(spark, "modulate:a", 0.0, 0.25).set_delay(delay + 0.06)
-	if removal:
-		var mark := UITheme.inscription("Card removed", 23, tint)
-		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		mark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		mark.modulate.a = 0
-		holder.add_child(mark)
-		_timeline.parallel().tween_property(mark, "modulate:a", 1.0, 0.28).set_delay(duration)

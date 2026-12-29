@@ -51,6 +51,7 @@ var _retry_delay := 250
 var _expires := 0
 var _hello_deadline := 0
 var _last_read := 0
+var _last_poll := 0
 var _next_ping := 0
 var _closing := 0
 var _leaving := false
@@ -164,6 +165,10 @@ func _process(_delta: float) -> void:
 	if _finished or _url.is_empty():
 		return
 	var now := Time.get_ticks_msec()
+	# Wall time reveals stalls even when the engine clamps frame delta.
+	if online and _last_poll and now - _last_poll >= 2000:
+		print("Co-op [%d ms] local polling paused for %d ms" % [now, now - _last_poll])
+	_last_poll = now
 	if _closing and now >= _closing:
 		_finish()
 		return
@@ -184,6 +189,8 @@ func _process(_delta: float) -> void:
 	if _leaving:
 		return
 	if (not online and now >= _hello_deadline) or (online and now - _last_read >= SILENCE_MS):
+		if online:
+			print("Co-op [%d ms] no relay messages for %d ms" % [now, now - _last_read])
 		_lost()
 		return
 	if _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
@@ -350,7 +357,7 @@ func _deliver(source: Variant, encoded: Variant, ephemeral: bool) -> void:
 	# Never deserialize objects or call methods by the name supplied on the wire.
 	var body = bytes_to_var(Marshalls.base64_to_raw(encoded))
 	if body is Array and body.size() == 2 and body[0] is String and body[1] is Array:
-		if ephemeral != (body[0] in ["_pointer", "_hand"]):
+		if ephemeral != (body[0] in ["_pointer", "_hand", "_aim"]):
 			return
 		received.emit(sender, body[0], body[1])
 	elif id == 1:

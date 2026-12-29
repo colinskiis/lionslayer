@@ -2014,6 +2014,13 @@ func _check_event_cards(main, rs, gd, errors: Array[String]) -> void:
 	await process_frame
 	if not screen._choices_box.get_child(0).disabled:
 		errors.append("Upgrade offered with no eligible cards")
+	screen.open_random_event({"id":"dust_tracks"})
+	await process_frame
+	screen._choices_box.get_child(0).pressed.emit()
+	picker._toggle(0)
+	picker._confirm.pressed.emit()
+	if rs.gold != 15 or rs.deck.size() != 2 or picker.visible or screen._reveal.visible or not screen._leave_btn.visible or "tracker brushes" not in screen._body_label.text:
+		errors.append("Tracks in the Red Dust should go straight to the event result after removal")
 	rs.deck.resize(1)
 	screen.open_random_event({"id":"spirit_mirror"})
 	await process_frame

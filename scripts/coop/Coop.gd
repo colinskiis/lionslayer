@@ -2,7 +2,7 @@ extends ColorRect
 
 # Up to three invited guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
-const BEACON := "LionSlayer-LAN-36"
+const BEACON := "LionSlayer-LAN-37"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
 const FIGHTER := ["absorbed_total", "hp", "max_hp", "block", "statuses", "climb_dodge_pct", "dead", "current_intent", "_phase_name", "_second_phase"]
 const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "extra_turn", "energy", "max_energy", "is_player_turn", "turn_ready", "combat_over", "cards_played_this_turn", "attacks_played_this_turn", "last_partner", "hand", "discard_pile", "exhaust_pile", "draw_pile", "_entries"]
@@ -12,6 +12,7 @@ const HAND := ["_guardian_state", "_starter_triggers", "turn_number", "extra_tur
 @onready var status: Label = main._top_hud.partner_label
 var version := str(ProjectSettings.get_setting("application/config/version"))
 const MAX_PLAYERS := 4
+const ThumbContest = preload("res://scripts/coop/ThumbContest.gd")
 # Peer IDs own independent hands, readiness barriers and action counters.
 var guests := {}
 var party_size := 1
@@ -27,8 +28,6 @@ var host_address := ""
 var confirming := false
 var previous_key := ""
 var saved_size := 2
-var ally_rows: VBoxContainer
-var ally_labels := []
 var peer # ENetMultiplayerPeer for local games, OnlineLink for private rooms
 var udp: PacketPeerUDP
 var hosting := false
@@ -46,7 +45,6 @@ var pending := false
 var sequence := 0
 var next_beacon := 0
 var next_update := 0
-var ally: FighterView
 var awaiting_new_run := false
 var next_guide := 0
 var fight_start := {}
@@ -423,6 +421,8 @@ func _open_online(code := "", url := "") -> void:
 	link.open(url, BEACON + "-" + version, code)
 
 func _interrupted(id: int, missing: bool) -> void:
+	var source := "local connection" if id == 0 else "peer %d" % id
+	print("Co-op [%d ms] %s %s" % [Time.get_ticks_msec(), source, "interrupted" if missing else "restored"])
 	if missing: away[id] = true
 	else: away.erase(id)
 	notice.visible = not away.is_empty()
@@ -787,7 +787,8 @@ func close() -> void:
 	pending = false
 	awaiting_new_run = false
 	_drop_connection()
-	_clear_ally()
+	local.formation.clear()
+	local.cursors.set_party([])
 	for member in local.teammates:
 		member.stop_combat()
 		member.queue_free()
@@ -885,6 +886,7 @@ func _online_message(sender: int, kind: String, data: Array) -> void:
 		return
 	match kind:
 		"_pointer": _map_pointer(sender, data[0], data[1], data[2])
+		"_aim": _fight_pointer(sender, data[0], data[1], data[2], data[3], data[4])
 		"_hand": _chest_pointer(sender, data[0], data[1], data[2])
 		_: _dispatch(sender, kind, data)
 
@@ -1246,26 +1248,6 @@ func _enter_room(kind: String, ids: Array, event_id: String) -> void:
 	else:
 		main._enter_room(kind, event_id)
 
-func _clear_ally() -> void:
-	if is_instance_valid(ally):
-		ally.queue_free()
-		ally = null
-	if is_instance_valid(ally_rows):
-		ally_rows.queue_free()
-		ally_rows = null
-		ally_labels.clear()
-	local._cub_slot.hide()
-
-func _show_ally(id: String, values: Dictionary) -> void:
-	if not ally:
-		ally = FighterView.new()
-		local._cub_slot.add_child(ally)
-		local._cub_slot.show()
-		ally.setup_player(GameData.HEROES[id], values.hp, values.max_hp, 0.78)
-		ally.custom_minimum_size.x = 174
-		ally.tooltip_text = "Your partner"
-	_sync_fighter(ally, values)
-
 func _fight(ids: Array, kind: String, saved_guide := -1) -> void:
 	# All seats share the map key. A mid-boss save gets a new key, so keep its roll.
 	var next_act := RunState.act_index + 1
@@ -1280,9 +1262,9 @@ func _fight(ids: Array, kind: String, saved_guide := -1) -> void:
 		guest.digest = -1
 	pending = false
 	fighting = true
-	_clear_ally()
 	main._show_screen(local)
 	local.start_combat(ids, kind)
+	local.cursors.set_party(party_ids)
 
 func _relay_relic(relic_id: String, id: int) -> void:
 	if hosting and (fighting or relic_id == "hushbell"):
@@ -1307,6 +1289,7 @@ func finish_fight(won: bool) -> void:
 	elif won:
 		AudioManager.set_act_music(RunState.act_index)
 	fighting = false
+	local.cursors.set_party([])
 	status.text = "Co-op  ·  Choose your rewards"
 	if won and local.player_view.dead:
 		status.text = "Return with 1 HP on the map"
@@ -1364,45 +1347,21 @@ func _apply_action(data: Array, guest: Dictionary) -> void:
 		local._refresh_all_ui()
 
 func _show_party(roster: Array, own: int) -> void:
-	var allies := []
-	for i in roster.size():
-		if i != own:
-			allies.append(roster[i])
-	if allies.size() == 1:
-		var entry: Dictionary = allies[0]
-		_show_ally(entry.id, entry.fighter.duplicate(true))
-		status.text = "%s  ·  %s" % [GameData.HEROES[entry.id].species, entry.action]
-		return
-	var living := roster.filter(func(r): return not r.fighter.dead)
-	status.text = "Party  ·  %d of %d ended" % [living.filter(func(r): return r.ended).size(), living.size()]
-	if not ally_rows:
-		ally_rows = VBoxContainer.new()
-		ally_rows.add_theme_constant_override("separation", 6)
-		local._cub_slot.add_child(ally_rows)
-		local._cub_slot.show()
-		for member in allies:
-			var panel := PanelContainer.new()
-			var h: Dictionary = GameData.HEROES[member.id]
-			panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color("15131af0"), h.accent, 8, 1))
-			ally_rows.add_child(panel)
-			var row := HBoxContainer.new()
-			panel.add_child(row)
-			var portrait := TextureRect.new()
-			portrait.texture = UITheme.load_tex(h.sprite)
-			portrait.custom_minimum_size = Vector2(50, 60)
-			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			row.add_child(portrait)
-			var label := Label.new()
-			label.custom_minimum_size.x = 125
-			label.add_theme_font_size_override("font_size", 13)
-			row.add_child(label)
-			ally_labels.append(label)
-	for i in allies.size():
-		var entry: Dictionary = allies[i]
-		var v: Dictionary = entry.fighter
-		ally_labels[i].text = "P%d · %s\n%d/%d HP · %d Block\n%s" % [entry.slot, GameData.HEROES[entry.id].species, v.hp, v.max_hp, v.block, entry.action]
-		ally_labels[i].modulate = UITheme.COL_CRIMSON if v.dead else (UITheme.COL_EMERALD if entry.ended else Color.WHITE)
+	for slot in roster.size():
+		if slot == own: continue
+		var entry: Dictionary = roster[slot]
+		var view: FighterView = local.formation.fighters.get(slot)
+		if not view:
+			var player_name: String = party_names[slot] if slot < party_names.size() else "P%d" % (slot + 1)
+			view = local.formation.add_partner(slot, entry, player_name)
+		_sync_fighter(view, entry.fighter.duplicate(true))
+		view._name_label.text = "P%d  ·  %s" % [slot + 1, entry.action]
+		view._rig.modulate = Color("77697588") if view.dead else Color.WHITE
+		if roster.size() == 2:
+			status.text = "%s  ·  %s" % [GameData.HEROES[entry.id].species, entry.action]
+	if roster.size() > 2:
+		var living := roster.filter(func(r): return not r.fighter.dead)
+		status.text = "Party  ·  %d of %d ended" % [living.filter(func(r): return r.ended).size(), living.size()]
 
 func _publish() -> void:
 	var enemies := []
@@ -1463,7 +1422,7 @@ func _sync_fighter(view: FighterView, values: Dictionary) -> void:
 	if not view.is_player and view.dead:
 		if not was_dead: view.play_enemy_defeat()
 	else:
-		view.visible = not view.dead
+		view.visible = not view.dead or view.get_parent() == local.formation
 	view.update_ui()
 
 func _sync(data: Array) -> void:
@@ -1638,6 +1597,36 @@ func _relay_point(slot: int, pos: Vector2, click: bool) -> void:
 		else:
 			_send_cursor(id, RunState.act_index, slot, pos)
 
+func point_fight(target: int, point: Vector2, click: bool) -> void:
+	if not fighting or not peer: return
+	if hosting:
+		_relay_aim(0, target, point, click)
+	else:
+		_send_aim(1, my_slot, target, point, click)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func _aim(key: String, slot: int, target: int, point: Vector2, click: bool) -> void:
+	if not online: _fight_pointer(multiplayer.get_remote_sender_id(), key, slot, target, point, click)
+
+func _send_aim(id: int, slot: int, target: int, point: Vector2, click: bool) -> void:
+	if online: peer.send(id, "_aim", [checkpoint, slot, target, point, click], true)
+	else: _aim.rpc_id(id, checkpoint, slot, target, point, click)
+
+func _fight_pointer(sender: int, key: String, slot: int, target: int, point: Vector2, click: bool) -> void:
+	if not active or not fighting or key != checkpoint: return
+	if not point.is_finite() or point != point.clamp(Vector2.ZERO, Vector2.ONE): return
+	if target < -1 or target >= MAX_PLAYERS + local.enemies.size(): return
+	if hosting:
+		if guests.has(sender): _relay_aim(guests[sender].slot, target, point, click)
+	elif sender == 1 and slot >= 0 and slot < party_size and slot != my_slot:
+		local.cursors.receive(slot, target, point, click)
+
+func _relay_aim(slot: int, target: int, point: Vector2, click: bool) -> void:
+	if slot != 0: local.cursors.receive(slot, target, point, click)
+	for id in guests:
+		if guests[id].slot != slot:
+			_send_aim(id, slot, target, point, click)
+
 func played(actor: CombatScreen, kind: String, target: FighterView) -> void:
 	if not hosting or not fighting: return
 	var slot := 0 if actor == local else local.teammates.find(actor) + 1
@@ -1651,15 +1640,10 @@ func _show_action(data: Array) -> void:
 	var aim: int = data[2]
 	if aim >= 0 and aim < local.enemies.size():
 		local.enemies[aim].play_hit_flash()
-	if is_instance_valid(ally):
-		if data[1] == "attack": ally.play_attack_lunge(1)
-		else: ally.play_roar_anim()
-	elif ally_rows:
-		var index := slot if slot < my_slot else slot - 1
-		var row := ally_rows.get_child(index) as Control
-		var tween := row.create_tween()
-		tween.tween_property(row, "scale", Vector2.ONE*1.09, 0.1)
-		tween.tween_property(row, "scale", Vector2.ONE, 0.25)
+	var view: FighterView = local.formation.fighters.get(slot)
+	if view and not view.dead:
+		if data[1] == "attack": view.play_attack_lunge(1)
+		else: view.play_roar_anim()
 
 # Each computer keeps its own inventory. The host only closes the connection
 # after all machines have read the new checkpoint back from disk.
@@ -1768,18 +1752,13 @@ func _record_pick(slot: int, rid: String) -> void:
 		for choice in chest_choices:
 			var contenders := chest_picks.keys().filter(func(i): return chest_picks[i] == choice)
 			if contenders.is_empty(): continue
-			var winner = contenders.pop_at(RunState.rng.randi_range(0, contenders.size()-1))
+			var winner: int = contenders.front()
+			if contenders.size() > 1:
+				var contest := ThumbContest.roll(choice, contenders, RunState.rng)
+				contests.append(contest)
+				winner = contest.winner
 			awards[winner] = choice
-			if not contenders.is_empty():
-				# Keep the presentation order independent of network arrival order.
-				var order := contenders.duplicate()
-				order.sort()
-				var variant := RunState.rng.randi_range(0, 11)
-				if order.size() > 1:
-					var finalist = order.pop_at(RunState.rng.randi_range(0, order.size()-1))
-					order.push_front(finalist)
-				order.insert(variant % 2, winner)
-				contests.append({"relic":choice, "winner":winner, "slots":order, "variant":variant})
+			contenders.erase(winner)
 			remaining.erase(choice)
 			redraw.append_array(contenders)
 		while not redraw.is_empty() and not remaining.is_empty():

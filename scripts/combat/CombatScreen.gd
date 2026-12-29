@@ -36,6 +36,8 @@ signal request_pile_view(title: String, cards: Array)
 var encounter_kind: String = "combat" # combat | elite | boss
 var current_enemy_ids: Array = []
 var player_view: FighterView
+var formation := preload("res://scripts/combat/PartyFormation.gd").new()
+var cursors := preload("res://scripts/combat/CombatPointers.gd").new()
 var _cub_slot: CenterContainer
 var _cub_view: FighterView
 var _cub_reward_hp: int = 0
@@ -127,6 +129,8 @@ var _last_drag_x: float = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_layout()
+	add_child(cursors)
+	cursors.setup(self)
 
 func _build_layout() -> void:
 	_bg_rect = TextureRect.new()
@@ -185,6 +189,8 @@ func _build_layout() -> void:
 	var allies := HBoxContainer.new()
 	allies.add_theme_constant_override("separation", 12)
 	_arena_row.add_child(allies)
+	allies.add_child(formation)
+	formation.setup(self)
 	player_view = FighterView.new()
 	player_view.has_ant_meter = true
 	allies.add_child(player_view)
@@ -429,7 +435,7 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 		enemies.clear()
 		# Reserve this formation's space so the last defeat doesn't pull the
 		# heroes into the middle of the battlefield behind the loot panel.
-		var formation := Vector2.ZERO
+		var enemy_extent := Vector2.ZERO
 		for eid in enemy_ids:
 			Compendium.mark_enemy(eid)
 			var enemy_data := Blessings.enemy_data(self,eid,run_state.encounter_data(eid))
@@ -448,11 +454,11 @@ func start_combat(enemy_ids: Array, kind: String, cub_reward_hp: int = 0, resumi
 			if cub_reward_hp == 0:
 				fv.defeated.connect(_on_enemy_defeated.bind(enemy_data.get("is_boss", false)))
 			var frame := fv.get_combined_minimum_size()
-			if not enemies.is_empty(): formation.x += _enemy_box.get_theme_constant("separation")
-			formation.x += frame.x
-			formation.y = maxf(formation.y, frame.y)
+			if not enemies.is_empty(): enemy_extent.x += _enemy_box.get_theme_constant("separation")
+			enemy_extent.x += frame.x
+			enemy_extent.y = maxf(enemy_extent.y, frame.y)
 			enemies.append(fv)
-		_enemy_box.custom_minimum_size = formation
+		_enemy_box.custom_minimum_size = enemy_extent
 
 	draw_pile.clear()
 	hand.clear()
@@ -526,6 +532,8 @@ func _on_enemy_defeated(is_boss: bool) -> void:
 		run_state.stats_bosses_slain += 1
 
 func stop_combat() -> void:
+	formation.clear()
+	cursors.set_party([])
 	_banner_label.hide()
 	_stop_shake()
 	if is_instance_valid(_refill_burst): _refill_burst.queue_free()

@@ -28,7 +28,6 @@ var _inspected: CardWidget
 var _preview_caption: Label
 
 var _loot: VBoxContainer
-var _center: CenterContainer
 var _arrival: Tween
 var _loot_panel: PanelContainer
 var _gold_row: HBoxContainer
@@ -115,7 +114,6 @@ func _build_ui() -> void:
 	add_child(veil)
 
 	var center := CenterContainer.new()
-	_center = center
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.offset_top = 94
 	add_child(center)
@@ -250,8 +248,9 @@ func _open_chest() -> void:
 		tween.tween_property(item, "position:y", 0.0, 0.32).from(70.0).set_delay(i * 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _reveal_choices() -> void:
-	for rid in offer.get("choices", []):
-		Compendium.mark_relic(rid)
+	var choices: Array = offer.get("choices", [])
+	Compendium.mark_relics(choices)
+	for rid in choices:
 		_choice_row.add_child(_relic_choice(rid))
 
 func _size_offers() -> void:
@@ -325,7 +324,7 @@ func setup_rewards(kind: String, recruited_cub: bool = false, unlocked_hero: Str
 	hands.targets.clear()
 	_skip_relic_btn.disabled = false
 	_choice_hint.visible = party != null
-	_choice_hint.text = "Pick a relic. A tie starts an automatic thumb war! Each contender has an equal chance to win."
+	_choice_hint.text = "Pick a relic. If you pick the same one, face each rival in a thumb war. Most wins takes it!"
 	offer = saved.duplicate(true)
 	if saved.is_empty():
 		offer = {"kind": kind, "cub": recruited_cub, "unlock": unlocked_hero}
@@ -488,9 +487,6 @@ func _show_picker(key: String) -> void:
 	_clear_preview()
 	_loot.visible = key.is_empty()
 	_loot_panel.visible = _loot.visible
-	# Leave space for the team on the left. Full card drafts still use the
-	# entire screen, including room for their upgrade preview.
-	_center.anchor_left = 0.38 if _loot.visible and party and not _bg_rect.visible else 0.0
 	_card_section.visible = key == "cards"
 	if _card_section.visible:
 		for card in _cards_row.get_children():

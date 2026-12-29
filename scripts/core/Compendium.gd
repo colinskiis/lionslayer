@@ -218,10 +218,16 @@ func mark_enemy(enemy_id: String) -> void:
 		updated.emit()
 
 func mark_relic(relic_id: String) -> void:
-	if relic_id == "" or not GameData.RELICS.has(relic_id):
-		return
-	if not seen_relics.has(relic_id):
-		seen_relics[relic_id] = true
+	mark_relics([relic_id])
+
+# A chest can reveal several new relics in the same frame. Save them together.
+func mark_relics(ids: Array) -> void:
+	var changed := false
+	for id in ids:
+		if GameData.RELICS.has(id) and not seen_relics.has(id):
+			seen_relics[id] = true
+			changed = true
+	if changed:
 		save_data()
 		updated.emit()
 

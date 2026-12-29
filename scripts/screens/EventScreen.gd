@@ -694,6 +694,7 @@ func _commit_cards(indices: Array) -> void:
 			_deck_result = ch.get("result", "The incense swirls violet. %s becomes %s!") % [before, GameData.get_card_display_name(replacement)]
 		"Remove":
 			RunState.remove_card_from_deck(index)
+			AudioManager.play("slash")
 			_deck_result = "The mirror shatters, taking %s with it." % before if damage else ch.get("result", "The mystic burns %s into violet ash.") % before
 		"Duplicate":
 			RunState.add_card_to_deck(changes[0][0])
@@ -710,7 +711,7 @@ func _commit_cards(indices: Array) -> void:
 		_deck_result += "  (−%d HP)" % damage
 	if ch.has("gold_cost"):
 		_deck_result += "  (−%d Gold)" % int(ch.gold_cost)
-	if verb == "Upgrade" or DisplayServer.get_name() == "headless":
+	if verb in ["Upgrade", "Remove"] or DisplayServer.get_name() == "headless":
 		_body_label.text = _deck_result
 		_leave_btn.show()
 	else:

@@ -408,6 +408,13 @@ func _check_hunt() -> void:
 	check(hp-fight.player_view.hp==10, "Dread Call actual damage matches intent")
 
 func _check_foresight() -> void:
+	_start("eagle", ["eagle_dust_devil", "keen_sight", "eagle_strike"])
+	fight.draw_pile.append(data.make_card_instance("eagle_tailwind"))
+	_play()
+	check(fight.Flow.pick(fight) == "put_on_top", "Dust Devil must offer a hand choice")
+	fight._choose_card(1)
+	fight._draw_cards(1)
+	check(fight.hand.back().id == "eagle_strike" and fight.draw_pile.back().id == "eagle_tailwind", "Dust Devil must draw the selected card next")
 	_start("eagle", ["keen_sight","gale_gust","eagle_tailwind"])
 	fight.draw_pile.append(data.make_card_instance("eagle_strike"))
 	_play()
