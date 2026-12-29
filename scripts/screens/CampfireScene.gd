@@ -2,10 +2,11 @@ extends Control
 
 # The logs are centred at (640, 510) in the 1280 × 720 painting.
 const FIRE := Vector2(640, 510)
-const SEATS := [Vector2(-278, 88), Vector2(278, 88), Vector2(-445, 41), Vector2(445, 41)]
+const SEATS := [Vector2(-278, 88), Vector2(278, 88), Vector2(-477, 34), Vector2(477, 34)]
 var _painting := UITheme.load_tex(GameData.ART_BG + "campfire_bg.png")
 var _glow := GradientTexture2D.new()
-var _heroes := []
+const HeroPoses = preload("res://scripts/ui/HeroPoses.gd")
+var _heroes: Array[Texture2D] = []
 var _clock := 0.0
 var _burst := 0.0
 var _accent: Color
@@ -25,19 +26,8 @@ func _ready() -> void:
 
 func gather(local_id: String, coop) -> void:
 	_burst = 0.0
-	_heroes.clear()
-	var roster := [local_id]
-	if coop and coop.active:
-		for i in coop.party_ids.size():
-			if i != coop.my_slot:
-				roster.append(coop.party_ids[i])
-	for id in roster:
-		if not FighterRig.MOTIONS.has(id): continue
-		var texture := UITheme.load_tex(GameData.HEROES[id].sprite)
-		if not texture: continue
-		var factor := minf(254.0 / texture.get_width(), 230.0 / texture.get_height())
-		var feet := Vector2(texture.get_width() * -0.5, -texture.get_height()) * factor
-		_heroes.append(FighterRig.MOTIONS[id].new(texture, factor, feet))
+	_heroes = HeroPoses.gather(local_id, coop, true)
+	queue_redraw()
 
 func celebrate(color: Color) -> void:
 	_burst = 1.0
@@ -51,6 +41,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var unit := maxf(size.x / 1280.0, size.y / 720.0)
 	var fire := Vector2(size.x * 0.5, size.y * (FIRE.y / 720.0))
+	var seat_scale := minf(size.x / 1280.0, size.y / 720.0)
 	draw_set_transform(fire, 0, Vector2.ONE * unit)
 	draw_texture(_painting, -FIRE, Color(0.89, 0.86, 0.9))
 	var warmth := 0.5 + 0.3 * sin(_clock * 5.1) + 0.2 * sin(_clock * 13.7)
@@ -64,11 +55,13 @@ func _draw() -> void:
 	for i in range(_heroes.size() - 1, -1, -1):
 		var seat: Vector2 = SEATS[i]
 		var distance := 0.78 if i >= 2 else 1.0
-		draw_set_transform(fire + seat, 0, Vector2(-distance if seat.x > 0 else distance, distance))
+		draw_set_transform(fire + seat * seat_scale, 0, Vector2(-distance if seat.x > 0 else distance, distance) * seat_scale)
 		draw_texture_rect(_glow, Rect2(-143, -26, 286, 42), false, Color(0, 0, 0, 0.9))
 		if i == 0 and _burst > 0:
 			draw_texture_rect(_glow, Rect2(-184, -290, 368, 336), false, Color(_accent, _burst * 0.8))
-		_heroes[i].draw(self, _clock * 0.68 + i, "idle", 0, 1, Color(0.97 + warmth * 0.1, 0.84 + warmth * 0.1, 0.76))
+		var pose := _heroes[i]
+		var dims := pose.get_size() * minf(245.0 / pose.get_width(), 210.0 / pose.get_height())
+		draw_texture_rect(pose, Rect2(-dims * Vector2(.5, 1), dims), false, Color(0.97 + warmth * 0.1, 0.84 + warmth * 0.1, 0.76))
 		if i == 0 and _burst > 0:
 			for j in 14:
 				var p := Vector2(112 * sin(j * 4.9), -j * 6 - (1.0 - _burst) * (140 + j * 7))

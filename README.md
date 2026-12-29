@@ -1,6 +1,6 @@
 # Lion Slayer
 
-A five-act roguelike deckbuilder for solo play or 2–4 players on the same local network.
+A five-act roguelike deckbuilder for solo play or 2–4 players online or on a local network.
 
 Choose a profile the first time you play. After that, the game opens on the hero screen with your last profile. Click your name in the upper left to switch players or edit a profile.
 
@@ -22,13 +22,13 @@ Unzip the download, move **Lion Slayer** to Applications and open it. The build 
 
 ## Update on Mac
 
-Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Menu → Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. Both players should use the same version for co-op.
+Install version 1.6.6 or later once as `/Applications/Lion Slayer.app`. From the profile or character screen, open **Menu → Settings → Check for Updates**. Review the release notes and select **Install & Restart**. Updates are disabled during runs. The updater replaces the app bundle only and leaves profiles, saved runs and preferences in place. All players should use the same version for co-op.
 
 Checks contact GitHub only when requested. Only newer stable releases with signed Mac archives are eligible. If the app is outside Applications, the download cannot be verified, or your account lacks permission to install there, the current app stays in place.
 
 ### Preparing a Mac update
 
-1. On the release Mac, set a new three-part `config/version` in `project.godot`. Use Godot 4.7.2 and Xcode. Run `tools/macos/package_release.sh` from the checkout. It uses the installed Mac runtime by default, or accepts a standard Lion Slayer app bundle path as an argument. It does not install or publish anything.
+1. On the release Mac, set a new three-part `config/version` in `project.godot`. Use Godot 4.7.2, Xcode and npm. Packaging downloads checksum-verified Node and cloudflared builds for both Mac architectures. Run `tools/macos/package_release.sh` from the checkout. It uses the installed Mac runtime by default, or accepts a standard Lion Slayer app bundle path as an argument. It does not install or publish anything.
 2. Test the ZIP from `build/v<version>/`. Publish a stable GitHub release for the matching `v<version>` tag in `colinskiis/lionslayer`. Add plain-text release notes. Attach **both** `Lion-Slayer-macOS.zip` and `Lion-Slayer-macOS.zip.sig` with those exact names. Each version needs a new tag. Pushing to main alone does not distribute an update.
 3. Check from a Mac on an earlier updater-enabled version. The first move from a pre-1.6.6 version requires a manual install.
 
@@ -52,9 +52,11 @@ You can also import `project.godot` in the Godot project manager and press **F5*
 
 ## Savanna Vending Co.
 
-At a merchant, press a card, price button, relic or potion to select it. Pull the red lever down, click it, or press **Buy** to pay and collect the item. Purchases and claw prizes collect automatically in the bottom-center tray. Hover over an item for details or scroll sideways to see earlier pickups. You can still remove one card per visit. Saving and continuing keeps that shop’s stock, sale and purchases.
+Each act has a different robot shopkeeper and a pet cat. Click the cat to hear about it. Click the keeper or **Browse** to view the shelves. Select an item, then pull the lever or press **Buy**. Hover over purchases in the collection tray for details. You can remove one card per visit. Use **Back** or **Esc** to return to the fireplace. Browsing again or loading a save preserves the offers, sale and purchases.
 
-Press **Grab** on the left to spend 200 gold for a guaranteed random common, uncommon or rare relic you don’t own. Play again while you have enough gold and there are prizes left. Winning a relic that was for sale marks it sold.
+Click the little machine on the side table or press **Claw** to spend 200 gold for a guaranteed random common, uncommon or rare relic you don’t own. Winning a relic that was for sale marks it sold. Claw prizes also appear in the collection tray.
+
+On a Mac with Godot installed, double-click **Try Market.command** for a separate preview with practice gold. Use **1–5** to switch acts, **H** to change heroes, **P** to cycle party sizes and **C** to switch between the campfire and shop. The preview uses stand-ins for other players. Run `"./Try Market.command" --verify` to check the rendered scenes and interactions.
 
 ## Combat indicators
 
@@ -63,6 +65,8 @@ The knife signals less than 8 damage, the sword 8–15, and the scythe 16 or mor
 Each hero’s energy frame dims when you have no energy left.
 
 ## Game menu
+
+Music starts off by default. The music button remembers your last volume. Existing settings are preserved.
 
 Open **Menu** in the upper right to change settings, view Run History, browse the Compendium or read Comics. While choosing a profile you can open Settings or quit. In **Compendium → Cards**, turn on **Show undiscovered cards** to see every card and hover to compare upgrades. This leaves discovery progress unchanged.
 
@@ -98,13 +102,16 @@ python3 tools/summarize_slayer.py build/before --after build/after
 
 Each study keeps a snapshot of the gameplay scripts, logs and campaign results. The bot uses the live combat rules in isolated Godot processes with presentation work disabled. It scores affordable follow-ups in the visible hand and rotates drafting preferences. Actual decks mix strategies. The card report compares decks at the first Act III fight to avoid counting late pickups as early advantages. These comparisons are observational.
 
-## Local co-op for 2–4 players
+## Co-op for 2–4 players
 
 1. Run the same version on every computer. Pick a profile and click **Co-op**. The lobby shows the game version.
 2. Choose a connection method on all computers.
+   - **Online** — In the packaged Mac app, choose **Host online** and then **Copy invite**. Send the full invite privately. Guests paste it and choose **Join with invite**. Keep the host Mac awake. Closing the room ends its temporary Cloudflare tunnel. No Cloudflare account or separate server is required. See [online play](docs/online.md) for limits, custom relays and source builds.
    - **Nearby Mac** (Mac builds with the helper, macOS 12 or newer) — Keep Wi-Fi on and the Macs nearby. Choose **Host nearby** and share the 12-character room code only with your group. Guests enter it and choose **Join with code**. Allow Local Network access if prompted. A new room gets a new code. Apple peer-to-peer Wi-Fi and local network paths are tried automatically.
-   - **Wi-Fi LAN** (all platforms) — On Mac select **Switch to Wi-Fi LAN** if needed. Choose **Host game** on one computer. Guests click **Join game** after the host address appears, or enter the host’s IPv4 address and press Return.
+   - **Wi-Fi LAN** (all platforms) — Choose **Host game** on one computer. Guests click **Join game** after the host address appears, or enter the host’s IPv4 address and press Return.
 3. In the shared lobby, pick an unlocked hero and press **Ready**. Choose **Change hero** to unlock your selection. When everyone is ready, the host chooses **Start together**. To resume a saved game, use the same profiles, host and party size. **Resume together** restores the original heroes.
+
+Online rooms reconnect automatically after short interruptions. Keep the game open. If the room closes, have the same host open another room and invite the same party. Choose **Resume together** to use the newest checkpoint everyone still has. An interrupted fight can roll back to the last shared map. Each player keeps saves on their own device.
 
 If LAN Join times out, check the address on the host, keep both games open, and use the same non-guest Wi-Fi. On each Mac, check **System Settings → Privacy & Security → Local Network** for Lion Slayer or Godot. Allow incoming connections for the game if prompted. A host that responds without opening the lobby may be on a different game version. Use a trusted LAN that allows devices to communicate. Direct joining uses UDP 28764 and discovery uses UDP 28765.
 

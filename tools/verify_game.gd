@@ -1119,6 +1119,15 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 	main._show_screen(shop)
 	rs.gold = 1000
 	shop.open_shop()
+	var before_browse = shop.resume_info()
+	if shop._machine.visible or shop._scene.heroes.size() != 1:
+		errors.append("Wrong shop entrance or hero count")
+	shop._scene.keeper.pressed.emit()
+	if not shop._machine.visible or not shop.back_from_stock():
+		errors.append("Shopkeeper interaction failed")
+	shop._browse_btn.pressed.emit()
+	if shop.resume_info() != before_browse:
+		errors.append("Reopening stock changed the offers")
 	await process_frame
 	var count := 0
 	for entry in shop._price_entries:
@@ -1151,6 +1160,9 @@ func _check_art_update(main, rs, gd, errors: Array[String]) -> void:
 			break
 	if shop._pickups.get_child_count() != 4:
 		errors.append("Tray missing vending purchases")
+	shop._back_btn.pressed.emit()
+	if shop._machine.visible:
+		errors.append("Back did not return to the claw")
 	var owned = rs.relics.duplicate()
 	rs.gold = 199
 	shop._play_claw()

@@ -17,6 +17,11 @@ func wait_seconds(seconds: float) -> void:
 
 func _check() -> void:
 	audio = root.get_node("AudioManager")
+	if not FileAccess.file_exists(audio.SETTINGS_PATH):
+		expect(audio.music_vol == 0.0 and AudioServer.is_bus_mute(AudioServer.get_bus_index(audio.MUSIC)), "Fresh install should start silent")
+		expect(audio.toggle_music() and audio.music_vol > 0, "Enable from HUD")
+		audio.set_music_vol(0.38)
+		expect(not audio.toggle_music() and audio.toggle_music() and is_equal_approx(audio.music_vol, 0.38), "Restore previous volume")
 	audio.set_master_vol(1.0)
 	audio.set_music_vol(1.0)
 	audio.set_ambience_vol(1.0)

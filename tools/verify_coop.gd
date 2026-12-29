@@ -1,13 +1,15 @@
-extends SceneTree
+extends "res://tools/playtest_campaign.gd"
 
-# Run in two isolated test projects with LS_ROLE=host and LS_ROLE=guest.
+# Run in isolated test projects via verify_coop.py.
 var host := OS.get_environment("LS_ROLE") == "host"
 var count := OS.get_environment("LS_COUNT").to_int()
 var slot := OS.get_environment("LS_SLOT").to_int()
 var ip := OS.get_environment("LS_IP")
 var main
 var net
-var run
+var quick_host := not OS.get_environment("LS_TEST_BIN").is_empty()
+var online := quick_host or not OS.get_environment("LS_RELAY_URL").is_empty()
+var campaign := not OS.get_environment("LS_CAMPAIGN").is_empty()
 var screen
 var session := 0
 
@@ -90,7 +92,7 @@ func _prepare_opener(test_balance: bool) -> void:
 
 func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	# Three players exercise Explorer and the shared Emperor weakness together.
-	var host_level := 0 if count == 3 else 2
+	var host_level := 0 if count == 3 or campaign else 2
 	main._title_screen._select_level(host_level if host and not again else 1)
 	if test_balance and count == 3 and host:
 		var unlock = root.get_node("Compendium")
@@ -112,17 +114,31 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		# On loopback, let the host release its discovery listener first.
 		await create_timer(0.45).timeout
 	main._title_screen.coop_requested.emit()
+	if online:
+		net.modes.get_node("online").pressed.emit()
+		assert(net.online)
+		if quick_host:
+			assert(net.automatic and not net.relay_url.visible)
 	assert(net.hero == "" and net.host_btn.visible)
 	session += 1
 	var room_dir := OS.get_environment("LS_ROOM")
 	var file := room_dir.path_join("room%d" % session)
-	var deadline := Time.get_ticks_msec() + 45000
+	var deadline := Time.get_ticks_msec() + (180000 if campaign else 45000)
 	if host:
-		net.host_game()
+		net.host_btn.pressed.emit()
+		if quick_host:
+			assert(not net.quick.process.is_empty() and not net.host_btn.visible)
 		if room_dir != "":
-			assert(net.room_code.length() == 12)
+			if online:
+				while net.room_code.is_empty() and Time.get_ticks_msec() < deadline:
+					assert(not net.host_btn.visible, net.info.text)
+					await process_frame
+			assert(net.room_code.length() == (10 if online else 12), net.info.text)
+			if quick_host:
+				assert(net.copy_invite.visible and not net.copy_code.visible)
+				assert(net._invite_text().ends_with(".trycloudflare.com/v1") and not "/host/" in net._invite_text())
 			var output := FileAccess.open(file, FileAccess.WRITE)
-			output.store_string(net.room_code)
+			output.store_string(net._invite_text() if quick_host else net.room_code)
 			output.close()
 		while not net.start.visible or net.party_size != count:
 			if Time.get_ticks_msec() > deadline:
@@ -138,7 +154,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 	else:
 		await create_timer(0.5).timeout
 		if room_dir != "":
-			while not FileAccess.file_exists(file):
+			while not FileAccess.file_exists(file) or FileAccess.get_file_as_string(file).is_empty():
 				await process_frame
 			net.address.text = FileAccess.get_file_as_string(file).to_lower()
 		elif not again and count == 2 and ip == "127.0.0.1":
@@ -147,9 +163,14 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 			assert(net.address.text == "127.0.0.1")
 		else:
 			net.address.text = ip
-		net.join_game()
+		net.join_btn.pressed.emit()
 		if room_dir != "":
-			assert(net.room_code.length() == 12)
+			if online:
+				while net.room_code.is_empty() and Time.get_ticks_msec() < deadline: await process_frame
+			assert(net.room_code.length() == (10 if online else 12), net.info.text)
+	if online:
+		net.peer.failed.connect(func(reason): print("RELAY END ", reason))
+		net.peer.interrupted.connect(func(id, missing): print("CONNECTION ", id, " away=", missing))
 	var wanted := ["tiger", "chimp", "duo", "armadillo"][slot] as String
 	if test_balance and count == 2 and not host:
 		wanted = "shark"
@@ -164,6 +185,9 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 				quit(2)
 				return
 			await process_frame
+		if online and session == 1 and slot == 1:
+			await _interrupt("LOBBY")
+			assert(net.lobby.visible and net.party_size == count)
 		assert(net.lobby.ready_button.disabled)
 		net.lobby.portraits[wanted].pressed.emit()
 		net.lobby.ready_button.pressed.emit()
@@ -186,6 +210,10 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		var hero = root.get_node("GameData").HEROES[wanted]
 		assert(run.deck.map(func(card): return card.id) == hero.starter_deck)
 		assert(run.hp == hero.max_hp and run.max_hp == hero.max_hp)
+		if campaign:
+			_choose_blessing()
+			assert(failure.is_empty(), failure)
+			return
 		var gifts = load("res://scripts/core/GuardianGifts.gd")
 		var blessing = main._blessing_screen
 		assert(blessing.guardian_for(run.act_index, blessing.guide_index).giver == "Kazi")
@@ -240,6 +268,9 @@ func _test() -> void:
 	main._on_profile_selected(slot)
 	net = main.coop
 	screen = net.local
+	if campaign:
+		await _campaign()
+		return
 	await _connect_pair(false)
 	var before_max = run.max_hp
 	var before_tusk = run.hp
@@ -263,6 +294,15 @@ func _test() -> void:
 	await create_timer(0.55).timeout
 	assert(run.map_marks.is_empty())
 	var options = run.get_available_next_node_ids()
+	if online:
+		# The host must retain a ballot through a host reconnect.
+		if host:
+			net.vote(options[0])
+			await _interrupt("VOTE")
+			assert(net.ballots.get(0) == options[0])
+		else:
+			while not net.ballots.has(0): await process_frame
+		await _barrier("host-vote")
 	net.vote("invalid")
 	net.vote(options[slot % options.size()])
 	if options.size() > 1:
@@ -299,6 +339,9 @@ func _test() -> void:
 			var matches = screen.hand.filter(func(card): return card.id == key)
 			assert(matches.size() == 1)
 			screen._play_card(matches[0],null)
+			if online and slot == 1 and key == "constellation":
+				assert(net.pending)
+				await _interrupt("COMBAT")
 			while net.pending: await process_frame
 		assert(not screen.hand.any(func(card): return card.id == "solar_flare"))
 		assert(run.deck[-2].id == "young_sapling" and run.deck[-2].block == 14)
@@ -387,6 +430,7 @@ func _test() -> void:
 	await create_timer(0.4 if host else 0.9).timeout
 	if host:
 		main._save_and_quit_to_title()
+		if online: await _interrupt("SAVE")
 		while net.active: await process_frame
 	else:
 		while net.active:
@@ -421,10 +465,15 @@ func _test() -> void:
 	var fight_id = run.get_available_next_node_ids()[0]
 	# Force the same ambush roll with and without a guest carrying Hushbell.
 	run.get_node_by_id(fight_id).type = "event"
+	# The revival check needs a real enemy turn. A random Second Sunrise
+	# from the chest skips it. The separate balance fight tests the extra turn.
+	run.relics.erase("second_sunrise")
 	# Earlier random chest loot must not protect the unguarded test case.
 	if count != 3 or slot != 1:
 		run.relics.erase("hushbell")
 	if host:
+		for member in screen.teammates:
+			member.run_state.relics.erase("second_sunrise")
 		if count != 3:
 			for member in screen.teammates:
 				member.run_state.relics.erase("hushbell")
@@ -503,13 +552,17 @@ func _test() -> void:
 	assert(not run.has_saved_run() and run.stats_bosses_slain == 0)
 	assert(run.hp == 0)
 	print("TEAM DEFEAT PASS")
+	await _finish()
+
+func _finish() -> void:
+	Engine.time_scale = 1.0
 	print("COOP PASS")
 	await create_timer(0.3).timeout
 	main._return_to_title()
 	for player in root.get_node("AudioManager").get_children():
 		if player is AudioStreamPlayer:
 			player.stop()
-	await create_timer(0.2).timeout
+	await create_timer(1.2 if campaign else 0.2).timeout
 	quit()
 
 func _check_revival() -> void:
@@ -535,6 +588,7 @@ func _check_revival() -> void:
 		if count != 2: last._on_end_turn_pressed()
 		while not last.is_player_turn: await process_frame
 		assert(last.turn_number == 2 and not screen.combat_over)
+		assert(last.player_view.absorbed_total > 0 and not last.extra_turn)
 		for member in party:
 			if member != last:
 				assert(member.turn_number == 1 and member.hand.is_empty() and member.run_state.hp == 0)
@@ -1070,18 +1124,7 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 	if tie and not save_mid:
 		# Leaving clears the party's cursors. Wait for each process to see
 		# all hands before the guest deliberately breaks the connection.
-		var sync_dir := OS.get_environment("LS_SYNC_DIR")
-		if sync_dir != "":
-			var marker := sync_dir.path_join("hands-%d")
-			FileAccess.open(marker % slot, FileAccess.WRITE).close()
-			if slot == 1:
-				for other in count:
-					while not FileAccess.file_exists(marker % other):
-						if Time.get_ticks_msec() > deadline:
-							push_error("Player %d did not see all chest hands" % other)
-							quit(2)
-							return
-						await process_frame
+		await _barrier("hands")
 		if slot == 1:
 			main._top_hud._menu_btn.pressed.emit()
 			main._menu._buttons.title.pressed.emit()
@@ -1091,6 +1134,9 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 		await _connect_pair(true, true)
 		assert(reward.offer.choices == choices and reward._choice_section.visible and run.gold == gold)
 		print("CHEST RESUME PASS")
+	if online and not tie and slot == 1:
+		await _interrupt("CHEST")
+		assert(reward.offer.choices == choices and run.gold == gold)
 	var paired := save_mid and count == 4
 	var single: bool = save_mid and count == 3 and net.my_slot == 2
 	var pick = choices[net.my_slot if not tie or single else (net.my_slot / 2 if paired else 0)]
@@ -1130,3 +1176,124 @@ func _check_chest(tie: bool, save_mid := false) -> void:
 			taken.append(other)
 		assert(choices[0] in taken)
 	print("CHEST PASS ", claimed)
+
+# For tests that require every process to see the same partial result.
+# Independent campaigns use only the game's own synchronization.
+func _barrier(tag: String) -> void:
+	if not OS.get_environment("LS_SYNC_DIR"): return
+	var marker := OS.get_environment("LS_SYNC_DIR").path_join(tag + "-%d")
+	FileAccess.open(marker % slot, FileAccess.WRITE).close()
+	for other in count:
+		while not FileAccess.file_exists(marker % other): await process_frame
+
+func _interrupt(stage: String) -> void:
+	var link = net.peer
+	var code: String = net.room_code
+	var seat: int = net.my_slot
+	var key: String = net.checkpoint
+	assert(link.online)
+	link.interrupt_for_test()
+	assert(net.away.has(0))
+	while net.away.has(0): await process_frame
+	assert(net.peer == link and link.online and net.room_code == code)
+	assert(net.my_slot == seat and net.checkpoint == key)
+	print("RECONNECT PASS ", stage)
+
+# Compare each imported guest snapshot on the host with that client’s
+# own state. The session's seat order can differ from process launch order.
+func _seat_snapshot(state) -> void:
+	var cards = state.deck.map(func(card): return run.BlessingCards.pack(card))
+	var inventory = [state.hero_id, cards, state.relics, state.potions, state.gold,
+		state.hp, state.max_hp, state.stats_cards_played, state.stats_bosses_slain]
+	print("SEAT ", run.floor_num, " ", state.hero_id, " ", JSON.stringify(inventory).sha256_text())
+
+# Real decks, room rolls, enemy HP and actions. The solo policy chooses moves.
+# A guest must wait for the host's acknowledgement after each move.
+func _campaign() -> void:
+	game = main
+	combat = screen
+	data = root.get_node("GameData")
+	include_potions = true
+	result = {"blessings": [], "potions_used": [], "drafts": [], "rest_actions": []}
+	await _connect_pair(false)
+	Engine.time_scale = 4.0
+	var limit := OS.get_environment("LS_CAMPAIGN").to_int()
+	var last_checkpoint := ""
+	var last_battle := ""
+	var heartbeat := Time.get_ticks_msec() + 10000
+	while not main._end_modal.visible:
+		await process_frame
+		if main._end_modal.visible: break
+		assert(net.active, net.info.text)
+		if Time.get_ticks_msec() > heartbeat:
+			heartbeat += 10000
+			print("PROGRESS ", run.floor_num, " ", net.status.text, " turn=", combat.turn_number, " pending=", net.pending, " seq=", net.sequence)
+		match main._current_screen:
+			main._map_screen:
+				if not net.voting_open or last_checkpoint == net.checkpoint: continue
+				last_checkpoint = net.checkpoint
+				assert(run.get_saved_run_info().get("checkpoint") == last_checkpoint)
+				print("CHECKPOINT ", run.floor_num, " ", last_checkpoint, " ", run.current_node_id, " ", net.party_ids)
+				_seat_snapshot(run)
+				if host:
+					for member in combat.teammates: _seat_snapshot(member.run_state)
+				if limit > 0 and run.floor_num > limit:
+					# A manual exit writes another checkpoint. Wait for every guest
+					# to observe the map first, even when packets arrive in a batch.
+					var save_slot: String = run.coop_slot
+					if host:
+						while net.ballots.size() < count - 1:
+							await process_frame
+							assert(net.active)
+						main._save_and_quit_to_title()
+					else:
+						net.vote(run.get_available_next_node_ids()[0])
+					while net.active: await process_frame
+					run.coop_slot = save_slot + "backup_"
+					assert(run.get_saved_run_info().get("checkpoint") == last_checkpoint)
+					run.coop_slot = save_slot
+					var exit_key: String = run.get_saved_run_info().get("checkpoint", "")
+					run.coop_slot = ""
+					assert(exit_key != "" and exit_key != last_checkpoint and exit_key == net.checkpoint)
+					print("OUTCOME saved ", limit, " ", exit_key)
+					break
+				net.vote(run.get_available_next_node_ids()[0])
+			main._combat_screen:
+				if last_battle != last_checkpoint:
+					last_battle = last_checkpoint
+					print("BATTLE ", run.floor_num, " ", combat.current_enemy_ids)
+				if combat.victory_active:
+					if host: combat._skip_victory = true
+					continue
+				if net.pending or combat.combat_over or not combat.is_player_turn: continue
+				assert(combat.turn_number <= MAX_COMBAT_TURNS)
+				if combat.Flow.pick(combat) != "":
+					combat._choose_card(_best_pick())
+				elif not _use_potion():
+					var move := _best_card_move()
+					if net.pending: continue
+					if move.is_empty():
+						combat._on_end_turn_pressed()
+					else:
+						combat._play_card(move.card, move.target)
+			main._reward_screen:
+				var reward = main._reward_screen
+				if reward._chest_section.visible:
+					reward._open_chest()
+					reward._choice_row.get_child(net.my_slot).pressed.emit()
+					while reward.offer.has("choices"): await process_frame
+					reward._continue_run()
+				else:
+					_claim_rewards()
+			main._blessing_screen: _choose_blessing()
+			main._rest_screen: _use_rest_site()
+			main._shop_screen: _shop()
+			main._event_screen: _choose_event()
+		assert(failure.is_empty(), failure)
+	if main._end_modal.visible:
+		assert(not run.has_saved_run())
+		assert(run.hp == 0 or (run.stats_bosses_slain == 5 and run.floor_num == 66))
+		print("OUTCOME ", "victory" if run.stats_bosses_slain == 5 else "defeat", " ", run.floor_num)
+	print("CARDS ", run.stats_cards_played, " TURNS ", run.stats_turns_taken)
+	assert(run.stats_cards_played > 0)
+	await _finish()

@@ -29,10 +29,11 @@ var reading_size := 14
 var fullscreen := false
 var master_vol: float = 0.85
 var sfx_vol: float = 0.85
-var music_vol: float = 0.75
+signal music_changed
+var music_vol: float = 0.0
+var _last_music_vol := 0.75
 var ambience_vol: float = 0.70
 var muted: bool = false
-var music_muted: bool = false
 
 func _ready() -> void:
 	load_settings()
@@ -62,7 +63,9 @@ func set_sfx_vol(v: float) -> void:
 
 func set_music_vol(v: float) -> void:
 	music_vol = clampf(v, 0.0, 1.0)
+	if music_vol > 0.001: _last_music_vol = music_vol
 	_apply_volumes()
+	music_changed.emit()
 
 func set_ambience_vol(v: float) -> void:
 	ambience_vol = clampf(v, 0.0, 1.0)
@@ -71,7 +74,7 @@ func set_ambience_vol(v: float) -> void:
 func _apply_volumes() -> void:
 	var m := 0.0 if muted else master_vol
 	var sfx_lin := m * sfx_vol
-	var mus_lin := 0.0 if music_muted else (m * music_vol)
+	var mus_lin := m * music_vol
 	var amb_lin := m * ambience_vol
 
 	var sfx_db := -80.0 if sfx_lin <= 0.001 else (linear_to_db(sfx_lin) - 11.0)
@@ -97,6 +100,7 @@ func save_settings() -> void:
 			"master_vol": master_vol,
 			"sfx_vol": sfx_vol,
 			"music_vol": music_vol,
+			"last_music_vol": _last_music_vol,
 			"ambience_vol": ambience_vol,
 		}))
 		f.close()
@@ -116,7 +120,8 @@ func load_settings() -> void:
 			set_fullscreen(true)
 		master_vol = clampf(float(parsed.get("master_vol", 0.85)), 0.0, 1.0)
 		sfx_vol = clampf(float(parsed.get("sfx_vol", 0.85)), 0.0, 1.0)
-		music_vol = clampf(float(parsed.get("music_vol", 0.75)), 0.0, 1.0)
+		music_vol = clampf(float(parsed.get("music_vol", 0.0)), 0.0, 1.0)
+		_last_music_vol = music_vol if music_vol > 0.001 else clampf(float(parsed.get("last_music_vol", 0.75)), 0.01, 1.0)
 		ambience_vol = clampf(float(parsed.get("ambience_vol", 0.70)), 0.0, 1.0)
 
 func set_fullscreen(enabled: bool) -> void:
@@ -281,9 +286,8 @@ func _play_stinger(key: String) -> void:
 	_stinger.play()
 
 func toggle_music() -> bool:
-	music_muted = not music_muted
-	_apply_volumes()
-	return not music_muted
+	set_music_vol(0.0 if music_vol > 0.001 else _last_music_vol)
+	return music_vol > 0.001
 
 func play(sfx_name: String, pitch_jitter: float = 0.05) -> void:
 	if muted:

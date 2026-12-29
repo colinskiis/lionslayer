@@ -7,6 +7,12 @@ const PICKUP_SIZE := Vector2(52, 46)
 const PICKUP_GAP := 6
 const CLAW_PRICE := 200
 const CABINET := Vector2(1280, 630)
+var _scene := preload("res://scripts/screens/MarketScene.gd").new()
+var _shade := ColorRect.new()
+var _browse_btn := Button.new()
+var _back_btn := Button.new()
+var _wares: Label
+var _award := TextureRect.new()
 var _machine := Control.new()
 var _stock := Control.new()
 var _cards_row := HBoxContainer.new()
@@ -20,7 +26,6 @@ var _remove_btn := Button.new()
 var _remove_panel: PanelContainer
 var _remove_grid: GridContainer
 var _status_label: Label
-var _claw_label: Label
 var _receipt: Label
 var _collected := []
 var _tray := ScrollContainer.new()
@@ -59,6 +64,12 @@ func _key(btn: Button, color: Color, lit := false) -> void:
 	if lit:
 		style.shadow_color = Color(color, .65)
 	btn.add_theme_stylebox_override("normal", style)
+	var disabled := style.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color("221b18")
+	disabled.border_color = Color("715b46")
+	disabled.shadow_size = 0
+	btn.add_theme_stylebox_override("disabled", disabled)
+	btn.add_theme_color_override("font_disabled_color", Color("ac9783"))
 	var hover := style.duplicate() as StyleBoxFlat
 	hover.bg_color = color.darkened(.58)
 	hover.border_color = color.lightened(.35)
@@ -67,45 +78,57 @@ func _key(btn: Button, color: Color, lit := false) -> void:
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = Color("100a0b")
+	var bg := TextureRect.new()
+	bg.texture = UITheme.load_tex("res://assets/art/market/hearth.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	add_child(_machine)
-	_machine.size = CABINET
-	# Preserve the header and control panel while giving the shelves room for text.
-	var art := UITheme.load_tex(GameData.ART_BG + "merchant.png")
-	for band in [[0,164,0,95],[164,605,95,465],[605,887,465,630]]:
-		var slice := AtlasTexture.new()
-		slice.atlas = art
-		slice.region = Rect2(0,band[0],1774,band[1]-band[0])
-		var image := TextureRect.new()
-		image.texture = slice
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.flip_h = true
-		image.mouse_filter = MOUSE_FILTER_IGNORE
-		_place(_machine, image, 0,band[2],1280,band[3]-band[2])
-	resized.connect(_resize_cabinet)
-	_resize_cabinet()
-
-	_label("SAVANNA VENDING CO.", 24, 535, 32, 480, 44)
-	_label("RELIC CLAW", 21, 58, 48, 211, 40, Color("affff0"))
+	add_child(_scene)
+	_scene.keeper.pressed.connect(_browse)
+	_scene.counter.pressed.connect(_browse)
+	_place(_scene, _browse_btn, 742,591,166,48)
+	_key(_browse_btn, UITheme.COL_GOLD, true)
+	_browse_btn.text = "Browse"
+	_browse_btn.pressed.connect(_browse)
+	_claw.scale = Vector2.ONE * .5
+	_place(_scene, _claw, 1056,363,236,172)
 	_claw.mouse_filter = MOUSE_FILTER_IGNORE
-	_place(_machine, _claw, 46, 130, 236, 320)
-	_claw_label = _label("One random relic", 16, 45, 491, 240, 31, Color("b0fff5"))
-	_place(_machine, _claw_btn, 63, 525, 204, 42)
-	_key(_claw_btn, Color("43ffda"), true)
-	_claw_btn.text = "Grab  •  200"
-	UITheme.set_btn_icon(_claw_btn, "ui", "gold", 20)
+	_place(_scene, _claw_btn, 1047,595,136,40)
+	_key(_claw_btn, Color("dfb376"))
+	_claw_btn.text = "Claw"
+	UITheme.set_btn_icon(_claw_btn, "ui", "gold", 18)
 	_claw_btn.pressed.connect(_play_claw)
-	_place(_machine, _leave_btn, 68, 578, 194, 34)
+	_scene.cabinet.pressed.connect(_play_claw)
+	_award.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_award.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_place(_scene, _award, 0,0,72,72)
+	_place(_scene, _leave_btn, 52,636,194,44)
+	_key(_leave_btn, UITheme.COL_GOLD)
 	_leave_btn.text = "Leave Shop  →"
-	UITheme.style_button(_leave_btn)
 	_leave_btn.pressed.connect(func():
 		if not _busy:
 			AudioManager.play("click")
 			finished.emit()
 	)
+
+	add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.color = Color("08060bdd")
+	add_child(_machine)
+	_machine.size = CABINET
+	_machine.mouse_filter = MOUSE_FILTER_IGNORE
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color("15282b"), Color("c48741"), 24, 4))
+	_place(_machine, panel, 335,6,910,620)
+	_wares = _label("", 26, 560, 28, 460, 48)
+	_place(_machine, _back_btn, 367,30,153,44)
+	_key(_back_btn, UITheme.COL_GOLD)
+	_back_btn.text = "← Back"
+	_back_btn.pressed.connect(back_from_stock)
+	resized.connect(_resize_cabinet)
+	_resize_cabinet()
+	_set_browsing(false)
 
 	_place(_machine, _stock, 0,0,1280,465)
 	_stock.mouse_filter = MOUSE_FILTER_IGNORE
@@ -233,10 +256,37 @@ func _deliver(item: Dictionary, origin: Vector2) -> void:
 		_refresh_affordability()
 	)
 
+func _set_browsing(value: bool) -> void:
+	_shade.visible = value
+	_machine.visible = value
+	_scene.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if value else Control.FOCUS_BEHAVIOR_INHERITED
+	_scene.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if value else Control.MOUSE_BEHAVIOR_INHERITED
+
+func _browse() -> void:
+	if _busy or _machine.visible:
+		return
+	AudioManager.play("click")
+	_set_browsing(true)
+	_machine.modulate.a = 0
+	create_tween().tween_property(_machine, "modulate:a", 1.0, .16)
+
+func back_from_stock() -> bool:
+	if not _machine.visible:
+		return false
+	if _busy or close_card_picker():
+		return true
+	_keyword_tooltip.hide_tooltip()
+	_set_browsing(false)
+	AudioManager.play("click")
+	return true
+
 func _resize_cabinet() -> void:
-	var ratio := maxf(.01, minf(size.x / CABINET.x, (size.y - 90) / CABINET.y))
+	var ratio := maxf(.01, minf(size.x / 940.0, (size.y - 90) / CABINET.y))
 	_machine.scale = Vector2.ONE * ratio
-	_machine.position = (size - CABINET * ratio + Vector2(0,90)) / 2
+	_machine.position = (size + Vector2(0,90)) / 2 - Vector2(790,315) * ratio
+	var scale_factor := minf(size.x / 1280.0, size.y / 720.0)
+	_scene.scale = Vector2.ONE * scale_factor
+	_scene.position = (size - _scene.size * scale_factor) / 2
 
 func _relic_pool() -> Array:
 	return GameData.RELICS.keys().filter(func(id):
@@ -281,6 +331,10 @@ func open_shop(saved: Dictionary = {}) -> void:
 	if _drop:
 		_drop.kill()
 	_claw.reset()
+	_award.hide()
+	_set_browsing(false)
+	_scene.gather(RunState.hero_id, get_parent().get_node_or_null("Coop"), RunState.act_index)
+	_wares.text = _scene.caption.text + "’s Wares"
 	_busy = false
 	_selected = {}
 	_removed_here = saved.get("removed", false)
@@ -298,7 +352,6 @@ func open_shop(saved: Dictionary = {}) -> void:
 	_collected = saved.get("collected", []).duplicate(true)
 	for item in _collected:
 		_show_pickup(_pickup_info(item))
-	_claw_label.text = "One random relic"
 	_status_label.text = "Choose an item, then pull the lever."
 	_price_entries.clear()
 	for row in [_cards_row, _items_row]:
@@ -393,7 +446,7 @@ func _sold(e: Dictionary) -> void:
 	e.slot.hide()
 
 func _select(e: Dictionary) -> void:
-	if _busy or e.sold or _remove_panel.visible:
+	if _busy or e.sold or _remove_panel.visible or not _machine.visible:
 		return
 	AudioManager.play("click")
 	_selected = e
@@ -405,7 +458,7 @@ func _select(e: Dictionary) -> void:
 	_refresh_affordability()
 
 func _vend() -> void:
-	if _busy or _selected.is_empty() or _remove_panel.visible:
+	if _busy or _selected.is_empty() or _remove_panel.visible or not _machine.visible:
 		return
 	var e := _selected
 	if e.sold or (e.category == "relics" and RunState.has_relic(e.id)):
@@ -431,7 +484,7 @@ func _vend() -> void:
 	_deliver(e.item, origin)
 
 func _play_claw() -> void:
-	if _busy or _remove_panel.visible:
+	if _busy or _machine.visible:
 		return
 	var pool := _relic_pool()
 	if pool.is_empty() or not RunState.spend_gold(CLAW_PRICE):
@@ -446,14 +499,26 @@ func _play_claw() -> void:
 	for e in _price_entries:
 		if e.category == "relics" and e.id == id:
 			_sold(e)
-	_claw_label.text = "Grabbing…"
 	_status_label.text = "The claw is moving…"
 	_refresh_affordability()
 	AudioManager.play("click")
-	_claw.grab(UITheme.icon("relics",id), randi_range(0,2), func():
+	_award.hide()
+	var info := _pickup_info(prize)
+	_claw.grab(info.icon, func():
 		AudioManager.play("buff")
-		_claw_label.text = "One random relic"
-		_deliver(prize, _claw.position + _claw.head + Vector2(0,44))
+		_award.texture = info.icon
+		_award.tooltip_text = info.name + "\n" + info.desc
+		_award.position = Vector2(1079,361)
+		_award.show()
+		_drop = create_tween()
+		_drop.tween_property(_award,"position:y",251.0,.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_drop.tween_callback(func():
+			_show_pickup(info)
+			_status_label.text = "Collected  •  " + info.name
+			_scene.speech.text = "You won " + info.name + "!"
+			_busy = false
+			_refresh_affordability()
+		)
 	)
 
 func _refresh_affordability() -> void:
@@ -471,12 +536,19 @@ func _refresh_affordability() -> void:
 		e.btn.add_theme_color_override("font_color", color.lightened(.22))
 	var empty := _relic_pool().is_empty()
 	_claw_btn.disabled = _busy or _remove_panel.visible or empty or RunState.gold < CLAW_PRICE
-	_claw_btn.text = "Empty" if empty else "Grab  •  200"
-	_claw_btn.add_theme_color_override("font_disabled_color", Color("ffac84"))
-	if not _busy and RunState.gold < CLAW_PRICE and (_claw_label.text == "One random relic" or _claw_label.text.begins_with("Random relic")):
-		_claw_label.text = "Random relic  •  Need %d" % (CLAW_PRICE - RunState.gold)
-	_claw_btn.tooltip_text = "No unowned shop relics left." if empty else "200 gold for a random unowned relic."
+	_claw_btn.text = "Empty" if empty else "Claw  %d" % CLAW_PRICE
+	_claw_btn.add_theme_color_override("font_disabled_color", Color("ffce99"))
+	_claw_btn.tooltip_text = "No more relics." if empty else "Spend %d gold for a random relic." % CLAW_PRICE
+	if not empty and RunState.gold < CLAW_PRICE:
+		_claw_btn.tooltip_text = "Random relic  •  Need %d more gold." % (CLAW_PRICE - RunState.gold)
+	_scene.cabinet.disabled = _claw_btn.disabled
+	_scene.cabinet.accessibility_name = _claw_btn.tooltip_text
+	_scene.cabinet.tooltip_text = _claw_btn.tooltip_text
+	_scene.counter.disabled = _busy
 	_leave_btn.disabled = _busy
+	_browse_btn.disabled = _busy
+	_scene.keeper.disabled = _busy
+	_back_btn.disabled = _busy
 	var can_buy: bool = not _busy and not _selected.is_empty() and RunState.gold >= _selected.price
 	if can_buy and _selected.category == "potions":
 		can_buy = RunState.potions.size() < RunState.max_potions

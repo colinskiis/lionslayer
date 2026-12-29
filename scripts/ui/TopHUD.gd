@@ -146,12 +146,13 @@ func _ready() -> void:
 	_music_btn = Button.new()
 	_music_btn.text = ""
 	UITheme.set_btn_icon(_music_btn, "ui", "music", 20)
-	_music_btn.tooltip_text = "Toggle music"
+	AudioManager.music_changed.connect(_refresh_music)
+	_refresh_music()
 	_music_btn.custom_minimum_size = Vector2(36, 34)
 	UITheme.style_button(_music_btn, UITheme.COL_GOLD_DIM)
 	_music_btn.pressed.connect(func():
-		var on := AudioManager.toggle_music()
-		_music_btn.modulate = Color.WHITE if on else Color(0.55, 0.50, 0.50)
+		AudioManager.toggle_music()
+		AudioManager.save_settings()
 	)
 	right_grp.add_child(_music_btn)
 
@@ -214,6 +215,11 @@ func _ready() -> void:
 
 	RunState.state_changed.connect(refresh)
 	RunState.relic_triggered.connect(_on_relic_triggered)
+
+func _refresh_music() -> void:
+	var on := AudioManager.music_vol > 0.001
+	_music_btn.modulate = Color.WHITE if on else Color(0.55, 0.50, 0.50)
+	_music_btn.tooltip_text = "Turn music off" if on else "Turn music on"
 
 func refresh() -> void:
 	if not RunState.active:

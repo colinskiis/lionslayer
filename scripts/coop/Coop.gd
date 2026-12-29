@@ -1,6 +1,6 @@
 extends ColorRect
 
-# Up to three trusted LAN guests. Only the host advances encounters and resolves actions.
+# Up to three invited guests. Only the host advances encounters and resolves actions.
 const PORT := 28764
 const BEACON := "LionSlayer-LAN-36"
 const RUN_FIELDS := ["difficulty", "hp", "max_hp", "gold", "base_energy", "cub_hp", "cub_max_hp", "relic_counters", "potions", "stats_turns_taken", "stats_enemies_slain", "stats_bosses_slain", "stats_damage_dealt", "stats_cards_played", "report"]
@@ -29,7 +29,7 @@ var previous_key := ""
 var saved_size := 2
 var ally_rows: VBoxContainer
 var ally_labels := []
-var peer: ENetMultiplayerPeer
+var peer # ENetMultiplayerPeer for local games, OnlineLink for private rooms
 var udp: PacketPeerUDP
 var hosting := false
 var level := 0
@@ -64,7 +64,19 @@ var start := Button.new()
 var resume := Button.new()
 var host_btn := Button.new()
 var join_btn := Button.new()
-var mode_btn := Button.new()
+const OnlineLink = preload("res://scripts/coop/OnlineLink.gd")
+const OnlineMessages = preload("res://scripts/coop/OnlineMessages.gd")
+var modes := HBoxContainer.new()
+var relay_url := LineEdit.new()
+var quick := preload("res://scripts/coop/QuickHost.gd").new()
+var relay_toggle := Button.new()
+var automatic := false
+var invite := HBoxContainer.new()
+var copy_code := Button.new()
+var copy_invite := Button.new()
+var notice := Label.new()
+var online := false
+var away := {}
 var nearby := false
 var bridge: Dictionary = {}
 var bridge_reply := ""
@@ -78,13 +90,35 @@ func _bridge_path() -> String:
 func _supports_nearby() -> bool:
 	return OS.get_name() == "macOS" and OS.get_version().get_slice(".", 0).to_int() >= 12 and FileAccess.file_exists(_bridge_path())
 
-func _set_mode(use_nearby: bool) -> void:
+func _select_mode(mode: String) -> void:
+	if peer or not quick.process.is_empty(): return
 	if udp:
 		udp.close()
 		udp = null
-	nearby = use_nearby
-	mode_btn.text = "Switch to Wi-Fi LAN" if nearby else "Switch to Nearby Mac"
+	nearby = mode == "nearby"
+	online = mode == "online"
+	for tab in modes.get_children():
+		tab.button_pressed = tab.name == mode
+		tab.modulate = Color.WHITE if tab.button_pressed else Color("bfafa1")
+	relay_toggle.visible = online and quick.available()
+	relay_url.visible = online and not automatic
+	invite.hide()
 	address.clear()
+	address.max_length = 540 if online else 45
+	if online:
+		if automatic:
+			relay_toggle.text = "Use a custom relay"
+			address.placeholder_text = "Paste the full invite from your host"
+			join_btn.text = "Join with invite"
+			host_btn.text = "Host online  ·  " + RunState.LEVELS[level]
+			info.text = "Hosting opens a temporary Cloudflare tunnel for this game.\nShare the invite privately. Leaving closes the room."
+			return
+		relay_toggle.text = "Use one-click hosting"
+		address.placeholder_text = "Room code or invite"
+		join_btn.text = "Join with code"
+		host_btn.text = "Host online  ·  " + RunState.LEVELS[level]
+		info.text = "Host with a relay address or paste a friend’s invite.\nOnly play with people and relays you trust."
+		return
 	address.placeholder_text = "Enter the host’s Nearby code to join" if nearby else "Host IP address · auto-filled when discovered"
 	join_btn.text = "Join with code" if nearby else "Join game"
 	host_btn.text = ("Host nearby" if nearby else "Host game") + "  ·  " + RunState.LEVELS[level]
@@ -107,7 +141,8 @@ func _start_bridge() -> void:
 	bridge_deadline = Time.get_ticks_msec() + 35000
 	host_btn.hide()
 	join_btn.hide()
-	mode_btn.hide()
+	modes.hide()
+	relay_url.hide()
 	address.hide()
 	info.text = "Opening nearby room…" if hosting else "Looking for the nearby host… Keep both Macs awake with Wi-Fi on."
 
@@ -156,6 +191,7 @@ func _stop_bridge() -> void:
 	room_code = ""
 
 func _exit_tree() -> void:
+	quick.stop()
 	_stop_bridge()
 
 
@@ -208,11 +244,60 @@ func _ready() -> void:
 	address.text_submitted.connect(func(_value):
 		if join_btn.is_visible_in_tree():
 			join_game())
-	column.add_child(address)
-	_button(mode_btn, "", func(): _set_mode(not nearby))
+	modes.alignment = BoxContainer.ALIGNMENT_CENTER
+	modes.add_theme_constant_override("separation", 10)
+	column.add_child(modes)
 	nearby = _supports_nearby()
+	var group := ButtonGroup.new()
+	for mode in ["nearby", "lan", "online"]:
+		if mode == "nearby" and not nearby: continue
+		var tab := Button.new()
+		tab.name = mode
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.custom_minimum_size.x = 156
+		_button(tab, {"lan":"Wi-Fi LAN", "nearby":"Nearby Mac", "online":"Online"}[mode], _select_mode.bind(mode), modes)
+		tab.add_theme_stylebox_override("pressed", UITheme.make_panel_style(Color("502f16ea"), UITheme.COL_GOLD))
+	relay_url.placeholder_text = "Relay address  ·  wss://…/v1"
+	relay_url.max_length = 540
+	relay_url.text_changed.connect(_parse_invite)
+	address.text_changed.connect(_parse_invite)
+	relay_url.text = OS.get_environment("LS_RELAY_URL").strip_edges()
+	automatic = quick.available() and relay_url.text.is_empty()
+	if not relay_url.text:
+		relay_url.text = str(ProjectSettings.get_setting("online/relay_url", ""))
+		var settings := ConfigFile.new()
+		if settings.load("user://relay.cfg") == OK:
+			relay_url.text = str(settings.get_value("online", "url", relay_url.text))
+			if relay_url.text.ends_with(".trycloudflare.com/v1"): relay_url.clear()
+	column.add_child(relay_url)
+	column.add_child(address)
+	invite.alignment = BoxContainer.ALIGNMENT_CENTER
+	invite.add_theme_constant_override("separation", 12)
+	column.add_child(invite)
+	_button(copy_code, "Copy room code", _copy_code, invite)
+	_button(copy_invite, "Copy invite", _copy_invite, invite)
+	notice.hide()
+	notice.z_index = 350
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color("271b16fa"), UITheme.COL_GOLD))
+	notice.add_theme_color_override("font_color", UITheme.COL_GOLD)
+	var overlay := CanvasLayer.new()
+	overlay.layer = 4
+	add_child(overlay)
+	overlay.add_child(notice)
+	notice.set_anchors_preset(PRESET_CENTER_TOP)
+	notice.offset_left = -210
+	notice.offset_right = 210
+	notice.offset_top = 47
+	notice.offset_bottom = 84
 	_button(host_btn, "Host game", host_game)
 	_button(join_btn, "Join game", join_game)
+	_button(relay_toggle, "Use a custom relay", func():
+		automatic = not automatic
+		_select_mode("online"))
+	relay_toggle.flat = true
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 24)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -226,13 +311,108 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_join_failed)
 	multiplayer.server_disconnected.connect(_disconnected)
-	multiplayer.peer_disconnected.connect(func(id):
-		if hosting and guests.has(id):
-			if active or confirming:
-				_disconnected()
-			else:
-				guests.erase(id)
-				_lobby())
+	multiplayer.peer_disconnected.connect(_peer_left)
+
+func _peer_left(id: int) -> void:
+	if hosting and guests.has(id):
+		if active or confirming:
+			_disconnected()
+		else:
+			guests.erase(id)
+			_lobby()
+
+func _copy_code() -> void:
+	DisplayServer.clipboard_set(room_code)
+	copy_code.text = "Code copied"
+	copy_invite.text = "Copy invite"
+
+func _invite_text() -> String:
+	return room_code + " " + (quick.invite_url if automatic else relay_url.text.strip_edges())
+
+func _copy_invite() -> void:
+	DisplayServer.clipboard_set(_invite_text())
+	copy_invite.text = "Invite copied"
+	copy_code.text = "Copy room code"
+
+# Pasting a full invite fills both visible fields. Connecting still requires Join.
+func _parse_invite(value: String) -> void:
+	if not online or peer or automatic: return
+	var fields := value.strip_edges().split(" ", false)
+	if fields.size() != 2 or fields[0].length() != 10 or not fields[1].begins_with("wss://"): return
+	address.text = fields[0].to_upper()
+	relay_url.text = fields[1]
+	info.text = "Check the relay address before joining your friend’s room."
+
+func _open_online(code := "", url := "") -> void:
+	if not url: url = relay_url.text.strip_edges()
+	if not url:
+		info.text = "Enter the relay address first. Everyone must use the same relay."
+		relay_url.grab_focus()
+		return
+	var link := OnlineLink.new()
+	add_child(link)
+	peer = link
+	hosting = code.is_empty()
+	_connect_peer()
+	info.text = "Opening a private room…" if hosting else "Joining the party…"
+	link.opened.connect(func(key: String):
+		if peer != link: return
+		room_code = key
+		if not automatic and not OS.has_environment("LS_RELAY_URL") and url.begins_with("wss://") and not url.ends_with(".trycloudflare.com/v1"):
+			var settings := ConfigFile.new()
+			settings.set_value("online", "url", url)
+			settings.save("user://relay.cfg")
+		if hosting:
+			host_address = key.left(5) + "  " + key.right(5)
+			copy_code.text = "Copy room code"
+			copy_invite.text = "Copy invite"
+			copy_code.visible = not automatic
+			copy_invite.visible = automatic or url.begins_with("wss://")
+			invite.show()
+			_lobby()
+		else:
+			_connected())
+	link.received.connect(func(sender: int, kind: String, data: Array):
+		if peer == link: _online_message(sender, kind, data))
+	link.left.connect(func(id: int):
+		if peer == link:
+			_interrupted(id, false)
+			_peer_left(id))
+	link.interrupted.connect(func(id: int, missing: bool):
+		if peer == link: _interrupted(id, missing))
+	link.failed.connect(func(reason: String):
+		if peer == link: _online_failure(reason))
+	link.open(url, BEACON + "-" + version, code)
+
+func _interrupted(id: int, missing: bool) -> void:
+	if missing: away[id] = true
+	else: away.erase(id)
+	notice.visible = not away.is_empty()
+	if away.has(0): notice.text = "Reconnecting to the room…"
+	elif away.has(1): notice.text = "Waiting for the host to reconnect…"
+	else: notice.text = "Waiting for a player to reconnect…"
+
+func _online_failure(reason: String) -> void:
+	if active:
+		_disconnected()
+		return
+	var attempted := address.text
+	var message: String = {
+		"url":"Enter a secure relay address starting with wss://.",
+		"connection":"Couldn’t reach the relay. Check the address and your connection.",
+		"missing":"Room not found. Check the code and relay address.",
+		"version":"Different game versions. Open v%s on every Mac." % version,
+		"locked":"The run has started. Ask the host to open a new room.",
+		"full":"This room already has four players.",
+		"busy":"The relay is busy. Try again later.",
+		"expired":"Connection timed out. Host a new room to resume together.",
+		"closed":"The host closed the room."
+	}.get(reason, "Couldn’t connect to this room. Check the code and relay.")
+	if automatic and reason in ["connection", "missing", "url"]:
+		message = "Couldn’t reach the room. Ask the host for a fresh invite." if not hosting else "Couldn’t open the room. Try hosting again."
+	close()
+	open(message)
+	address.text = attempted
 
 func _button(btn: Button, title: String, callback: Callable, parent: Container = column) -> void:
 	btn.text = title
@@ -250,11 +430,11 @@ func open(message := "") -> void:
 	hosting = false
 	deadline = 0
 	level = main._title_screen.difficulty
-	_set_mode(nearby)
+	_select_mode("online" if online else ("nearby" if nearby else "lan"))
 	show()
 	main._title_screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	if message: info.text = message
-	mode_btn.visible = _supports_nearby()
+	modes.show()
 	host_btn.show()
 	join_btn.show()
 	address.show()
@@ -267,9 +447,12 @@ func _connect_peer() -> void:
 		udp.close()
 	udp = null
 	# Guests only talk to the host. No guest-to-guest ENet channels are needed.
-	multiplayer.server_relay = false
-	multiplayer.multiplayer_peer = peer
-	mode_btn.hide()
+	if not online:
+		multiplayer.server_relay = false
+		multiplayer.multiplayer_peer = peer
+	modes.hide()
+	relay_toggle.hide()
+	relay_url.hide()
 	host_btn.hide()
 	join_btn.hide()
 	address.hide()
@@ -283,6 +466,22 @@ func _connect_peer() -> void:
 	RunState.coop_slot = slot
 
 func host_game() -> void:
+	if peer or not quick.process.is_empty(): return
+	if online:
+		if automatic:
+			if not quick.start():
+				info.text = "Couldn’t start online hosting. Check that you have the full Mac app."
+				return
+			hosting = true
+			modes.hide()
+			relay_toggle.hide()
+			address.hide()
+			host_btn.hide()
+			join_btn.hide()
+			info.text = "Opening your private room…\nConnecting through Cloudflare. This can take up to a minute."
+			return
+		_open_online()
+		return
 	peer = ENetMultiplayerPeer.new()
 	if nearby:
 		peer.set_bind_ip("127.0.0.1")
@@ -354,7 +553,10 @@ func _show_lobby(players: Array, own: int, locked: bool) -> void:
 	var line := "%s   •   %d / %d ready" % [RunState.LEVELS[level], count, party_size]
 	if hosting:
 		if party_size == 1: line += "   •   Waiting for players…"
-		info.text = ("Nearby code   " if nearby else "Host IP   ") + host_address + "\n" + line
+		if online and automatic:
+			info.text = "Room open   •   Send your friends the full invite\n" + line
+		else:
+			info.text = ("Room code   " if online else ("Nearby code   " if nearby else "Host IP   ")) + host_address + "\n" + line
 	else:
 		info.text = "Joined " + players[0][0] + "’s party\n" + line
 
@@ -378,7 +580,24 @@ func _lobby() -> void:
 		slot += 1
 
 func join_game() -> void:
+	if peer or not quick.process.is_empty(): return
 	handshake = false
+	if online:
+		if automatic:
+			var parts := address.text.strip_edges().split(" ", false)
+			var valid := RegEx.create_from_string(r"^wss://[a-z0-9-]+\.trycloudflare\.com/v1$")
+			if parts.size() != 2 or not valid.search(parts[1]) or parts[0].length() != 10 \
+					or not Array(parts[0].to_upper().split("")).all(func(c): return c in CODE_ALPHABET):
+				info.text = "Paste the full invite, including the code and address."
+				return
+			_open_online(parts[0].to_upper(), parts[1])
+			return
+		var code := address.text.to_upper().replace(" ", "").replace("-", "")
+		if code.length() != 10 or not Array(code.split("")).all(func(c): return c in CODE_ALPHABET):
+			info.text = "Enter the 10 characters shown on the host Mac."
+			return
+		_open_online(code)
+		return
 	if nearby:
 		room_code = address.text.to_upper().replace(" ", "").replace("-", "")
 		if room_code.length() != 12 or not Array(room_code.split("")).all(func(c): return c in CODE_ALPHABET):
@@ -466,21 +685,29 @@ func _disconnected() -> void:
 	if not active and not hosting and deadline:
 		_join_failed()
 		return
+	var had_save := active and not checkpoint.is_empty()
 	if active:
 		main._settings_modal.hide()
 		main._top_hud._potion_popup.hide()
 		main._return_to_title()
 	else:
 		close()
-	open("Connection ended. Reconnect to resume the last shared save.")
+	if online:
+		open("Room closed. Rejoin the same party to resume." if had_save else "Room closed. Host or join a new room.")
+	else:
+		open("Connection ended. Reconnect to resume the last shared save.")
 
 func _drop_connection() -> void:
+	quick.stop()
+	away.clear()
+	notice.hide()
 	_stop_bridge()
 	deadline = 0
 	if peer:
 		peer.close()
 		peer = null
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		if not online:
+			multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if udp:
 		udp.close()
 		udp = null
@@ -527,6 +754,22 @@ func close() -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
+	if not quick.closing.is_empty(): quick.reap()
+	if not quick.process.is_empty():
+		var result := quick.poll(now)
+		if result == "limited":
+			close()
+			open("Cloudflare is limiting new rooms. Try again later or use a custom relay.")
+			return
+		if result == "failed":
+			if active:
+				_disconnected()
+			else:
+				var starting := quick.invite_url.is_empty()
+				close()
+				open("The public room couldn’t be reached. Try later or use a custom relay." if starting else "The tunnel closed. Try hosting again.")
+			return
+		if result: _open_online("", result)
 	if not bridge.is_empty():
 		_poll_bridge(now)
 	if deadline and now >= deadline:
@@ -551,7 +794,13 @@ func _process(_delta: float) -> void:
 func _send(kind: String, data: Array, id := 0) -> void:
 	if not peer:
 		return
-	if not hosting:
+	if online:
+		if not hosting or id:
+			peer.send(id if hosting else 1, kind, data)
+		else:
+			for guest_id in guests:
+				peer.send(guest_id, kind, data)
+	elif not hosting:
 		_receive.rpc_id(1, kind, data)
 	elif id:
 		_receive.rpc_id(id, kind, data)
@@ -561,8 +810,30 @@ func _send(kind: String, data: Array, id := 0) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _receive(kind: String, data: Array) -> void:
-	var sender := multiplayer.get_remote_sender_id()
+	if not online: _dispatch(multiplayer.get_remote_sender_id(), kind, data)
+
+func _online_message(sender: int, kind: String, data: Array) -> void:
+	if not OnlineMessages.valid(hosting, sender, kind, data, party_size):
+		if hosting: peer.disconnect_peer(sender)
+		else: _online_failure("invalid")
+		return
+	if not hosting and kind == "state" and fighting:
+		if data[6] != my_slot or data[4].size() != local.enemies.size() or not OnlineMessages.fields_match(RunState, RUN_FIELDS, data[1]) or not OnlineMessages.fields_match(local, HAND, data[2]):
+			_online_failure("invalid")
+			return
+	if hosting and kind == "ready" and active and guests.has(sender) and not fighting and not guests[sender].ready and data[0] != party_ids[guests[sender].slot]:
+		peer.disconnect_peer(sender)
+		return
+	match kind:
+		"_pointer": _map_pointer(sender, data[0], data[1], data[2])
+		"_hand": _chest_pointer(sender, data[0], data[1], data[2])
+		_: _dispatch(sender, kind, data)
+
+func _dispatch(sender: int, kind: String, data: Array) -> void:
 	if hosting:
+		if kind == "hello" and (active or confirming) and not guests.has(sender):
+			peer.disconnect_peer(sender)
+			return
 		if kind == "hello" and not active and not confirming and not guests.has(sender):
 			if data.size() != 3 or data[0] != BEACON or not data[1] is String or not data[2] is Array or guests.size() >= MAX_PLAYERS - 1:
 				peer.disconnect_peer(sender)
@@ -822,9 +1093,7 @@ func _import_guest(data: Array, remote: CombatScreen) -> bool:
 		if not GameData.RELICS.has(id):
 			return false
 	run.relics = data[2]
-	for key in RUN_FIELDS:
-		if not data[3].has(key) or typeof(data[3][key]) != typeof(run.get(key)):
-			return false
+	if not OnlineMessages.fields_match(run, RUN_FIELDS, data[3]): return false
 	for id in data[3].potions:
 		if not GameData.POTIONS.has(id):
 			return false
@@ -1284,12 +1553,18 @@ func point_map(pos: Vector2, click: bool) -> void:
 	elif click:
 		_send("click", [RunState.act_index, pos])
 	else:
-		_cursor.rpc_id(1, RunState.act_index, my_slot, pos)
+		_send_cursor(1, RunState.act_index, my_slot, pos)
 
 @rpc("any_peer","call_remote","unreliable_ordered", 1)
 func _cursor(act: int, slot: int, pos: Vector2) -> void:
+	if not online: _map_pointer(multiplayer.get_remote_sender_id(), act, slot, pos)
+
+func _send_cursor(id: int, act: int, slot: int, pos: Vector2) -> void:
+	if online: peer.send(id, "_pointer", [act, slot, pos], true)
+	else: _cursor.rpc_id(id, act, slot, pos)
+
+func _map_pointer(sender: int, act: int, slot: int, pos: Vector2) -> void:
 	if not active or act != RunState.act_index or not _valid_point(pos): return
-	var sender := multiplayer.get_remote_sender_id()
 	if hosting:
 		if guests.has(sender): _relay_point(guests[sender].slot, pos, false)
 	elif sender == 1 and slot >= 0 and slot < party_size and slot != my_slot:
@@ -1302,7 +1577,7 @@ func _relay_point(slot: int, pos: Vector2, click: bool) -> void:
 		if click:
 			_send("click", [RunState.act_index, slot, pos], id)
 		else:
-			_cursor.rpc_id(id, RunState.act_index, slot, pos)
+			_send_cursor(id, RunState.act_index, slot, pos)
 
 func played(actor: CombatScreen, kind: String, target: FighterView) -> void:
 	if not hosting or not fighting: return
@@ -1468,13 +1743,19 @@ func point_chest(point: Vector2) -> void:
 	if hosting:
 		_relay_hand(0, point)
 	else:
-		_hand.rpc_id(1, checkpoint, my_slot, point)
+		_send_hand(1, checkpoint, my_slot, point)
 
 @rpc("any_peer","call_remote","unreliable_ordered", 2)
 func _hand(key: String, slot: int, point: Vector2) -> void:
+	if not online: _chest_pointer(multiplayer.get_remote_sender_id(), key, slot, point)
+
+func _send_hand(id: int, key: String, slot: int, point: Vector2) -> void:
+	if online: peer.send(id, "_hand", [key, slot, point], true)
+	else: _hand.rpc_id(id, key, slot, point)
+
+func _chest_pointer(sender: int, key: String, slot: int, point: Vector2) -> void:
 	if not active or key != checkpoint or chest_choices.is_empty(): return
 	if not point.is_finite() or point.length() > 10: return
-	var sender := multiplayer.get_remote_sender_id()
 	if hosting:
 		if guests.has(sender): _relay_hand(guests[sender].slot, point)
 	elif sender == 1 and slot >= 0 and slot < party_size and slot != my_slot:
@@ -1484,4 +1765,4 @@ func _relay_hand(slot: int, point: Vector2) -> void:
 	if slot != 0: chest_points[slot] = point
 	for id in guests:
 		if guests[id].slot != slot:
-			_hand.rpc_id(id, checkpoint, slot, point)
+			_send_hand(id, checkpoint, slot, point)

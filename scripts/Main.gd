@@ -704,7 +704,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	elif event.keycode == KEY_ESCAPE and _current_screen == _rest_screen and _rest_screen.close_card_picker():
 		pass
-	elif event.keycode == KEY_ESCAPE and _current_screen == _shop_screen and _shop_screen.close_card_picker():
+	elif event.keycode == KEY_ESCAPE and _current_screen == _shop_screen and _shop_screen.back_from_stock():
 		pass
 	else:
 		return

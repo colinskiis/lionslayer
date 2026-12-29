@@ -494,6 +494,7 @@ func _use_rest_site() -> void:
 
 func _shop() -> void:
 	var screen = game._shop_screen
+	screen._browse_btn.pressed.emit()
 	for _buy in range(6):
 		var best: Button
 		var best_card: Dictionary
@@ -540,7 +541,8 @@ func _shop() -> void:
 				screen._pending_remove_idx = index
 				screen._on_confirm_remove()
 				break
-	screen.finished.emit()
+	screen.back_from_stock()
+	screen._leave_btn.pressed.emit()
 
 func _choose_event() -> void:
 	var screen = game._event_screen
@@ -784,7 +786,7 @@ func _use_potion() -> bool:
 				use = target != null and target.hp >= 35 and combat.energy >= 2 and (boss or threat >= 13)
 		if use:
 			result.potions_used.append(id)
-			combat._execute_potion(index, target)
+			combat._execute_potion(index, target if data.POTIONS[id].target == "enemy" else null)
 			return true
 	return false
 

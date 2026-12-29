@@ -1,7 +1,7 @@
 extends Control
 
 # All dimensions are local to the glass. The cable, jaws and prize move together.
-var head := Vector2(118, 46):
+var head := Vector2(118, 22):
 	set(value):
 		head = value
 		queue_redraw()
@@ -17,20 +17,18 @@ func reset() -> void:
 		motion.kill()
 	prize = null
 	grip = 0
-	head = Vector2(118, 46)
+	head = Vector2(118, 22)
 
-func grab(texture: Texture2D, lane: int, reveal: Callable) -> void:
-	reset()
+func grab(texture: Texture2D, reveal: Callable) -> void:
 	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	motion.tween_property(self, "head:x", 56.0 + 62 * lane, .28)
-	motion.tween_property(self, "head:y", 213.0, .48)
+	motion.tween_property(self, "head:y", 94.0, .44)
 	motion.tween_property(self, "grip", 1.0, .16)
 	motion.tween_callback(func():
 		AudioManager.play("block")
 		prize = texture
 		queue_redraw()
 	)
-	motion.tween_property(self, "head", Vector2(118, 69), .52)
+	motion.tween_property(self, "head", Vector2(118, 29), .52)
 	motion.tween_interval(.3)
 	motion.tween_callback(func():
 		prize = null
@@ -38,13 +36,24 @@ func grab(texture: Texture2D, lane: int, reveal: Callable) -> void:
 		reveal.call()
 	)
 	motion.tween_property(self, "grip", 0.0, .18)
-	motion.tween_callback(reset)
+	motion.tween_property(self, "head:y", 22.0, .08)
 
 func _draw() -> void:
 	var brass := Color("e4a248")
 	var light := Color("ffedac")
 	var shadow := Color("28162a")
-	var top := Vector2(head.x, -9)
+	if not prize:
+		var pos := Vector2(118, 136)
+		var color := Color("20c7b1")
+		for r in range(45,31,-3):
+			draw_circle(pos, r, Color(color, .12))
+		draw_circle(pos, 32, light, true, -1, true)
+		draw_circle(pos, 29, color.darkened(.53), true, -1, true)
+		draw_circle(pos + Vector2.UP*3, 26, color, true, -1, true)
+		draw_arc(pos + Vector2.UP*29, 36, .71, 2.43, 26, shadow, 6, true)
+		draw_arc(pos + Vector2.UP*30, 36, .71, 2.43, 26, brass, 3, true)
+		draw_circle(pos + Vector2(-9,-14), 6, Color(1,1,1,.76), true, -1, true)
+	var top := Vector2(head.x, -5)
 	draw_line(top, head, shadow, 9)
 	draw_line(top, head, brass, 4)
 	for i in range(0, int(head.y + 9), 6):

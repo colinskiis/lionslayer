@@ -28,6 +28,7 @@ for key in CFBundleShortVersionString CFBundleVersion; do
     plutil -replace "$key" -string "$version" "$app/Contents/Info.plist"
 done
 tools/macos/install_nearby.sh "$app"
+tools/macos/install_online.sh "$app"
 tools/macos/install_updater.sh "$app"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
