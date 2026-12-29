@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 import select
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -148,14 +149,19 @@ def main():
         if args.shots:
             args.shots.mkdir(parents=True, exist_ok=True)
             flags = ["--resolution", "1280x720", "--audio-driver", "Dummy"]
-        out = subprocess.run(["godot", *flags, "--quit-after", "1800", "--path", path, "--script", "res://tools/verify_quick_ui.gd"],
-                             env=dict(os.environ, LS_RELAY_URL="", LS_TEST_BIN=str(app / "Contents/MacOS"),
-                                      TUNNEL_TOKEN="must-not-reach-child",
-                                      LS_SHOTS=str(args.shots.resolve()) if args.shots else ""),
-                             timeout=75, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        print(out.stdout)
-        out.check_returncode()
-        assert "ERROR:" not in out.stdout and "QUICK UI PASS" in out.stdout
+        # Bind without listening to exercise an unavailable default without contacting the Internet.
+        with socket.socket() as offline:
+            offline.bind(("127.0.0.1", 0))
+            url = f"ws://127.0.0.1:{offline.getsockname()[1]}/v1"
+            for preset, marker in (("", "QUICK UI PASS"), (url, "DEFAULT UI PASS")):
+                out = subprocess.run(["godot", *flags, "--quit-after", "1800", "--path", path, "--script", "res://tools/verify_quick_ui.gd"],
+                                     env=dict(os.environ, LS_RELAY_URL="", LS_TEST_PRESET=preset, LS_TEST_BIN=str(app / "Contents/MacOS"),
+                                              TUNNEL_TOKEN="must-not-reach-child",
+                                              LS_SHOTS=str(args.shots.resolve()) if args.shots else ""),
+                                     timeout=75, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                print(out.stdout)
+                out.check_returncode()
+                assert "ERROR:" not in out.stdout and marker in out.stdout
         if args.ui_only:
             return
         check_parent_exit(app)

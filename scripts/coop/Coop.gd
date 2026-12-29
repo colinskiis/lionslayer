@@ -69,8 +69,12 @@ const OnlineMessages = preload("res://scripts/coop/OnlineMessages.gd")
 var modes := HBoxContainer.new()
 var relay_url := LineEdit.new()
 var quick := preload("res://scripts/coop/QuickHost.gd").new()
+enum RelayMode { DEFAULT, CUSTOM, TEMPORARY }
+var relay_mode := RelayMode.CUSTOM
+var default_relay := ""
+var relay_options := HBoxContainer.new()
 var relay_toggle := Button.new()
-var automatic := false
+var temporary_btn := Button.new()
 var invite := HBoxContainer.new()
 var copy_code := Button.new()
 var copy_invite := Button.new()
@@ -90,6 +94,14 @@ func _bridge_path() -> String:
 func _supports_nearby() -> bool:
 	return OS.get_name() == "macOS" and OS.get_version().get_slice(".", 0).to_int() >= 12 and FileAccess.file_exists(_bridge_path())
 
+func _select_relay(choice: RelayMode) -> void:
+	if peer or not quick.process.is_empty(): return
+	var entered := address.text
+	relay_mode = choice
+	_select_mode("online")
+	if choice == RelayMode.CUSTOM:
+		_parse_invite(entered)
+
 func _select_mode(mode: String) -> void:
 	if peer or not quick.process.is_empty(): return
 	if udp:
@@ -100,24 +112,30 @@ func _select_mode(mode: String) -> void:
 	for tab in modes.get_children():
 		tab.button_pressed = tab.name == mode
 		tab.modulate = Color.WHITE if tab.button_pressed else Color("bfafa1")
-	relay_toggle.visible = online and quick.available()
-	relay_url.visible = online and not automatic
+	relay_toggle.show()
+	relay_options.visible = online and (not default_relay.is_empty() or quick.available())
+	temporary_btn.visible = quick.available() and relay_mode != RelayMode.TEMPORARY
+	relay_url.visible = online and relay_mode == RelayMode.CUSTOM
 	invite.hide()
 	address.clear()
 	address.max_length = 540 if online else 45
 	if online:
-		if automatic:
-			relay_toggle.text = "Use a custom relay"
-			address.placeholder_text = "Paste the full invite from your host"
-			join_btn.text = "Join with invite"
-			host_btn.text = "Host online  ·  " + RunState.LEVELS[level]
-			info.text = "Hosting opens a temporary Cloudflare tunnel for this game.\nShare the invite privately. Leaving closes the room."
-			return
-		relay_toggle.text = "Use one-click hosting"
+		host_btn.text = "Host online  ·  " + RunState.LEVELS[level]
 		address.placeholder_text = "Room code or invite"
 		join_btn.text = "Join with code"
-		host_btn.text = "Host online  ·  " + RunState.LEVELS[level]
-		info.text = "Host with a relay address or paste a friend’s invite.\nOnly play with people and relays you trust."
+		relay_toggle.text = "Use a custom relay"
+		if relay_mode != RelayMode.DEFAULT and default_relay:
+			relay_toggle.text = "Use default server"
+		match relay_mode:
+			RelayMode.DEFAULT:
+				info.text = "Host from home, or join from anywhere with a room code or invite."
+			RelayMode.TEMPORARY:
+				address.placeholder_text = "Paste the full invite from your host"
+				join_btn.text = "Join with invite"
+				info.text = "Hosting opens a temporary Cloudflare tunnel for this game.\nShare the invite privately. Leaving closes the room."
+			RelayMode.CUSTOM:
+				if not default_relay: relay_toggle.hide()
+				info.text = "Host with a relay address or paste a friend’s invite.\nOnly play with people and relays you trust."
 		return
 	address.placeholder_text = "Enter the host’s Nearby code to join" if nearby else "Host IP address · auto-filled when discovered"
 	join_btn.text = "Join with code" if nearby else "Join game"
@@ -262,14 +280,17 @@ func _ready() -> void:
 	relay_url.max_length = 540
 	relay_url.text_changed.connect(_parse_invite)
 	address.text_changed.connect(_parse_invite)
-	relay_url.text = OS.get_environment("LS_RELAY_URL").strip_edges()
-	automatic = quick.available() and relay_url.text.is_empty()
-	if not relay_url.text:
-		relay_url.text = str(ProjectSettings.get_setting("online/relay_url", ""))
-		var settings := ConfigFile.new()
-		if settings.load("user://relay.cfg") == OK:
-			relay_url.text = str(settings.get_value("online", "url", relay_url.text))
-			if relay_url.text.ends_with(".trycloudflare.com/v1"): relay_url.clear()
+	# A pasted invite or remembered custom address never replaces the trusted default.
+	default_relay = OS.get_environment("LS_RELAY_URL").strip_edges()
+	if not default_relay:
+		default_relay = str(ProjectSettings.get_setting("online/relay_url", "")).strip_edges()
+		if _temporary_url(default_relay): default_relay = ""
+	if default_relay:
+		relay_mode = RelayMode.DEFAULT
+	var settings := ConfigFile.new()
+	if settings.load("user://relay.cfg") == OK:
+		relay_url.text = str(settings.get_value("online", "url", ""))
+		if _temporary_url(relay_url.text): relay_url.clear()
 	column.add_child(relay_url)
 	column.add_child(address)
 	invite.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -294,10 +315,17 @@ func _ready() -> void:
 	notice.offset_bottom = 84
 	_button(host_btn, "Host game", host_game)
 	_button(join_btn, "Join game", join_game)
+	relay_options.alignment = BoxContainer.ALIGNMENT_CENTER
+	relay_options.add_theme_constant_override("separation", 36)
+	column.add_child(relay_options)
 	_button(relay_toggle, "Use a custom relay", func():
-		automatic = not automatic
-		_select_mode("online"))
+		if relay_mode != RelayMode.DEFAULT and default_relay:
+			_select_relay(RelayMode.DEFAULT)
+		else:
+			_select_relay(RelayMode.CUSTOM), relay_options)
+	_button(temporary_btn, "Use temporary hosting", _select_relay.bind(RelayMode.TEMPORARY), relay_options)
 	relay_toggle.flat = true
+	temporary_btn.flat = true
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 24)
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -326,8 +354,16 @@ func _copy_code() -> void:
 	copy_code.text = "Code copied"
 	copy_invite.text = "Copy invite"
 
+func _temporary_url(url: String) -> bool:
+	return url.strip_edges().to_lower().get_slice("://", 1).get_slice("/", 0).get_slice(":", 0).ends_with(".trycloudflare.com")
+
+func _relay_address() -> String:
+	return default_relay if relay_mode == RelayMode.DEFAULT else relay_url.text.strip_edges()
+
 func _invite_text() -> String:
-	return room_code + " " + (quick.invite_url if automatic else relay_url.text.strip_edges())
+	var url: String = quick.invite_url if relay_mode == RelayMode.TEMPORARY else _relay_address()
+	if "/host/" in url: return room_code
+	return room_code + " " + url
 
 func _copy_invite() -> void:
 	DisplayServer.clipboard_set(_invite_text())
@@ -336,15 +372,16 @@ func _copy_invite() -> void:
 
 # Pasting a full invite fills both visible fields. Connecting still requires Join.
 func _parse_invite(value: String) -> void:
-	if not online or peer or automatic: return
+	if not online or peer or relay_mode != RelayMode.CUSTOM: return
 	var fields := value.strip_edges().split(" ", false)
 	if fields.size() != 2 or fields[0].length() != 10 or not fields[1].begins_with("wss://"): return
 	address.text = fields[0].to_upper()
 	relay_url.text = fields[1]
-	info.text = "Check the relay address before joining your friend’s room."
+	relay_url.caret_column = 0
+	info.text = "Review the relay address above before joining."
 
 func _open_online(code := "", url := "") -> void:
-	if not url: url = relay_url.text.strip_edges()
+	if not url: url = _relay_address()
 	if not url:
 		info.text = "Enter the relay address first. Everyone must use the same relay."
 		relay_url.grab_focus()
@@ -358,7 +395,8 @@ func _open_online(code := "", url := "") -> void:
 	link.opened.connect(func(key: String):
 		if peer != link: return
 		room_code = key
-		if not automatic and not OS.has_environment("LS_RELAY_URL") and url.begins_with("wss://") and not url.ends_with(".trycloudflare.com/v1"):
+		var shareable := url.begins_with("wss://") and not "/host/" in url
+		if relay_mode == RelayMode.CUSTOM and not OS.has_environment("LS_RELAY_URL") and shareable and not _temporary_url(url):
 			var settings := ConfigFile.new()
 			settings.set_value("online", "url", url)
 			settings.save("user://relay.cfg")
@@ -366,8 +404,8 @@ func _open_online(code := "", url := "") -> void:
 			host_address = key.left(5) + "  " + key.right(5)
 			copy_code.text = "Copy room code"
 			copy_invite.text = "Copy invite"
-			copy_code.visible = not automatic
-			copy_invite.visible = automatic or url.begins_with("wss://")
+			copy_code.visible = relay_mode != RelayMode.TEMPORARY
+			copy_invite.visible = relay_mode == RelayMode.TEMPORARY or shareable
 			invite.show()
 			_lobby()
 		else:
@@ -397,18 +435,24 @@ func _online_failure(reason: String) -> void:
 		_disconnected()
 		return
 	var attempted := address.text
+	var initial_host := hosting and room_code.is_empty()
 	var message: String = {
 		"url":"Enter a secure relay address starting with wss://.",
 		"connection":"Couldn’t reach the relay. Check the address and your connection.",
 		"missing":"Room not found. Check the code and relay address.",
 		"version":"Different game versions. Open v%s on every Mac." % version,
-		"locked":"The run has started. Ask the host to open a new room.",
+		"locked":"Hosting is restricted to the home network. You can still join with a code." if initial_host else "This room has already started. Ask the host for a new room.",
+		"invalid":"Check the room code and relay address.",
 		"full":"This room already has four players.",
 		"busy":"The relay is busy. Try again later.",
-		"expired":"Connection timed out. Host a new room to resume together.",
+		"expired":"Seat expired. Recreate the room with the same host, party size and profiles. Choose Resume together.",
 		"closed":"The host closed the room."
 	}.get(reason, "Couldn’t connect to this room. Check the code and relay.")
-	if automatic and reason in ["connection", "missing", "url"]:
+	if relay_mode == RelayMode.DEFAULT:
+		if reason == "missing": message = "Room not found. Check the code with your host."
+		if reason in ["connection", "url"]:
+			message = "Can’t reach the game server. Try again or choose another connection."
+	if relay_mode == RelayMode.TEMPORARY and reason in ["connection", "missing", "url"]:
 		message = "Couldn’t reach the room. Ask the host for a fresh invite." if not hosting else "Couldn’t open the room. Try hosting again."
 	close()
 	open(message)
@@ -451,7 +495,7 @@ func _connect_peer() -> void:
 		multiplayer.server_relay = false
 		multiplayer.multiplayer_peer = peer
 	modes.hide()
-	relay_toggle.hide()
+	relay_options.hide()
 	relay_url.hide()
 	host_btn.hide()
 	join_btn.hide()
@@ -468,13 +512,13 @@ func _connect_peer() -> void:
 func host_game() -> void:
 	if peer or not quick.process.is_empty(): return
 	if online:
-		if automatic:
+		if relay_mode == RelayMode.TEMPORARY:
 			if not quick.start():
 				info.text = "Couldn’t start online hosting. Check that you have the full Mac app."
 				return
 			hosting = true
 			modes.hide()
-			relay_toggle.hide()
+			relay_options.hide()
 			address.hide()
 			host_btn.hide()
 			join_btn.hide()
@@ -553,7 +597,7 @@ func _show_lobby(players: Array, own: int, locked: bool) -> void:
 	var line := "%s   •   %d / %d ready" % [RunState.LEVELS[level], count, party_size]
 	if hosting:
 		if party_size == 1: line += "   •   Waiting for players…"
-		if online and automatic:
+		if online and relay_mode == RelayMode.TEMPORARY:
 			info.text = "Room open   •   Send your friends the full invite\n" + line
 		else:
 			info.text = ("Room code   " if online else ("Nearby code   " if nearby else "Host IP   ")) + host_address + "\n" + line
@@ -583,7 +627,7 @@ func join_game() -> void:
 	if peer or not quick.process.is_empty(): return
 	handshake = false
 	if online:
-		if automatic:
+		if relay_mode == RelayMode.TEMPORARY:
 			var parts := address.text.strip_edges().split(" ", false)
 			var valid := RegEx.create_from_string(r"^wss://[a-z0-9-]+\.trycloudflare\.com/v1$")
 			if parts.size() != 2 or not valid.search(parts[1]) or parts[0].length() != 10 \
@@ -592,9 +636,20 @@ func join_game() -> void:
 				return
 			_open_online(parts[0].to_upper(), parts[1])
 			return
-		var code := address.text.to_upper().replace(" ", "").replace("-", "")
+		var input := address.text.strip_edges()
+		if relay_mode == RelayMode.CUSTOM and "://" in input:
+			info.text = "Paste the 10-character code followed by a secure relay address."
+			_parse_invite(input)
+			return
+		if relay_mode == RelayMode.DEFAULT and "://" in input:
+			var parts := input.split(" ", false)
+			if parts.size() != 2 or parts[1] != default_relay:
+				info.text = "This invite uses a different server. Choose a custom relay to review it."
+				return
+			input = parts[0]
+		var code := input.to_upper().replace(" ", "").replace("-", "")
 		if code.length() != 10 or not Array(code.split("")).all(func(c): return c in CODE_ALPHABET):
-			info.text = "Enter the 10 characters shown on the host Mac."
+			info.text = "Enter the 10 characters shown by the host."
 			return
 		_open_online(code)
 		return
@@ -663,6 +718,9 @@ func _connected() -> void:
 func _join_failed() -> void:
 	if not peer:
 		return
+	if online:
+		_online_failure("connection")
+		return
 	if nearby:
 		_bridge_error("Nearby host found but the game did not reply. Check both game versions.")
 		return
@@ -693,7 +751,7 @@ func _disconnected() -> void:
 	else:
 		close()
 	if online:
-		open("Room closed. Rejoin the same party to resume." if had_save else "Room closed. Host or join a new room.")
+		open("Room closed. Create a new room with the same host, party size and profiles.\nChoose Resume together." if had_save else "Room closed. Host or join a new room.")
 	else:
 		open("Connection ended. Reconnect to resume the last shared save.")
 

@@ -1,17 +1,49 @@
 """Run private room checks with disposable clients and no external games."""
 import argparse
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-from verify_coop import ROOT
+from verify_coop import ROOT, prepare
 from verify_online_recovery import start
 
 
 def check(*args):
     print("+", *args, flush=True)
     subprocess.run(args, check=True, cwd=ROOT)
+
+
+def check_menu():
+    # Only the synthetic host can create a room. The game uses the guest endpoint.
+    fixture = """
+        import {createRelay} from './relay/server.mjs'
+        const {server} = createRelay({hostPath: '/test-create'})
+        server.listen(0, '127.0.0.1', () => console.log(server.address().port))
+    """
+    relay = subprocess.Popen(["node", "--input-type=module", "-e", fixture], cwd=ROOT,
+                             text=True, stdout=subprocess.PIPE)
+    try:
+        url = f"ws://127.0.0.1:{int(relay.stdout.readline())}/v1"
+        for profile in ("fresh", "stale", "custom"):
+            with tempfile.TemporaryDirectory(prefix="lion-menu-") as temp:
+                project = Path(temp)
+                prepare(project)
+                shutil.copy2(ROOT / "tools/verify_relay_menu.gd", project / "tools")
+                env = dict(os.environ, LS_MENU_PROFILE=profile, LS_MENU_FIXTURE=url)
+                env.pop("LS_RELAY_URL", None)
+                result = subprocess.run(["godot", "--headless", "--path", temp, "--script",
+                                         "res://tools/verify_relay_menu.gd"], env=env, check=True,
+                                        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45)
+                if "ERROR:" in result.stdout or f"RELAY MENU PASS {profile}" not in result.stdout:
+                    print(result.stdout)
+                    raise RuntimeError(f"Relay menu failed for {profile}")
+                print(f"Relay menu passed for {profile}", flush=True)
+    finally:
+        relay.terminate()
+        relay.wait()
 
 
 def main():
@@ -24,6 +56,7 @@ def main():
     if not (ROOT / ".godot/global_script_class_cache.cfg").exists():
         check("godot", "--headless", "--import")
     check("npm", "--prefix", "relay", "test")
+    check_menu()
     coop = [sys.executable, "-u", "tools/verify_coop.py"]
     relay, port = start(grace=45)
     url = f"ws://127.0.0.1:{port}/v1"

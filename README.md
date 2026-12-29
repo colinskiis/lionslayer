@@ -106,7 +106,7 @@ Each study keeps a snapshot of the gameplay scripts, logs and campaign results. 
 
 1. Run the same version on every computer. Pick a profile and click **Co-op**. The lobby shows the game version.
 2. Choose a connection method on all computers.
-   - **Online** — In the packaged Mac app, choose **Host online** and then **Copy invite**. Send the full invite privately. Guests paste it and choose **Join with invite**. Keep the host Mac awake. Closing the room ends its temporary Cloudflare tunnel. No Cloudflare account or separate server is required. See [online play](docs/online.md) for limits, custom relays and source builds.
+   - **Online** — Choose **Host online** from the approved home network and share **Copy room code** privately. Guests can join from anywhere with the same game version. Enter the code or paste the full invite, then choose **Join with code**. Keep the host game open. See [online play](docs/online.md) for recovery and other hosting options.
    - **Nearby Mac** (Mac builds with the helper, macOS 12 or newer) — Keep Wi-Fi on and the Macs nearby. Choose **Host nearby** and share the 12-character room code only with your group. Guests enter it and choose **Join with code**. Allow Local Network access if prompted. A new room gets a new code. Apple peer-to-peer Wi-Fi and local network paths are tried automatically.
    - **Wi-Fi LAN** (all platforms) — Choose **Host game** on one computer. Guests click **Join game** after the host address appears, or enter the host’s IPv4 address and press Return.
 3. In the shared lobby, pick an unlocked hero and press **Ready**. Choose **Change hero** to unlock your selection. When everyone is ready, the host chooses **Start together**. To resume a saved game, use the same profiles, host and party size. **Resume together** restores the original heroes.
@@ -212,7 +212,7 @@ Beat the Lion Emperor with any hero on Legend to unlock Bristle and his comic *F
 
 - **Biteback** builds up until you fully block a hit. You spend the whole stack to strike back at that attacker. A partial block keeps your stack. Twist Free gives 7 Block and 5 Biteback, enough to counter a 7-damage hit for 8 on your first turn.
 - **Musk** inflicts Weak. Use Musk Spray before Blind Swipe to deal extra damage and reduce the enemy’s next attack.
-- **Thick Hide** uses Artifact to shrug off debuffs. Play Loose Skin before Sting Reversal for a stronger hit. Bristle’s exclusive **Broken Fang** relic grants 5 Block and 1 Artifact at the start of combat.
+- **Thick Hide** uses Artifact to shrug off debuffs. Sting Reversal and Bolt Through spend 1 Artifact for bonus damage when available. Both work without Artifact. Bristle’s exclusive **Broken Fang** relic grants 5 Block and 1 Artifact at the start of combat.
 
 ### Rivercoil the Python
 
@@ -258,7 +258,7 @@ Tiger’s targeted Combo cards check whether you attacked that enemy this turn. 
 
 Shark's Serrated Tooth deals 5 extra damage on your first Attack against each enemy. Submerge reduces incoming attack damage by 25% and lasts one turn per stack. Some cards, including Breach, have their own bonus while submerged. **Surface Break** costs 1 Energy, grants 4 Block and deals 10 damage (14 upgraded). Submerge doubles that damage.
 
-Shark starts with four Jaw Snaps, four Pelagic Guards, Deep Dive and **Rushing Jaws** (9 damage and 1 Weak, 13 damage upgraded). No starter creates Bites. **Taste of Iron** is the only card that lets you **Transform** a card in your hand into a **Bite** for this combat. Click a glowing card in hand or press its number (0 for the tenth card). The Bite indicator shows current base damage once you have a source of Bites. Bite costs 0 Energy, starts at 0 damage, draws 1 card and Exhausts. Each play adds 1 damage to all your Bites, including exhausted and future copies. Creating or retrieving a Bite leaves its damage unchanged. In co-op, each Shark tracks their own Bites.
+Shark starts with four Jaw Snaps, four Pelagic Guards, Deep Dive and **Rushing Jaws** (9 damage and 1 Weak, 13 damage upgraded). No starter creates Bites. **Taste of Iron** is the only card that lets you **Transform** a card in your hand into a **Bite** for this combat. Click a glowing card in hand or press its number (0 for the tenth card). The Bite indicator shows current base damage once you have a source of Bites. Bite costs 0 Energy, starts at 4 damage, draws 1 card and Exhausts. Each play adds 1 damage to all your Bites, including exhausted and future copies. Creating or retrieving a Bite leaves its damage unchanged. In co-op, each Shark tracks their own Bites.
 
 * **Taste of Iron** costs 0 Energy and transforms a card. Its upgrade draws 1 before you choose.
 * **Blood Trail** adds 2 Bites (3 upgraded) to your discard pile and Exhausts.

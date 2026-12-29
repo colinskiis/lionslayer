@@ -22,16 +22,22 @@ func _test() -> void:
 	screen = net.local
 	main._title_screen.coop_requested.emit()
 	net.modes.get_node("online").pressed.emit()
-	assert(net.online and net.relay_url.visible)
+	assert(net.online and not net.relay_url.visible and net.relay_mode == net.RelayMode.DEFAULT)
 	await _snapshot("online")
-	var endpoint: String = net.relay_url.text
-	net.address.text_changed.emit("ABCD234567 wss://relay.example.org/v1")
+	var endpoint: String = net.default_relay
+	net.address.text = "ABCD234567 wss://relay.example.org/v1"
+	net.address.text_changed.emit(net.address.text)
+	net.join_btn.pressed.emit()
+	assert(not net.peer and "different server" in net.info.text and net._relay_address() == endpoint)
+	net.relay_toggle.pressed.emit()
+	assert(net.relay_url.visible)
 	assert(net.relay_url.text == "wss://relay.example.org/v1" and net.address.text == "ABCD234567" and not net.peer)
-	net.relay_url.text = endpoint
+	net.relay_toggle.pressed.emit()
+	assert(not net.relay_url.visible and net._relay_address() == endpoint)
 	net.address.text = "mistake"
 	net.join_btn.pressed.emit()
 	assert(not net.peer and "10 characters" in net.info.text)
-	net.address.text = "ABCD234567"
+	net.address.text = "ABCD234567 " + endpoint
 	net.join_btn.pressed.emit()
 	while net.peer: await process_frame
 	assert("not found" in net.info.text and net.online)

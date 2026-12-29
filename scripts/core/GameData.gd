@@ -1309,7 +1309,7 @@ func _init_cards() -> void:
 	CARDS.shark_bite = {
 		"id":"shark_bite", "name":"Bite", "hero":"shark", "rarity":"special",
 		"type":"attack", "target":"enemy", "art":ART_CARD + "unique/megalodon_jaws.png",
-		"cost":0, "damage":0, "draw":1, "exhaust":true,
+		"cost":0, "damage":4, "draw":1, "exhaust":true,
 	}
 
 func make_card_instance(card_id: String, upgraded: bool = false) -> Dictionary:
@@ -1360,6 +1360,7 @@ func _bonus_text(card: Dictionary) -> String:
 	var condition := str(card.bonus_if)
 	var amount := int(card.bonus_damage)
 	match condition:
+		"artifact": return "Spend 1 Artifact if available for +%d damage." % amount
 		"rapid": return "+%d damage after another Attack this turn." % amount
 		"weak", "poison": return "+%d damage if the enemy has %s." % [amount, condition.capitalize()]
 		_: return "+%d damage if you have %s." % [amount, condition.capitalize()]

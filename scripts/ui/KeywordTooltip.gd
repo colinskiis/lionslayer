@@ -6,7 +6,7 @@ extends PanelContainer
 const KEYWORD_DEFS := {
 	"Combo": {"color": Color("ffb451"), "desc": "Use another Attack on the same enemy first this turn."},
 	"Biteback": {"color": Color("ffba52"), "desc": "Fully block a hit to spend all Biteback as damage to the attacker."},
-	"Bite": {"color": Color("ff8268"), "desc": "Free. Starts at 0 damage. Draw 1. Exhaust. Each play adds 1 damage to all Bites this combat."},
+	"Bite": {"color": Color("ff8268"), "desc": "Free. Starts at 4 damage. Draw 1. Exhaust. All Bites gain 1 damage per play this combat."},
 	"Transform": {"color": Color("ff8268"), "desc": "Replace a card in hand for this combat."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more Attack damage."},
 	"Weak": {"color": Color(0.78, 0.56, 0.95), "desc": "Target deals 25% less Attack damage."},

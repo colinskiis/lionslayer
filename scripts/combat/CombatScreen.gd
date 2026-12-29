@@ -2047,6 +2047,9 @@ func _play_card(card: Dictionary, target: FighterView, automatic := false, relea
 	for i in repeats:
 		if player_view.dead or _living_enemies().is_empty() or (target != null and target.dead): break
 		_resolve_card_effects(card, target, true, i == repeats - 1)
+	# Artifact powers the whole play, including echoes. Pay once after damage.
+	if card.get("bonus_if") == "artifact" and player_view.get_status("artifact") > 0:
+		player_view.add_status("artifact", -1)
 	_guardian_state.erase("first_reed")
 	if card.type == "skill" and run_state.has_relic("oracles_mirror") and not _guardian_state.has("mirror"):
 		_guardian_state.mirror = true

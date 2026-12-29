@@ -1,6 +1,7 @@
 """Run Lion Slayer LAN, Nearby or online co-op tests with disposable profiles."""
 from pathlib import Path
 import argparse
+import getpass
 import os
 import secrets
 import shutil
@@ -28,7 +29,8 @@ def prepare(project, ip="127.0.0.1", port=28764):
         path.write_text(path.read_text().replace("user://", "res://isolated_saves/"))
     # Advertise only to this test machine, even for a local interface test.
     path = project / "scripts/coop/Coop.gd"
-    path.write_text(path.read_text().replace('"255.255.255.255"', '"127.0.0.1"')
+    path.write_text(path.read_text().replace("user://", "res://isolated_saves/")
+                    .replace('"255.255.255.255"', '"127.0.0.1"')
                     .replace('peer.set_bind_ip("0.0.0.0")', f'peer.set_bind_ip("{ip}")')
                     .replace('const PORT := 28764', f'const PORT := {port}'))
 
@@ -55,7 +57,8 @@ def monitor(folder, jobs, args):
         if args.slot == 0 and not announced and room.exists():
             code = room.read_text().strip()
             if len(code) == 10:
-                print("ROOM", code, flush=True)
+                with open("/dev/tty", "w") as terminal:
+                    print("Private room code", code, file=terminal, flush=True)
                 announced = True
         outputs = {name: (folder / name / "test.log").read_text(errors="replace") for name in jobs}
         for name, job in jobs.items():
@@ -75,15 +78,22 @@ def monitor(folder, jobs, args):
         if "COOP PASS" not in output or "ERROR:" in output:
             raise RuntimeError(f"{name} failed")
         if args.campaign:
+            records = 0
             for line in output.splitlines():
                 if line.startswith("SEAT "):
+                    records += 1
                     _, floor, hero, digest = line.split()
                     key = floor, hero
                     if name == "host":
+                        if key in snapshots:
+                            raise RuntimeError("Duplicate host inventory record")
                         snapshots[key] = digest
                     elif args.slot is None and snapshots.pop(key, None) != digest:
                         raise RuntimeError(f"{name} disagrees with host about {hero} on floor {floor}")
             shared = [line for line in output.splitlines() if line.startswith(("CHECKPOINT ", "BATTLE ", "OUTCOME "))]
+            seats = args.players if name == "host" else 1
+            if records != seats * sum(line.startswith("CHECKPOINT ") for line in shared):
+                raise RuntimeError(f"{name} has incomplete inventory records")
             if not shared or not shared[-1].startswith("OUTCOME ") or not any(s.startswith("BATTLE ") for s in shared):
                 raise RuntimeError(f"{name} did not play a campaign")
         else:
@@ -91,7 +101,7 @@ def monitor(folder, jobs, args):
             if [act for act, _ in shared] != ["2", "3", "4", "5"]:
                 raise RuntimeError(f"{name} missed an act blessing: {shared}")
         if reference is not None and shared != reference:
-            raise RuntimeError(f"{name} diverged: {shared} vs {reference}")
+            raise RuntimeError(f"{name} diverged from the host")
         reference = shared
     if args.campaign and args.slot is None:
         # The host adds one row for itself and each guest at every checkpoint.
@@ -99,6 +109,9 @@ def monitor(folder, jobs, args):
         expected = sum(line.startswith("CHECKPOINT ") for line in reference)
         if not expected or len(snapshots) != expected or any(hero != "tiger" for _, hero in snapshots):
             raise RuntimeError("Incomplete inventory comparison")
+        battles = sum(line.startswith("BATTLE ") for line in reference)
+        print(f"MATCH {args.players} players, {expected} checkpoints, {battles} battles, "
+              f"{expected * (args.players-1)} guest inventories, {reference[-1].split()[1]}")
 
 
 def main():
@@ -112,7 +125,7 @@ def main():
     parser.add_argument("--campaign", action="store_true", help="Play real encounters with the campaign bot")
     parser.add_argument("--rooms", type=int, default=0, help="Save after this many rooms (default entire campaign)")
     parser.add_argument("--slot", type=int, help="Run one online campaign participant independently (0 hosts)")
-    parser.add_argument("--code", help="Room code printed by --slot 0")
+    parser.add_argument("--code", help="Private room code from --slot 0")
     parser.add_argument("--lag-ms", type=int, default=0, help="One-way delay per relay link (local campaigns)")
     parser.add_argument("--jitter-ms", type=int, default=0, help="Random +/- variation per TCP chunk")
     parser.add_argument("--cut-after", type=float, default=0, help="Cut one TCP link after N connected seconds")
@@ -126,6 +139,8 @@ def main():
             (binaries / helper).resolve(strict=True)
     if args.slot is not None and (not args.online or not args.campaign or not 0 <= args.slot < args.players):
         parser.error("--slot requires --online, --campaign and a slot in 0..players-1")
+    if args.slot and not args.code:
+        args.code = getpass.getpass("Private room code: ").strip()
     if bool(args.slot) != bool(args.code):
         parser.error("Supply --code only for standalone guests")
     if args.rooms < 0 or (args.rooms and not args.campaign):

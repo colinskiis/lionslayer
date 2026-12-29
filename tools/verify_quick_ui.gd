@@ -25,13 +25,42 @@ func _wait_for_exit(pid: int) -> void:
 
 func _test() -> void:
 	assert(root.get_node("RunState")._run_save_path().begins_with("res://isolated_saves/"))
+	var preset := OS.get_environment("LS_TEST_PRESET")
+	ProjectSettings.set_setting("online/relay_url", preset)
+	if preset:
+		var settings := ConfigFile.new()
+		settings.set_value("online", "url", "wss://previous.example.org/v1")
+		assert(settings.save("res://isolated_saves/relay.cfg") == OK)
 	var game = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	game._on_profile_selected(0)
 	net = game.coop
 	game._title_screen.coop_requested.emit()
 	net.modes.get_node("online").pressed.emit()
-	assert(net.automatic and not net.relay_url.visible)
+	if preset:
+		assert(net.relay_mode == net.RelayMode.DEFAULT and not net.relay_url.visible)
+		assert(net.temporary_btn.is_visible_in_tree() and net._relay_address() == preset)
+		await _snap("default")
+		net.host_btn.pressed.emit()
+		assert(net.quick.process.is_empty() and net.peer and net.peer._url == preset)
+		while net.peer: await process_frame
+		assert("reach the game server" in net.info.text and net.quick.process.is_empty())
+		net.relay_toggle.pressed.emit()
+		assert(net.relay_url.visible and net.relay_url.text == "wss://previous.example.org/v1")
+		net.relay_toggle.pressed.emit()
+		assert(net._relay_address() == preset)
+		net.temporary_btn.pressed.emit()
+		assert(net.relay_mode == net.RelayMode.TEMPORARY)
+		net.relay_toggle.pressed.emit()
+		assert(net.relay_mode == net.RelayMode.DEFAULT)
+		net.close()
+		print("DEFAULT UI PASS preset priority, outage, manual fallback, return")
+		game._menu_selected("quit")
+		game._leave.pressed.emit()
+		return
+	assert(net.relay_mode == net.RelayMode.CUSTOM and net.quick.process.is_empty())
+	net.temporary_btn.pressed.emit()
+	assert(net.relay_mode == net.RelayMode.TEMPORARY and not net.relay_url.visible)
 	await _snap("online")
 	net.address.text = "ABCDEFGHJK"
 	net.join_btn.pressed.emit()
@@ -40,8 +69,8 @@ func _test() -> void:
 	net.join_btn.pressed.emit()
 	assert(not net.peer and "full invite" in net.info.text)
 	net.relay_toggle.pressed.emit()
-	assert(net.relay_url.visible and not net.automatic)
-	net.relay_toggle.pressed.emit()
+	assert(net.relay_url.visible and net.relay_mode == net.RelayMode.CUSTOM)
+	net.temporary_btn.pressed.emit()
 	net.host_btn.pressed.emit()
 	var first: int = net.quick.process.pid
 	net.host_game()

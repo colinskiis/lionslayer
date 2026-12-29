@@ -118,7 +118,12 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		net.modes.get_node("online").pressed.emit()
 		assert(net.online)
 		if quick_host:
-			assert(net.automatic and not net.relay_url.visible)
+			if net.relay_mode == net.RelayMode.DEFAULT:
+				net.temporary_btn.pressed.emit()
+			assert(net.relay_mode == net.RelayMode.TEMPORARY and not net.relay_url.visible)
+		else:
+			assert(net.relay_mode == net.RelayMode.DEFAULT and not net.relay_url.visible)
+			assert(net._relay_address() == OS.get_environment("LS_RELAY_URL"))
 	assert(net.hero == "" and net.host_btn.visible)
 	session += 1
 	var room_dir := OS.get_environment("LS_ROOM")
@@ -133,10 +138,13 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 				while net.room_code.is_empty() and Time.get_ticks_msec() < deadline:
 					assert(not net.host_btn.visible, net.info.text)
 					await process_frame
-			assert(net.room_code.length() == (10 if online else 12), net.info.text)
+			assert(net.room_code.length() == (10 if online else 12), "Invalid room code length")
 			if quick_host:
 				assert(net.copy_invite.visible and not net.copy_code.visible)
 				assert(net._invite_text().ends_with(".trycloudflare.com/v1") and not "/host/" in net._invite_text())
+			elif online:
+				assert(net.copy_code.visible and net.quick.process.is_empty())
+				assert(net._invite_text() == net.room_code + " " + net.default_relay)
 			var output := FileAccess.open(file, FileAccess.WRITE)
 			output.store_string(net._invite_text() if quick_host else net.room_code)
 			output.close()
@@ -167,7 +175,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 		if room_dir != "":
 			if online:
 				while net.room_code.is_empty() and Time.get_ticks_msec() < deadline: await process_frame
-			assert(net.room_code.length() == (10 if online else 12), net.info.text)
+			assert(net.room_code.length() == (10 if online else 12), "Invalid room code length")
 	if online:
 		net.peer.failed.connect(func(reason): print("RELAY END ", reason))
 		net.peer.interrupted.connect(func(id, missing): print("CONNECTION ", id, " away=", missing))
@@ -199,7 +207,7 @@ func _connect_pair(again: bool, room := false, test_balance := false) -> void:
 			net.start.pressed.emit()
 	while not net.active:
 		if Time.get_ticks_msec() > deadline:
-			push_error("Could not start co-op: " + net.info.text)
+			push_error("Could not start co-op")
 			quit(2)
 			return
 		if net.awaiting_new_run and net.start.visible:
@@ -642,13 +650,13 @@ func _check_predators() -> void:
 			shark.hand.append(root.get_node("GameData").make_card_instance(id))
 		net._publish()
 		while not shark.turn_ready: await process_frame
-		assert(enemy.hp == 65 and shark.player_view.block == 8)
+		assert(enemy.hp == 53 and shark.player_view.block == 8)
 		assert(shark.player_view.hp == shark.player_view.max_hp - 2 and shark.run_state.hp == shark.player_view.hp)
 		assert(screen.player_view.get_status("bite_heal") == 0)
 		assert(shark.Flow.bites_played(shark) == 3 and screen.Flow.bites_played(screen) == 0)
 		assert(shark.draw_pile.is_empty() and shark.exhaust_pile.map(func(card): return card.id) == ["shark_dredge","blood_trail"])
-		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 2)
-		assert(shark.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 4)
+		assert(shark.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 2)
+		assert(shark.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 4)
 		assert(not screen.discard_pile.any(func(card): return card.id == "shark_bite"))
 		var power = root.get_node("GameData").make_card_instance("tiger_unstoppable")
 		screen.hand.append(power)
@@ -660,7 +668,7 @@ func _check_predators() -> void:
 			screen._play_card(screen.hand[0], enemy)
 			assert(screen.player_view.block == initial_block + (4 if damage == 18 else 0))
 		assert(shark.player_view.block == 8 and shark.player_view.get_status("unstoppable") == 0)
-		assert(enemy.hp == 40)
+		assert(enemy.hp == 28)
 		print("TIGER COMBO PASS")
 		# Queue both players' setups. Only the guest spends theirs.
 		for member in [screen, shark]:
@@ -668,8 +676,11 @@ func _check_predators() -> void:
 			member.energy = 3
 			for id in ["predator_stance", "tiger_defend", "tiger_trunk_splitter", "tiger_heavy_paws", "tiger_strike"]:
 				member.hand.append(root.get_node("GameData").make_card_instance(id))
-		# Leave the same enemy HP for the Prowl sequence after the guest's submerged strike.
-		enemy.hp = 61
+		# Guest spends their own Artifact, leaving the host's charge untouched.
+		enemy.hp = 70
+		screen.player_view.add_status("artifact", 1)
+		shark.player_view.add_status("artifact", 1)
+		shark.hand.append(root.get_node("GameData").make_card_instance("badger_dash"))
 		shark.energy += 1
 		shark.player_view.add_status("submerge", 1)
 		shark.hand.append(root.get_node("GameData").make_card_instance("shark_surface_break"))
@@ -677,6 +688,7 @@ func _check_predators() -> void:
 		net._publish()
 		while shark.hand.size() != 1 or not shark.turn_ready: await process_frame
 		assert(enemy.hp == 15 and shark.energy == 0)
+		assert(shark.player_view.get_status("artifact") == 0 and screen.player_view.get_status("artifact") == 1)
 		assert(shark.player_view.get_status("prowl_discount") == 0 and shark.player_view.get_status("twin_fangs") == 0)
 		assert(screen.player_view.get_status("prowl_discount") == 1 and screen._play_cost(screen.hand[1]) == 1)
 		print("INDEPENDENT PROWL PASS")
@@ -699,36 +711,38 @@ func _check_predators() -> void:
 		await _guest_pick("transform_hand", "shark_strike")
 		var before_bite = enemy.hp
 		await _play_named("shark_bite")
-		assert(enemy.hp == before_bite and screen.player_view.hp == screen.player_view.max_hp - 4)
-		assert(screen.Flow.next_bite_damage(screen) == 1 and screen.Flow.exhausted_bites(screen) == 1)
+		assert(enemy.hp == before_bite - 4 and screen.player_view.hp == screen.player_view.max_hp - 4)
+		assert(screen.Flow.next_bite_damage(screen) == 5 and screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_taste_of_iron")
 		await _guest_pick("transform_hand", "shark_defend")
 		await _play_named("shark_bite")
-		assert(enemy.hp == before_bite - 1 and screen.Flow.next_bite_damage(screen) == 2)
+		assert(enemy.hp == before_bite - 9 and screen.Flow.next_bite_damage(screen) == 6)
 		await _play_named("shark_hunting_run")
-		assert(screen.energy == energy - 4 and enemy.hp == 72)
+		assert(screen.energy == energy - 4 and enemy.hp == 64)
 		await _play_named("shark_red_bloom")
 		assert(screen.exhaust_pile.any(func(c): return c.id == "shark_red_bloom"))
 		assert(screen.player_view.hp == screen.player_view.max_hp - 3)
 		await _play_named("shark_bite")
-		assert(screen.energy == energy - 7 and enemy.hp == 70 and screen.player_view.hp == screen.player_view.max_hp - 2)
+		assert(screen.energy == energy - 7 and enemy.hp == 58 and screen.player_view.hp == screen.player_view.max_hp - 2)
 		assert(screen.Flow.exhausted_bites(screen) == 1)
 		await _play_named("shark_dredge")
 		assert(screen.energy == energy - 9 and screen.draw_pile.is_empty())
-		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 2)
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 2)
 		await _play_named("blood_trail")
-		assert(screen.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 3)
-		assert(screen._bite_label.text == "Bite · 3 dmg")
+		assert(screen.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 3)
+		assert(screen._bite_label.text == "Bite · 7 dmg")
 		await _play_named("shark_red_wake")
 		assert(screen.Flow.pick(screen) == "" and not screen._transform_hint.visible)
-		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 2)
-		assert(screen.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 3).size() == 4)
-		assert(screen.energy == energy - 11 and enemy.hp == 65)
+		assert(screen.hand.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 2)
+		assert(screen.discard_pile.filter(func(card): return card.id == "shark_bite" and card.damage == 7).size() == 4)
+		assert(screen.energy == energy - 11 and enemy.hp == 53)
 		print("SHARK GUEST PASS")
 		screen._on_end_turn_pressed()
 		while net.pending or not screen.hand.any(func(c): return c.id == "predator_stance"): await process_frame
 		screen._on_end_turn_pressed()
 		while net.pending: await process_frame
+		await _play_named("badger_dash")
+		assert(screen.player_view.get_status("artifact") == 0 and enemy.hp == 61)
 		await _play_named("shark_surface_break")
 		assert(screen.energy == 3 and enemy.hp == 41 and screen.player_view.block == 12)
 		for id in ["predator_stance", "tiger_defend", "tiger_trunk_splitter"]:
@@ -1224,10 +1238,10 @@ func _campaign() -> void:
 	while not main._end_modal.visible:
 		await process_frame
 		if main._end_modal.visible: break
-		assert(net.active, net.info.text)
+		assert(net.active, "Disconnected during campaign")
 		if Time.get_ticks_msec() > heartbeat:
 			heartbeat += 10000
-			print("PROGRESS ", run.floor_num, " ", net.status.text, " turn=", combat.turn_number, " pending=", net.pending, " seq=", net.sequence)
+			print("PROGRESS ", run.floor_num, " turn=", combat.turn_number, " pending=", net.pending, " seq=", net.sequence)
 		match main._current_screen:
 			main._map_screen:
 				if not net.voting_open or last_checkpoint == net.checkpoint: continue

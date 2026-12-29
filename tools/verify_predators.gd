@@ -247,6 +247,7 @@ func _check_prowl(fight, data, foes) -> void:
 
 func _check_transform(fight, data, foes) -> void:
 	check("shark_bite" not in data.get_reward_card_pool("shark"), "Bite leaked into rewards")
+	check(("Starts at %d damage" % data.CARDS.shark_bite.damage) in load("res://scripts/ui/KeywordTooltip.gd").description_for("Bite", {}), "Bite tooltip matches base damage")
 	check("All Bites gain 1 damage this combat." in data.get_card_description(data.make_card_instance("shark_bite")), "Bite describes per-play growth")
 	check(not fight._bite_label.visible, "Starter Shark should not show a Bite counter")
 	for card in fight.run_state.deck:
@@ -267,18 +268,18 @@ func _check_transform(fight, data, foes) -> void:
 		fight.draw_pile.clear()
 		for i in 6: fight.draw_pile.append(data.make_card_instance("shark_strike"))
 		fight._refresh_all_ui()
-		check(fight.Flow.next_bite_damage(fight) == 0, "Bites reset each combat")
+		check(fight.Flow.next_bite_damage(fight) == 4, "Bites reset each combat")
 		fight._play_card(taste, null)
 		check(fight.hand.size() == (5 if upgraded else 4) and fight.Flow.pick(fight) == "transform_hand", "Draw then choose")
 		check(fight._transform_hint.visible and (not fight._choice_panel or not fight._choice_panel.visible), "Transform should stay in hand")
-		check(fight._bite_label.visible and fight._bite_label.text == "Bite · 0 dmg", "Current Bite damage")
+		check(fight._bite_label.visible and fight._bite_label.text == "Bite · 4 dmg", "Current Bite damage")
 		fight._choose_card(-1)
 		check(fight.Flow.bites_played(fight) == 0, "Invalid selection counted")
 		check(fight._hand_widgets[2].transform_target, "Dazed can be transformed")
 		fight._hand_widgets[2].card_pressed.emit(fight._hand_widgets[2],Vector2.ZERO)
 		check(not fight._transform_hint.visible and fight._dragging_card.is_empty(), "In-place Transform without dragging")
 		var first = fight.hand[2]
-		check(first.id == "shark_bite" and first.damage == 0 and first.cost == 0, "Transform a Dazed")
+		check(first.id == "shark_bite" and first.damage == 4 and first.cost == 0, "Transform a Dazed")
 		fight._play_card(another, null)
 		check(fight._transform_hint.visible, "Second Bite preview")
 		check(not fight._hand_widgets[1].transform_target, "Existing Bite must not glow")
@@ -289,20 +290,20 @@ func _check_transform(fight, data, foes) -> void:
 		key.pressed = true
 		fight._input(key)
 		var second = fight.hand[2]
-		check(second.damage == 0 and first.damage == 0 and fight.Flow.next_bite_damage(fight) == 0, "Creating Bites does not increase damage")
+		check(second.damage == 4 and first.damage == 4 and fight.Flow.next_bite_damage(fight) == 4, "Creating Bites does not increase damage")
 		check(fight._calc_hit_damage(hunt,target) == 7 + 5, "Hunting Run ignores unplayed Bites")
 		var n = fight.hand.size()
 		var hp = target.hp
 		var energy = fight.energy
 		fight._play_card(second, target)
-		check(first.damage == 1 and second.damage == 1 and fight._calc_hit_damage(hunt,target) == 10, "First play strengthens every Bite")
+		check(first.damage == 5 and second.damage == 5 and fight._calc_hit_damage(hunt,target) == 10, "First play strengthens every Bite")
 		fight._play_card(first, target)
-		check(first.damage == 2 and second.damage == 2 and fight.Flow.next_bite_damage(fight) == 2 and fight._calc_hit_damage(hunt,target) == 13, "Second play strengthens exhausted and future Bites")
+		check(first.damage == 6 and second.damage == 6 and fight.Flow.next_bite_damage(fight) == 6 and fight._calc_hit_damage(hunt,target) == 13, "Second play strengthens exhausted and future Bites")
 		check(fight._calc_hit_damage(data.make_card_instance("thrash"), target) == 10, "Thrash gains 2 per played Bite")
-		check(target.hp == hp - 6 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
+		check(target.hp == hp - 14 and fight.energy == energy and fight.hand.size() == n, "Free Bites draw one each, Tooth applies once")
 		check(fight.exhaust_pile.has(first) and fight.exhaust_pile.has(second), "Both Bites Exhaust")
 		check(fight.run_state.deck == deck, "Combat transformations edited permanent deck")
-		check(fight._bite_label.text == "Bite · 2 dmg", "Live Bite damage indicator")
+		check(fight._bite_label.text == "Bite · 6 dmg", "Live Bite damage indicator")
 		# All other generators put current-strength Bites into discard, even with a full hand.
 		fight.energy = 5
 		fight.discard_pile.clear()
@@ -328,7 +329,7 @@ func _check_transform(fight, data, foes) -> void:
 		fight.hand.append(trail)
 		fight._play_card(trail,null)
 		var stored = fight.discard_pile.filter(func(c): return c.id == "shark_bite")
-		check(stored.size() == (6 if upgraded else 5) and stored.all(func(c): return c.damage == 2), "Bites belong in discard at current damage")
+		check(stored.size() == (6 if upgraded else 5) and stored.all(func(c): return c.damage == 6), "Bites belong in discard at current damage")
 		check(fight.hand.size() == 9 and fight.exhaust_pile.has(trail) and fight.Flow.bites_played(fight) == 2, "Blood Trail ignores hand limit without playing Bites")
 		fight.hand.clear()
 		fight._draw_cards(fight.discard_pile.size())
@@ -356,11 +357,11 @@ func _check_transform(fight, data, foes) -> void:
 	fight._guardian_state.destiny = 1
 	fight.player_view.add_status("destiny", 1)
 	fight._play_card(bite, fight.enemies[0])
-	check(run.hp == wounded + 1 and fight.player_view.hp == run.hp and bite.damage == 1, "Echoed Bite heals and grows once")
+	check(run.hp == wounded + 1 and fight.player_view.hp == run.hp and bite.damage == 5, "Echoed Bite heals and grows once")
 	fight._commit_end_turn()
 	fight._start_player_turn()
 	var created = fight.discard_pile.filter(func(c): return c.id == "shark_bite")
-	check(created.size() == 1 and created[0].damage == 1 and run.hp == wounded + 1 and not fight.hand.has(created[0]), "Circling Teeth adds one current Bite to discard without healing")
+	check(created.size() == 1 and created[0].damage == 5 and run.hp == wounded + 1 and not fight.hand.has(created[0]), "Circling Teeth adds one current Bite to discard without healing")
 	fight.hand.append(recall)
 	fight._play_card(recall, null)
 	check(fight.exhaust_pile.has(recall) and not fight.discard_pile.has(recall), "Feeding Time must Exhaust after resolving")
@@ -368,10 +369,10 @@ func _check_transform(fight, data, foes) -> void:
 	# Leave a card for Bite to draw so it cannot reshuffle the discard before growth.
 	fight.draw_pile.assign([data.make_card_instance("shark_strike")])
 	fight._play_card(bite, fight.enemies[0])
-	check(fight.discard_pile.has(created[0]) and created[0].damage == 2, "Playing a Bite grows discarded Bites")
+	check(fight.discard_pile.has(created[0]) and created[0].damage == 6, "Playing a Bite grows discarded Bites")
 	fight._draw_cards(1)
 	fight._play_card(fight.hand.back(), fight.enemies[0])
-	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 3, "Recovered Bites heal up to Max HP")
+	check(run.hp == run.max_hp and fight.player_view.hp == run.max_hp and bite.damage == 7, "Recovered Bites heal up to Max HP")
 	fight.energy = 3
 	recall = data.make_card_instance("shark_red_bloom", true)
 	fight.hand.assign([recall])
