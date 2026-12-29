@@ -3,6 +3,33 @@ extends RefCounted
 # Panels read left to right. Each pair is one page. Journey indices select
 # the matching illustration from the second sheet, starting at the top left.
 const ALL := {
+	"badger": {
+		"title": "Five More Minutes",
+		"opening": [
+			"I’d just found the cool side of the rock.",
+			"Tap. Tap. Tap. “Bristle! Wake up!” I opened one eye. “You’ve got five seconds.”",
+			"“They’re taking our tree!” said the weaver. I counted forty nests. Then I heard the axe.",
+			"The Emperor wanted a new flagpole.",
+			"I tied my scarf twice. That ought to tell you how I felt about his flagpole.",
+			"“You forgot your breakfast!” she called. “Keep it warm!”",
+		],
+		"journey": [
+			[0, "“Move,” said the captain. I offered him the same advice."],
+			[1, "He grabbed a pawful of scarf and the loose skin behind my ears."],
+			[2, "My coat stayed put. The rest of me turned around."],
+			[3, "He let go of two things at once."],
+			[4, "His friends came running. “Hold your nose,” I told the weaver."],
+			[5, "She tucked her beak under a wing. I did what honey badgers do."],
+			[6, "Three helmets, three swords, six paws. Every last paw went straight to a nose."],
+			[7, "Then I heard a crack that had nothing to do with the guards."],
+			[8, "“The little ones can’t fly yet!”"],
+			[9, "I can’t fly either. But I can dig."],
+			[11, "“How long can you hold it?” she called. “Five minutes. Go!”"],
+			[12, "She came back in four. With half the valley and a very long rope."],
+			[14, "I found a new rock. Forty families sang me to sleep."],
+			[15, "Tap. Tap. Tap. “Breakfast.” This time I opened both eyes."],
+		],
+	},
 	"python": {
 		"title": "One Thread Across",
 		"opening": [

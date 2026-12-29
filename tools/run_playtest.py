@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-HEROES = ("tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo", "python")
+HEROES = ("tiger", "chimp", "eagle", "shark", "wolf", "anteater", "duo", "armadillo", "python", "badger")
 
 
 def edit(project, filename, transform):

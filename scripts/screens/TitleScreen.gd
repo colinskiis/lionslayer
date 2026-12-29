@@ -280,13 +280,13 @@ func _build_ui() -> void:
 	var roster_row := HBoxContainer.new()
 	roster_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	roster_row.add_theme_constant_override("separation", 8)
+	roster_row.add_theme_constant_override("separation", 5)
 	bottom_bar.add_child(roster_row)
 
 	for hid in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[hid]
 		var pbtn := Button.new()
-		pbtn.custom_minimum_size = Vector2(80, 94)
+		pbtn.custom_minimum_size = Vector2(73, 94)
 		pbtn.tooltip_text = "%s — %s" % [h["name"], h["title"]]
 		pbtn.text = h["species"]
 		pbtn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -304,7 +304,7 @@ func _build_ui() -> void:
 
 	_embark_btn = Button.new()
 	_embark_btn.text = "EMBARK  →"
-	_embark_btn.custom_minimum_size = Vector2(210, 62)
+	_embark_btn.custom_minimum_size = Vector2(180, 62)
 	_embark_btn.add_theme_font_size_override("font_size", 22)
 	_embark_btn.pressed.connect(func():
 		if not Compendium.is_hero_unlocked(_selected_hero):
@@ -474,6 +474,12 @@ func _select_hero(hid: String) -> void:
 
 
 func _unlock_requirement(hero_id: String) -> Dictionary:
+	if hero_id == "badger":
+		return {
+			"description": "Defeat the Act V boss with any hero on Legend.",
+			"progress": "1/1" if Compendium.is_hero_unlocked(hero_id) else "0/1",
+			"checklist": "Defeat the Lion Emperor in Act V",
+		}
 	if hero_id == "python":
 		return {
 			"description": "Beat the game with any hero on Slayer difficulty.",

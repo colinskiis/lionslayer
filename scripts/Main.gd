@@ -544,6 +544,9 @@ func _on_combat_won(encounter_kind: String, recruited_cub: bool = false) -> void
 			unlocked_hero = "anteater"
 	elif encounter_kind == "boss" and RunState.act_index == 2:
 		unlocked_hero = Compendium.record_act3_boss_clear(RunState.hero_id)
+	elif encounter_kind == "boss" and RunState.act_index == 4:
+		if Compendium.record_act5_boss_clear(RunState.difficulty):
+			unlocked_hero = "badger"
 	_screen_before_map_peek = null
 	_battle_loot = true
 	_show_screen(_reward_screen)
@@ -613,9 +616,12 @@ func _show_end_screen(victory: bool) -> void:
 	var relics := PackedStringArray()
 	for id in RunState.relics:
 		relics.append(GameData.RELICS[id].name)
+	# Older saves can resume on the reward screen after the last fight.
+	if victory and RunState.act_index == 4:
+		Compendium.record_act5_boss_clear(RunState.difficulty)
 	var python_unlocked := victory and Compendium.record_victory(RunState.difficulty)
 	var unlocks := PackedStringArray()
-	for id in ["shark", "wolf", "anteater", "duo", "armadillo", "python"]:
+	for id in ["shark", "wolf", "anteater", "duo", "armadillo", "python", "badger"]:
 		unlocks.append("%s %s" % [GameData.HEROES[id].species, _title_screen._unlock_requirement(id).progress])
 	var seconds := int(RunState.elapsed_ms() / 1000.0)
 	var headline := "%s   ·   %s   ·   Act %d / Floor %d   ·   %d:%02d" % [

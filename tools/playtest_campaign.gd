@@ -38,6 +38,7 @@ const BUILDS := {
 		"Scent Hunt": ["rake_and_run", "bay_and_bite", "tandem_charge", "scent_of_trouble"],
 		"Fetch": ["heel_guard", "two_against_the_pride"],
 	},
+	"badger": {"Biteback": [], "Musk": [], "Thick Hide": []},
 	"python": {"Constrict": [], "Shed": [], "Venom": []},
 	"armadillo": {
 		"Rolling Thunder": [], "Bulwark": [], "Delve": [],
@@ -337,7 +338,7 @@ func _card_value(card: Dictionary) -> float:
 		"bite_heal": 7.0, "circling_teeth": 17.0, "hunt_guard": 16.0, "hunt_draw": 11.0, "ants": 2.0, "deep_roots": 8.0, "bloodlust": 6.0, "blood_pact": 3.5,
 		"forage": 5.0, "blood_guard": 1.8, "exhaust_block": 1.8, "crystal_guard": 1.2,
 		"shed_guard": 2.5, "contagion": 9.0, "emerald_moon": 13.0, "plating": 2.7, "momentum": 2.4, "crystal": 4.4,
-		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0,
+		"strength": 4.0, "ritual": 7.0, "dexterity": 4.0, "thorns": 2.0, "biteback": 0.85, "tenacity": 2.9,
 		"aerie": 8.0, "soar": 3.1, "pack": 5.9, "submerge": 4.9, "metallicize": 2.8,
 		"thousand_cuts": 5.2, "noxious": 6.0, "regen": 2.5, "artifact": 1.0,
 	}
@@ -1115,7 +1116,7 @@ func _combat_value(card: Dictionary, target, alive: Array, total_hp: int, threat
 		"deep_roots": 1.6, "bloodlust": 1.6, "blood_pact": 0.8,
 		"forage": 1.2, "blood_guard": 0.6, "crystal_guard": 0.45,
 		"pack": 2.45, "strength": 1.2, "dexterity": 0.75, "ritual": 1.9,
-		"thorns": 1.15, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
+		"thorns": 1.15, "biteback": 0.75, "tenacity": 1.1, "aerie": 1.8, "soar": 1.25, "metallicize": 1.0,
 		"thousand_cuts": 1.75, "noxious": 2.0, "regen": 0.65, "artifact": 0.70,
 	}
 	for status in buffs:

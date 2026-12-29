@@ -34,6 +34,7 @@
     "Scent Hunt": ["rake_and_run","bay_and_bite","tandem_charge","scent_of_trouble"],
     "Fetch": ["heel_guard","two_against_the_pride"]
   },
+  "badger": {"Biteback": [], "Musk": [], "Thick Hide": []},
   "python": {"Constrict": [], "Shed": [], "Venom": []},
   "armadillo": {
     "Rolling Thunder": [],

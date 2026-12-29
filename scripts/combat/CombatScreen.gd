@@ -612,6 +612,10 @@ func _apply_start_of_combat_relics() -> void:
 	if run_state.has_relic("amber_shard"):
 		player_view.add_status("dexterity", 1)
 		run_state.trigger_relic("amber_shard")
+	if run_state.has_relic("broken_fang"):
+		player_view.add_status("artifact", 1)
+		player_view.gain_block(5)
+		run_state.trigger_relic("broken_fang")
 	if run_state.has_relic("thorny_collar"):
 		player_view.add_status("thorns", 3)
 		run_state.trigger_relic("thorny_collar")
@@ -773,6 +777,11 @@ func _start_player_turn(extra := false, resuming := false) -> void:
 	if extra: allowance = 1 + maxi(0, max_energy - int(GameData.HEROES[run_state.hero_id].energy))
 	energy = allowance + carried + int(_guardian_state.get("next_energy",0))
 	_guardian_state.erase("next_energy")
+	if run_state.has_relic("amber_comb"):
+		_buff_player("biteback", 3)
+		run_state.trigger_relic("amber_comb")
+	if player_view.get_status("tenacity") > 0:
+		_buff_player("biteback", player_view.get_status("tenacity"))
 	for relic in TURN_RELICS:
 		if run_state.has_relic(relic):
 			_buff_player(TURN_RELICS[relic], 1)
@@ -1026,7 +1035,10 @@ func _refresh_energy() -> void:
 		_energy_hero = run_state.hero_id
 		var index := maxi(0, ENERGY_HEROES.find(_energy_hero))
 		var frame := AtlasTexture.new()
-		if _energy_hero == "python":
+		if _energy_hero == "badger":
+			frame.atlas = preload("res://assets/art/market/badger.png")
+			frame.region = Rect2(633,641,600,600)
+		elif _energy_hero == "python":
 			frame.atlas = preload("res://assets/art/icons/ui/python_energy.png")
 			frame.region = Rect2(Vector2.ZERO, frame.atlas.get_size())
 		else:
@@ -2757,6 +2769,8 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 			var prevented := mini(dmg, reduction)
 			reduction -= prevented
 			dmg -= prevented
+			# Snapshot before spending Block. Count only real incoming hits, even with Slash.
+			var biteback := player_view.get_status("biteback") if dmg > 0 and player_view.block >= dmg else 0
 			var guarded := _animate_solo() and run_state.cub_hp == 0 and player_view.block >= dmg
 			var defender := _receive_party_damage(dmg, false, e.display_name + " · " + str(intent.get("label", "Attack")))
 			if guarded:
@@ -2769,10 +2783,17 @@ func _resolve_intent(e: FighterView, intent: Dictionary, mtype: String, generati
 					AudioManager.play("tiger_down" if _h % 2 == 0 else "tiger_up")
 				else:
 					AudioManager.play("heavy_hit" if dmg >= 12 else "slash")
+			if biteback > 0 and not e.dead:
+				player_view.add_status("biteback", -biteback)
+				player_view.spawn_floating_text("Biteback!", Color("ffba52"))
+				var dealt := e.receive_damage(biteback)
+				run_state.stats_damage_dealt += dealt
+				_entries.append("Biteback → %s · %d" % [e.display_name, dealt])
+				counter_killed_attacker = e.dead
 			if defender == player_view and player_view.get_status("thorns") > 0 and not e.dead:
 				e.receive_damage(player_view.get_status("thorns"))
 			_check_combat_end()
-			if _fallen(): return
+			if _fallen() or counter_killed_attacker: return
 			if hits > 1:
 				var recovery := 0.29 if _animate_solo() and _h + 1 < hits else 0.18
 				await get_tree().create_timer(recovery).timeout

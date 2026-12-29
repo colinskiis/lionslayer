@@ -24,6 +24,7 @@ func _ready() -> void:
 	_init_heroes()
 	_init_cards()
 	preload("res://scripts/core/PythonCards.gd").register(CARDS)
+	preload("res://scripts/core/BadgerCards.gd").register(CARDS)
 	preload("res://scripts/core/CardExpansion.gd").register(CARDS)
 	_init_enemies()
 	_init_encounters()
@@ -196,6 +197,14 @@ func _init_heroes() -> void:
 			"accent": Color("52e6a1"),
 			"description": "Constrict weakens the enemy’s next Attack. Shed cards evolve during combat. Spread Poison with Venom cards.",
 			"starter_deck": _starter_deck("python_snap", "python_curl", "python_drop", "python_dew"),
+		},
+		"badger": {
+			"id": "badger", "name": "Bristle", "species": "Honey Badger", "title": "Keeper of the Nest Tree",
+			"max_hp": 76, "energy": 3, "gold": 99,
+			"starter_relic": "amber_comb", "sprite": ART_HERO + "hero_badger.png",
+			"accent": Color("ffba52"),
+			"description": "Fully block a hit to unleash all your Biteback on the attacker. Weaken foes with Musk or shrug off debuffs with Thick Hide.",
+			"starter_deck": _starter_deck("badger_rake", "badger_brace", "badger_twist", "badger_musk"),
 		},
 	}
 
@@ -1417,6 +1426,7 @@ func get_card_description_bbcode(card: Dictionary, preview_dmg: int = -1, previe
 		for k in card["buffs"].keys():
 			var val := int(card["buffs"][k])
 			match k:
+				"tenacity": parts.append("Gain %d Biteback each turn." % val)
 				"ritual":
 					parts.append("At start of turn, gain %d Strength." % val)
 				"ants":
@@ -1570,6 +1580,7 @@ func get_card_description(card: Dictionary, preview_dmg: int = -1, preview_blk: 
 		for k in card["buffs"].keys():
 			var val := int(card["buffs"][k])
 			match k:
+				"tenacity": parts.append("Gain %d Biteback each turn." % val)
 				"ritual":
 					parts.append("At start of turn, gain %d Strength." % val)
 				"ants":
@@ -2081,6 +2092,8 @@ func _init_relics() -> void:
 		{"id":"sun_vessel", "name":"Sun Vessel", "rarity":"rare", "desc":"Keep unspent Energy between turns.", "color":Color("ffe077")},
 		{"id":"resting_stone", "name":"Resting Stone", "rarity":"uncommon", "desc":"At turn end, gain 3 Block per unspent Energy.", "color":Color("65e4b4")},
 		{"id":"second_sunrise", "name":"Second Sunrise", "rarity":"rare", "desc":"After turn 1, the party takes an extra turn with 1 base Energy. Keep Block. Once per combat.", "color":Color("ffe077")},
+		{"id":"amber_comb", "name":"Amber Comb", "rarity":"starter", "hero":"badger", "desc":"Gain 3 Biteback each turn. Fully block a hit to deal all Biteback to the attacker.", "color":Color("ffba52")},
+		{"id":"broken_fang", "name":"Broken Fang", "rarity":"uncommon", "hero":"badger", "desc":"Start combat with 1 Artifact and 5 Block.", "color":Color("ffba52")},
 		{"id": "river_knot", "name": "River Knot", "rarity": "starter", "desc": "The first time you reshuffle each combat, draw 2 cards and gain 1 Energy.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "opal_husk", "name": "Opal Husk", "rarity": "uncommon", "desc": "Gain 3 Block whenever a card evolves.", "hero": "python", "color": Color("65e4b4")},
 		{"id": "ember_talon", "name": "Raking Claw", "rarity": "uncommon", "desc": "Draw 1 card the first time you trigger Combo each turn.", "hero": "tiger", "color": Color("65e4b4")},
@@ -2552,6 +2565,10 @@ func mechanic_tags(card: Dictionary) -> PackedStringArray:
 	if card.has("spectral_copy"): tags.append("Spectral")
 	if card.has("fuse") or card.get("buffs", {}).has("colony_instinct"): tags.append("Merge")
 	var description := get_card_description(card).to_lower()
+	if "biteback" in description:
+		if "Biteback" not in tags:
+			tags.append("Biteback")
+		description = description.replace("biteback", "")
 	for keyword in ["Retain", "Discard", "Shed", "Constrict", "Ants", "Fetch", "Scent", "Momentum", "Plating", "Crystal", "Pack", "Climb", "Submerge", "Wind Feather", "Soar", "Combo", "Transform", "Bite", "Poison", "Shiv", "Strength", "Vulnerable", "Thorns", "Weak", "Frail", "Metallicize", "Dexterity", "Heal", "Exhaust", "Draw", "Block"]:
 		if keyword == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":
 			continue

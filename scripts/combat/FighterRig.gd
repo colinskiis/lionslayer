@@ -7,6 +7,7 @@ const GRID_X := 6
 const GRID_Y := 6
 const HeroMotion = preload("res://scripts/combat/motion/HeroMotion.gd")
 const MOTIONS := {
+	"badger": preload("res://scripts/combat/motion/BadgerMotion.gd"),
 	"tiger": preload("res://scripts/combat/TigerMotion.gd"),
 	"chimp": preload("res://scripts/combat/motion/ChimpMotion.gd"),
 	"eagle": preload("res://scripts/combat/motion/EagleMotion.gd"),

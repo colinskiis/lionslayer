@@ -106,7 +106,7 @@ func _check():
 			if i >= run.deck.size() or run.deck[i].id != cards[i] or run.deck[i].upgraded != (i % 2 == 0):
 				errors.append("Save mismatch for " + cards[i])
 		print(hero, " ", builds)
-	if played != 620 or art.size() != 310:
+	if played != 680 or art.size() != 340:
 		errors.append("Unexpected totals")
 	print("Played ", played, " variants. Art paths ", art.size(), ". Errors ", errors)
 	main.queue_free()

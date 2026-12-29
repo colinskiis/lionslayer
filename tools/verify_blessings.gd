@@ -132,7 +132,7 @@ func _run() -> void:
 	check(screen.offers == gifts.catalog("Baro").slice(5,8), "Pre-relic saves keep the rolled choices")
 	_check_variable_edits()
 	_check_living_deck()
-	print("Checked 104 blessings, 13 givers, 9 heroes, deck saves and choice UI")
+	print("Checked 104 blessings, 13 givers, %d heroes, deck saves and choice UI" % gd.HEROES.size())
 	var face = load("res://scripts/ui/CardWidget.gd").new()
 	for card_data in gd.CARDS.values():
 		if not card_data.has("giver"): continue

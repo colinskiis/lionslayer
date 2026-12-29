@@ -207,6 +207,10 @@ const EDIT_ICONS := [
 ]
 
 static func icon(category: String, id: String) -> Texture2D:
+	if category == "relics" and id == "amber_comb":
+		return _atlas_icon(id, preload("res://assets/art/market/badger.png"), Rect2(44,670,530,530))
+	if category == "relics" and id == "broken_fang":
+		return load_tex("res://assets/art/icons/relics/broken_fang.svg")
 	if category == "relics" and id in TREASURE_RELICS:
 		var atlas := preload("res://assets/art/icons/relics/treasure_relics.png")
 		var index := TREASURE_RELICS.find(id)
@@ -312,6 +316,7 @@ static func hero_card_tint(hero: String) -> Color:
 		"shark": return Color(0.08, 0.20, 0.25, 0.98)
 		"wolf": return Color(0.16, 0.13, 0.27, 0.98)
 		"anteater": return Color(0.27, 0.18, 0.10, 0.98)
+		"badger": return Color("502619")
 		"python": return Color("103a29")
 		"armadillo": return Color("123d3c")
 		"duo": return Color(0.21, 0.21, 0.10, 0.98)

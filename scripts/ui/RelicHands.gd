@@ -2,7 +2,7 @@ extends Node2D
 
 const TAIL := preload("res://assets/art/ui/python_tail.png")
 const ART := preload("res://assets/art/ui/party_hands.png")
-const HEROES := ["tiger","chimp","eagle","shark","wolf","anteater","duo","armadillo","python"]
+const HEROES := ["tiger","chimp","eagle","shark","wolf","anteater","duo","armadillo","python","badger"]
 const ROWS := [0,215,414,619,814,1024]
 const TIPS := [85,65,97,68,75,112,70,69,100,78]
 const COLORS := [Color("#ffca59"),Color("#62e5ef"),Color("#bba2ff"),Color("#ff917c")]

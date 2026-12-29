@@ -5,6 +5,7 @@ extends PanelContainer
 
 const KEYWORD_DEFS := {
 	"Combo": {"color": Color("ffb451"), "desc": "Use another Attack on the same enemy first this turn."},
+	"Biteback": {"color": Color("ffba52"), "desc": "Fully block a hit to spend all Biteback as damage to the attacker."},
 	"Bite": {"color": Color("ff8268"), "desc": "Free. Starts at 0 damage. Draw 1. Exhaust. Each play adds 1 damage to all Bites this combat."},
 	"Transform": {"color": Color("ff8268"), "desc": "Replace a card in hand for this combat."},
 	"Vulnerable": {"color": Color(0.95, 0.38, 0.28), "desc": "Target takes 50% more Attack damage."},
@@ -91,6 +92,7 @@ func _details(card: Dictionary, deck_change: int, preview_upgrade: bool, turn_hi
 	var desc := GameData.get_card_description(card)
 	var found: Array[String] = []
 	for kw in KEYWORD_DEFS.keys():
+		if kw == "Bite" and not desc.replace("Biteback", "").contains("Bite"): continue
 		if kw == "Block": continue
 		if kw == "Constrict" and not card.has("constrict") and card.get("special") != "squeeze":
 			continue

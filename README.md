@@ -74,11 +74,11 @@ Open **Menu** in the upper right to change settings, view Run History, browse th
 
 ## Hero comics
 
-Open **Menu → Comics** and pick an unlocked hero. Each of the nine comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the comic list without changing your hero.
+Open **Menu → Comics** and pick an unlocked hero. Each of the ten comics tells a hero’s story in ten pages, with two illustrated panels per page. Comics unlock with their heroes on each profile. Bramble and Ember share a story. Turn pages with **Previous** and **Next** or the arrow keys. **Esc**, **Close** and **Finish** return you to the comic list without changing your hero.
 
 ## Difficulty
 
-Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Rivercoil requires a Slayer victory. Other hero unlocks work on every level.
+Choose **Difficulty** beside the roster before embarking. Explorer is the default for new sessions and older saves. Former Hunter runs continue on Explorer. Slayer and Legend saves retain their original difficulty. In co-op the host chooses the level for everyone. Rivercoil requires a Slayer victory. Bristle requires a Legend victory. Other hero unlocks work on every level.
 
 | Level | Recurring energy | Boss HP increase by act | Boss attack increase by act | Other enemy HP and attack increase by act |
 | --- | --- | --- | --- | --- |
@@ -171,7 +171,8 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
 
 ## Features
 - **25 Bestiary entries** including the Tusk Runner, Canyon Vulture, Marsh Crocodile, Cinder Porcupine, Crown Buffalo and Citadel Rhino. Normal and elite formations rotate separately in each act. You see every formation in a pool before one repeats, even after saving and continuing.
-- **9 Playable Heroes** (3 starter + 6 unlockable). Every hero starts with four 1-Energy attacks for 6 damage and four 1-Energy defenses for 5 Block. Moundwarden gets three distinct class cards. All other heroes get two. The basic attacks upgrade to 9 damage and the defenses to 8 Block.
+- **10 Playable Heroes** (3 starter + 7 unlockable). Every hero starts with four 1-Energy attacks for 6 damage and four 1-Energy defenses for 5 Block. Moundwarden gets three distinct class cards. All other heroes get two. The basic attacks upgrade to 9 damage and the defenses to 8 Block.
+  - **Bristle (Honey Badger)** — Defeat the Act V boss with any hero on Legend. Start with Twist Free and Musk Spray.
   - **Rivercoil (Python)** — Start with Drop Strike and Venom Drop. Suppress attacks with Constrict, evolve cards with Shed or spread Poison with Venom.
   - **Bengal Ravager (Tiger)** — Combo, Prowl, Vulnerable. **Rending Claw** costs 2 Energy and deals 14 damage, then applies 2 Vulnerable. Its upgrade deals 18 damage and applies 3 Vulnerable. Tiger also starts with **Boulder Lift**, which grants 7 Block and makes your next Attack cost 1 less, even on a later turn. **Prowl** is a Power. Each Skill reduces the cost of your next Attack this turn by 1, down to zero. **Prowl+** costs 0 and starts in your opening hand. Any Attack spends the discount, including free and X-cost Attacks. X still spends your available Energy. **Twin Fangs** repeats the next Attack this turn for free. **Dread Call** halves Attack damage you take from Vulnerable enemies. **Open Season** draws one card per Attack card against an already Vulnerable enemy, including attacks that hit multiple times or strike several enemies.
   - **Canopy Trickster (Chimpanzee)** — The starting deck includes Thorny Vines and Sling Dart. Choose **Climb** for dodge, **Discard** for card draw and Energy, or **Shivs** for cheap attacks.
@@ -182,8 +183,8 @@ The map generator prevents consecutive elite rooms, consecutive shops and three 
   - **Dustbreaker (Armadillo)** — Unlock by defeating the Jade Queen in Act III with Tiger, Chimpanzee, Eagle, Wolf, Anteater, Shark and the Dog & Cat duo. **Sunscale** grants 8 opening Block. **Rolling Thunder** adds 1 damage per hit per Momentum. Lose 1 Momentum at turn end. **Bulwark** grants Block equal to Plating at turn end, then loses 1 Plating. **Fortified** lets you keep up to its value in Block between turns. **Delve** bursts every 3 Crystals, dealing 20 damage to all enemies the first time and 2 more with each subsequent burst that combat. Earth Heart adds Block to those bursts.
   - **Bramble & Ember (Dog & Cat)** — *Unlock by defeating the Jade Queen in Act III with the original six heroes* — Share one deck and health bar. Switch partners with Tag Team, mark enemies with Scent Hunt, or bring back discarded Attacks with Fetch.
 - **5-Act Campaign** covers Sunlit Savanna → Twilight Canyon → Moonlit Mangroves → The Ashen Stair → Pride Citadel, each opening with a choice of blessings and full HP restoration.
-- **545 Cards** including generated cards and evolutions, 159 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
-- Each of the nine heroes has three builds. Dustbreaker has 16 expansion cards per build. Bramble & Ember have 18 Tag Team, 16 Scent Hunt and 16 Fetch expansion cards.
+- **588 Cards** including generated cards and evolutions, 162 relics including trial and boon badges, 10 Potions, Compendium, 5 Customizable Save Profiles, and **Save & Quit / Continue Run**.
+- Each of the ten heroes has three builds. Dustbreaker has 16 expansion cards per build. Bramble & Ember have 18 Tag Team, 16 Scent Hunt and 16 Fetch expansion cards.
 
 ### Combining and replaying cards
 
@@ -205,6 +206,14 @@ The Anteater starts with one copy each of **Shield Ants**, **Tunnel Ants** and *
 
 If ten full rounds pass without a hero, Slash or an enemy ending a round at a new combat low for HP, the fight is stalled. Each living enemy gains 1 Ritual after that round and each further stalled round. Reaching a new low resets the ten-round count. Bonus turns do not count as full rounds.
 
+### Bristle the Honey Badger
+
+Beat the Lion Emperor with any hero on Legend to unlock Bristle and his comic *Five More Minutes*. Previous Act V Legend wins in that profile’s saved history count. Bristle starts with 76 HP and **Amber Comb**, which grants 3 Biteback each turn.
+
+- **Biteback** builds up until you fully block a hit. You spend the whole stack to strike back at that attacker. A partial block keeps your stack. Twist Free gives 7 Block and 5 Biteback, enough to counter a 7-damage hit for 8 on your first turn.
+- **Musk** inflicts Weak. Use Musk Spray before Blind Swipe to deal extra damage and reduce the enemy’s next attack.
+- **Thick Hide** uses Artifact to shrug off debuffs. Play Loose Skin before Sting Reversal for a stronger hit. Bristle’s exclusive **Broken Fang** relic grants 5 Block and 1 Artifact at the start of combat.
+
 ### Rivercoil the Python
 
 Beat all five acts with any hero on Slayer difficulty to unlock Rivercoil and his comic. Previous Slayer victories in the profile's saved history count. Rivercoil starts with 74 HP. River Knot draws two cards and grants 1 Energy on the first reshuffle of each combat.
@@ -217,7 +226,7 @@ Python has ten reward cards in each build. Mix them freely.
 
 In co-op, Constrict protects each player and expires after the entire enemy attack. Emerald Moon preserves the party’s shared Poison. Contagion, Shed, Block and reshuffle bonuses belong to the player who triggered them.
 
-Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards. The Tiger gets Raking Claw, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, and Python gets Opal Husk. Trail Flask and Jade Hourglass are available to everyone, along with six new finds. Wild Honeycomb and Porcupine Quills aid survival. Sparrow Whistle and Copper Buckle draw cards. Spotted Fang poisons enemies and Rainbow Scarab rewards five-card turns.
+Each hero can find an exclusive uncommon relic in shops, claw prizes and rewards. The Tiger gets Raking Claw, Chimpanzee gets Canopy Knot, Eagle gets Sky Ring, Shark gets Reef Fin, Wolf gets Moon Paw, Anteater gets Amber Queen, Dog & Cat get Tandem Bell, Armadillo gets Geode Shell, Python gets Opal Husk and Honey Badger gets Broken Fang. Trail Flask and Jade Hourglass are available to everyone, along with six new finds. Wild Honeycomb and Porcupine Quills aid survival. Sparrow Whistle and Copper Buckle draw cards. Spotted Fang poisons enemies and Rainbow Scarab rewards five-card turns.
 
 ### Splintered Tusk, Climb and Soar
 

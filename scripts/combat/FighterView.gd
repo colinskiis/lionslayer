@@ -67,6 +67,8 @@ const STATUS_INFO := {
 	"strength": {"icon": "💪", "color": Color(0.98, 0.52, 0.18), "desc": "Increases Attack damage by X."},
 	"dexterity": {"icon": "🪶", "color": Color(0.28, 0.85, 0.65), "desc": "Increases Block gained from cards by X."},
 	"poison": {"icon": "☠", "color": Color(0.32, 0.92, 0.34), "desc": "Takes X damage at start of turn, then decreases by 1."},
+	"biteback": {"icon_id":"biteback.svg", "color":Color("ffba52"), "desc":KeywordTooltip.KEYWORD_DEFS.Biteback.desc},
+	"tenacity": {"icon_id":"strength", "label":"Never Back Down", "desc":"Gain X Biteback at the start of each turn."},
 	"thorns": {"icon": "🌵", "color": Color(0.42, 0.78, 0.35), "desc": "Deals X damage back whenever hit by an Attack."},
 	"metallicize": {"icon": "⚙", "color": Color(0.68, 0.76, 0.88), "desc": "Gains X Block at the start of each turn."},
 	"ritual": {"icon": "🔥", "color": Color(0.95, 0.78, 0.22), "desc": "Gains X Strength at the start of each turn."},

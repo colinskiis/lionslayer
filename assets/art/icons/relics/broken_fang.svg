@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+<defs>
+<linearGradient id="ivory" x2=".9" y2=".4"><stop stop-color="#995534"/><stop offset=".42" stop-color="#fff4c2"/><stop offset=".58" stop-color="#fffce6"/><stop offset="1" stop-color="#c98646"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffdf72"/><stop offset="1" stop-color="#a5391c"/></linearGradient>
+</defs>
+<g stroke="#261222" stroke-width="9" stroke-linejoin="round">
+<path fill="url(#ivory)" d="M44 39Q132 75 202 163L163 153 161 179 119 174Q103 115 44 39Z"/>
+<path fill="url(#ivory)" d="M114 192L174 201 177 171 223 190Q253 131 192 48Q328 130 249 242L175 274Q130 254 114 192Z"/>
+<path fill="url(#gold)" d="M89 57Q92 21 133 25Q182 39 209 17L234 60 196 88 142 74Z"/>
+<path fill="url(#gold)" d="M128 249L235 200 266 243 169 297Z"/>
+<path fill="#8ae4c9" d="M164 249L188 222 221 233 212 268 178 273Z"/>
+</g><path fill="#fff" d="M173 249L189 232 209 236 190 240Z"/>
+</svg>

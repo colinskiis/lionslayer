@@ -84,7 +84,7 @@ static func run_all(bot):
 			else: assert(after == s.checkpoint())
 			s.resume(original)
 			assert(original == s.checkpoint())
-	tests.append("all nine heroes, enemy intents, random effects and reshuffles")
+	tests.append("all heroes, enemy intents, random effects and reshuffles")
 
 	bot._scenario("tiger",["boss_lion_emperor"],["constellation"],["oracles_mirror"])
 	f.energy = 8

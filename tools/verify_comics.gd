@@ -56,6 +56,8 @@ func _check() -> void:
 		comp.record_act3_boss_clear(hero)
 	check(not comp.is_hero_unlocked("python"), "Act III unlocked Rivercoil early")
 	comp.record_victory(1)
+	check(not comp.is_hero_unlocked("badger"), "Slayer unlocked Bristle early")
+	comp.record_act5_boss_clear(run.LEVELS.find("Legend"))
 	title.refresh_unlocks()
 	var stories := {}
 	for hero in heroes:
